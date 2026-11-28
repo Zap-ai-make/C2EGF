@@ -258,7 +258,7 @@ describe('TC-423 — la ligne qui vient d’arriver pulse', () => {
     arriveesMock = new Map([['r1', { le: Date.now(), vueLe: null }]])
     render(<TransactionTable />)
     expect(pulse('remboursement-agent-r1')).toBe(true)
-    expect(document.querySelector('tbody tr').className).not.toContain(PULSE)
+    expect(screen.getByRole('button', { name: 'Encaisser' }).closest('tr').className).not.toContain(PULSE)
   })
 
   it('[TC-423-11] le premier geste de la caissière sur l’écran lance le décompte', () => {

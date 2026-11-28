@@ -1,4 +1,4 @@
-import { Smartphone } from 'lucide-react'
+import { CornerDownRight, Smartphone } from 'lucide-react'
 import { attenteDe } from '../../utils/attente.js'
 import { getClientName, formatTransactionDateTime } from '../../utils/helpers.js'
 
@@ -19,6 +19,11 @@ import { getClientName, formatTransactionDateTime } from '../../utils/helpers.js
  * ligne qu'il règle, remontée en tête (`LigneRemboursementAgent`, plus bas) ;
  * il n'arrive ici que si cette ligne n'est plus dans les non terminées, et le
  * dit : seul « Rejeter » aboutira.
+ *
+ * UN CADRE PAR REMBOURSEMENT (maquette B, choisie le 2026-11-28) : le tableau
+ * l'encadre, sous `BandeauRemboursement` (« Prénom NOM · Remboursement
+ * demandé »). La ligne n'a donc plus à répéter la marque ; elle dit d'où vient
+ * l'argent : « Il rembourse depuis Oxygen ».
  *
  * `enCours` : le geste qui part (`'nonTerminee' | 'valider' | 'rejeter' |
  * 'accepter'`), ou `null`. Tous se grisent ensemble : deux réponses à la même
@@ -44,9 +49,9 @@ const fcfa = (n) => (Number(n) || 0).toLocaleString('fr-FR')
 const ARRIVEE = 'outline-2 -outline-offset-2 outline-agent motion-safe:animate-arrivee-demande'
 const classesDeLigne = (arrivee) => `border-b border-agent-line bg-agent-soft${arrivee ? ` ${ARRIVEE}` : ''}`
 
-/** Le téléphone de l'app Oxygen, ou, le temps de la pulsation, un point qui bat à sa place. */
-function MarqueAgent({ arrivee }) {
-  if (!arrivee) return <Smartphone className="h-3 w-3" aria-hidden="true" />
+/** L'icône de la marque, ou, le temps de la pulsation, un point qui bat à sa place. */
+function MarqueAgent({ arrivee, Icone = Smartphone }) {
+  if (!arrivee) return <Icone className="h-3 w-3" aria-hidden="true" />
   return (
     <span className="relative flex h-3 w-3 items-center justify-center" aria-hidden="true">
       <span className="absolute inline-flex h-full w-full rounded-full bg-agent opacity-60 motion-safe:animate-ping" />
@@ -57,10 +62,31 @@ function MarqueAgent({ arrivee }) {
 
 const heure = (ms) => new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
 
+const DEPUIS_OXYGEN = 'Il rembourse depuis Oxygen'
+
+/**
+ * Le haut du cadre d'un remboursement : l'agent, et ce qu'il demande. Rien de
+ * plus — l'utilisateur a retiré les phrases (2026-11-28).
+ */
+export function BandeauRemboursement({ cle, nom }) {
+  return (
+    <tr data-testid={`bandeau-${cle}`}>
+      <th colSpan={6} scope="rowgroup" className="bg-agent px-4 py-2 text-left text-sm font-bold text-white">
+        <span className="inline-flex items-center gap-2">
+          <Smartphone className="h-4 w-4" aria-hidden="true" />
+          {nom} · Remboursement demandé
+        </span>
+      </th>
+    </tr>
+  )
+}
+
 export default function LigneDemandeAgent({ demande, styles, maintenant, dejaSaisieMs, enCours, onRepondre, arrivee = false }) {
   const attente = attenteDe(demande, maintenant)
   const remboursement = demande.nature === 'remboursement'
-  const gestes = demande.nature && demande.nature !== 'operation' ? GESTES_REMBOURSEMENT : GESTES_OPERATION
+  // Les deux remboursements vivent dans un cadre ; une demande d'opération, non.
+  const encadree = Boolean(demande.nature) && demande.nature !== 'operation'
+  const gestes = encadree ? GESTES_REMBOURSEMENT : GESTES_OPERATION
   return (
     <tr className={classesDeLigne(arrivee)} data-testid={`demande-agent-${demande.id}`}>
       <td className="relative px-4 pb-3 pt-7 text-base">
@@ -79,8 +105,8 @@ export default function LigneDemandeAgent({ demande, styles, maintenant, dejaSai
       <td className="px-4 py-3 text-base">
         <div className={`font-medium ${styles.textColor}`}>{demande.type}</div>
         <div className="mt-0.5 inline-flex items-center gap-1 text-xs font-bold text-agent">
-          <MarqueAgent arrivee={arrivee} />
-          {remboursement ? 'Remboursement demandé par l’agent' : 'Demande de l’agent'}
+          <MarqueAgent arrivee={arrivee} Icone={encadree ? CornerDownRight : Smartphone} />
+          {encadree ? DEPUIS_OXYGEN : 'Demande de l’agent'}
         </div>
         {remboursement && (
           <div className="mt-0.5 text-xs font-medium text-ink-muted">Cette ligne n’est plus en attente.</div>
@@ -128,7 +154,7 @@ export function LigneRemboursementAgent({ demande, maintenant, encaisseLeMs, enC
   const attente = attenteDe(demande, maintenant)
   return (
     <tr className={classesDeLigne(arrivee)} data-testid={`remboursement-agent-${demande.id}`}>
-      <td className="relative border-l-4 border-l-agent px-4 pb-3 pt-7 text-base">
+      <td className="relative px-4 pb-3 pt-7 text-base">
         {attente && (
           <span
             className={`absolute left-3 top-1 z-10 inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[11px] font-bold leading-none tabular-nums shadow-sm ${
@@ -142,8 +168,8 @@ export function LigneRemboursementAgent({ demande, maintenant, encaisseLeMs, enC
       </td>
       <td colSpan={3} className="px-4 py-3 text-base">
         <div className="inline-flex items-center gap-1 text-xs font-bold text-agent">
-          <MarqueAgent arrivee={arrivee} />
-          Remboursement demandé par l’agent
+          <MarqueAgent arrivee={arrivee} Icone={CornerDownRight} />
+          {DEPUIS_OXYGEN}
         </div>
         {encaisseLeMs != null && (
           <div className="mt-0.5 text-xs font-semibold text-warn">Encaissé à {heure(encaisseLeMs)} ?</div>
