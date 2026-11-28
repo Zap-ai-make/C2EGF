@@ -1,5 +1,6 @@
 import { CornerDownRight, Smartphone } from 'lucide-react'
 import { attenteDe } from '../../utils/attente.js'
+import { estRemboursement } from '../../utils/demandesAgent.js'
 import { getClientName, formatTransactionDateTime } from '../../utils/helpers.js'
 
 /**
@@ -46,8 +47,13 @@ const GESTES_REMBOURSEMENT = [{ geste: 'accepter', libelle: 'Accepter', classes:
 
 const fcfa = (n) => (Number(n) || 0).toLocaleString('fr-FR')
 
-const ARRIVEE = 'outline-2 -outline-offset-2 outline-agent motion-safe:animate-arrivee-demande'
-const classesDeLigne = (arrivee) => `border-b border-agent-line bg-agent-soft${arrivee ? ` ${ARRIVEE}` : ''}`
+// Dans un cadre, la ligne qui arrive bat À L'INTÉRIEUR, 2 px en retrait : sur
+// le bord, le cadre fixe, de la même couleur, la couvrirait (relecture du
+// 2026-11-28, mesuré au pixel).
+const ARRIVEE = 'outline-2 outline-agent motion-safe:animate-arrivee-demande'
+const classesDeLigne = (arrivee, encadree) => `border-b border-agent-line bg-agent-soft${
+  arrivee ? ` ${ARRIVEE} ${encadree ? '-outline-offset-6' : '-outline-offset-2'}` : ''
+}`
 
 /** L'icône de la marque, ou, le temps de la pulsation, un point qui bat à sa place. */
 function MarqueAgent({ arrivee, Icone = Smartphone }) {
@@ -85,10 +91,10 @@ export default function LigneDemandeAgent({ demande, styles, maintenant, dejaSai
   const attente = attenteDe(demande, maintenant)
   const remboursement = demande.nature === 'remboursement'
   // Les deux remboursements vivent dans un cadre ; une demande d'opération, non.
-  const encadree = Boolean(demande.nature) && demande.nature !== 'operation'
+  const encadree = estRemboursement(demande.nature)
   const gestes = encadree ? GESTES_REMBOURSEMENT : GESTES_OPERATION
   return (
-    <tr className={classesDeLigne(arrivee)} data-testid={`demande-agent-${demande.id}`}>
+    <tr className={classesDeLigne(arrivee, encadree)} data-testid={`demande-agent-${demande.id}`}>
       <td className="relative px-4 pb-3 pt-7 text-base">
         {attente && (
           <span
@@ -153,7 +159,7 @@ export default function LigneDemandeAgent({ demande, styles, maintenant, dejaSai
 export function LigneRemboursementAgent({ demande, maintenant, encaisseLeMs, enCours, onRepondre, arrivee = false }) {
   const attente = attenteDe(demande, maintenant)
   return (
-    <tr className={classesDeLigne(arrivee)} data-testid={`remboursement-agent-${demande.id}`}>
+    <tr className={classesDeLigne(arrivee, true)} data-testid={`remboursement-agent-${demande.id}`}>
       <td className="relative px-4 pb-3 pt-7 text-base">
         {attente && (
           <span

@@ -24,6 +24,14 @@ export const NATURES_DEMANDE = Object.freeze({
   REMB_SIEGE: 'remb_siege',
 })
 
+/**
+ * Les deux remboursements — d'un crédit, ou au siège. Chacun a son cadre dans
+ * les Non Terminées (maquette B, choisie le 2026-11-28) et deux gestes,
+ * Accepter et Rejeter : l'agent a déjà dit combien et comment.
+ */
+export const estRemboursement = (nature) =>
+  nature === NATURES_DEMANDE.REMBOURSEMENT || nature === NATURES_DEMANDE.REMB_SIEGE
+
 /** Accents et casse retirés : l'historique porte des « Retrait » et des « retrait ». */
 const normaliser = (valeur) => String(valeur || '')
   .normalize('NFD')

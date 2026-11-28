@@ -205,7 +205,7 @@ describe('TC-422 — le remboursement demandé par l’agent', () => {
 
   it('[TC-422-10] la ligne et sa demande dans un même cadre, sous « Prénom NOM · Remboursement demandé »', () => {
     render(<TransactionTable />)
-    const groupe = screen.getByTestId('groupe-remboursement-op-1')
+    const groupe = screen.getByTestId('cadre-remboursement-op-1')
     expect(groupe.tagName).toBe('TBODY')
     expect(groupe.className).toContain('outline-agent')
     expect(within(groupe).getByTestId('bandeau-remboursement-op-1')).toHaveTextContent('Awa KABORE · Remboursement demandé')
@@ -221,9 +221,9 @@ describe('TC-422 — le remboursement demandé par l’agent', () => {
       demande('o1', { nature: undefined, cibleId: undefined, mode: undefined }),
     ]
     render(<TransactionTable />)
-    expect(within(screen.getByTestId('groupe-demande-d1')).getByTestId('demande-agent-d1')).toBeInTheDocument()
-    expect(within(screen.getByTestId('groupe-demande-s1')).getByTestId('bandeau-demande-s1')).toHaveTextContent('Awa KABORE · Remboursement demandé')
-    expect(rangee('o1').closest('[data-testid^="groupe-"]')).toBeNull()
+    expect(within(screen.getByTestId('cadre-demande-d1')).getByTestId('demande-agent-d1')).toBeInTheDocument()
+    expect(within(screen.getByTestId('cadre-demande-s1')).getByTestId('bandeau-demande-s1')).toHaveTextContent('Awa KABORE · Remboursement demandé')
+    expect(rangee('o1').closest('[data-testid^="cadre-"]')).toBeNull()
   })
 
   it('[TC-422-12] « Vos transactions » sépare les demandes des opérations ordinaires ; sans demande, rien', () => {
@@ -232,6 +232,8 @@ describe('TC-422 — le remboursement demandé par l’agent', () => {
     const { unmount } = render(<TransactionTable />)
     const separateur = screen.getByTestId('separateur-transactions')
     expect(separateur).toHaveTextContent('Vos transactions')
+    // Il ouvre son groupe de rangées, comme le bandeau ouvre le sien.
+    expect(separateur.querySelector('th[scope="rowgroup"]')).not.toBeNull()
     const rangees = [...document.querySelectorAll('tbody tr')]
     expect(rangees.indexOf(separateur)).toBeGreaterThan(rangees.indexOf(sousLigne('d1')))
     expect(rangees.indexOf(separateur)).toBeLessThan(rangees.findIndex((r) => /SANOU/.test(r.textContent)))
@@ -240,6 +242,32 @@ describe('TC-422 — le remboursement demandé par l’agent', () => {
     demandesMock = []
     render(<TransactionTable />)
     expect(screen.queryByTestId('separateur-transactions')).toBeNull()
+  })
+
+  it('[TC-422-13] un filtre qui ne laisse que le cadre : le séparateur reste, et « lignes cachées » ne se colle pas au cadre', () => {
+    const RETRAIT = { ...CREDIT, id: 'r-1', type: 'Retrait', clientId: 'c9', client: { nom: 'SANOU', prenom: 'Issa' }, paidAmount: undefined, remainingAmount: undefined, settlementStatus: undefined }
+    contextValue = contexte([CREDIT, RETRAIT])
+    render(<TransactionTable />)
+    fireEvent.click(screen.getByTestId('case-depots-non-terminees'))
+    const rangees = [...document.querySelectorAll('tbody tr')]
+    const separateur = screen.getByTestId('separateur-transactions')
+    expect(rangees.indexOf(separateur)).toBeGreaterThan(rangees.indexOf(sousLigne('d1')))
+    expect(rangees.indexOf(separateur)).toBeLessThan(rangees.indexOf(screen.getByTestId('lignes-cachees')))
+  })
+
+  it('[TC-422-14] un espace entre un cadre et la demande d’opération qui le suit ; aucun entre deux demandes d’opération', () => {
+    const a = (minute) => ({ creeLe: new Date(2026, 10, 26, 10, minute) })
+    const operation = { nature: undefined, cibleId: undefined, mode: undefined }
+    demandesMock = [
+      demande('d1', a(0)),
+      demande('o1', { ...operation, clientId: 'c5', ...a(5) }),
+      demande('o2', { ...operation, clientId: 'c6', ...a(10) }),
+    ]
+    render(<TransactionTable />)
+    // Avant le cadre, et entre le cadre et o1 ; o2 suit o1 sans espace.
+    const espaces = [...document.querySelectorAll('tbody[aria-hidden="true"]')]
+    expect(espaces).toHaveLength(2)
+    expect(espaces[1].nextElementSibling).toContainElement(rangee('o1'))
   })
 
   it('[TC-422-06] une demande d’avant ce champ est une opération', () => {

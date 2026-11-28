@@ -40,7 +40,7 @@ import { consequenceAnnulation, estRembSiege, REMB_SIEGE_ACTIF } from '../../uti
 import { libelleVase } from '../../utils/ravitaillement.js'
 import { useDemandesAgent } from '../../hooks/useDemandesAgent.js'
 import { useRegardDeLaCaissiere } from '../../hooks/useRegardDeLaCaissiere.js'
-import { dejaSaisie, encaisseApres, vientDArriver } from '../../utils/demandesAgent.js'
+import { dejaSaisie, encaisseApres, estRemboursement, vientDArriver } from '../../utils/demandesAgent.js'
 import { accepterDemandeAgent, accepterRemboursementAgent, rejeterDemandeAgent } from '../../services/demandesAgentService.js'
 import LigneDemandeAgent, { BandeauRemboursement, LigneRemboursementAgent } from './LigneDemandeAgent.jsx'
 
@@ -846,7 +846,7 @@ const TransactionTable = memo(function TransactionTable() {
    * bandeau au nom de l'agent, avec un espace avant et après. Une demande
    * d'opération reste une rangée violette, sans cadre.
    */
-  const estEncadre = ({ ligne, demande }) => Boolean(ligne) || ['remboursement', 'remb_siege'].includes(demande?.nature)
+  const estEncadre = ({ ligne, demande }) => Boolean(ligne) || estRemboursement(demande?.nature)
   const espace = (cle) => (
     <tbody key={`espace-${cle}`} aria-hidden="true"><tr><td colSpan={6} className="h-3 p-0" /></tr></tbody>
   )
@@ -878,7 +878,7 @@ const TransactionTable = memo(function TransactionTable() {
     return (
       <Fragment key={cle}>
         {espace(cle)}
-        <tbody data-testid={`groupe-${cle}`} className="outline-2 -outline-offset-2 outline-agent">
+        <tbody data-testid={`cadre-${cle}`} className="outline-2 -outline-offset-2 outline-agent">
           <BandeauRemboursement cle={cle} nom={getClientName((ligne ?? demande).client)} />
           {ligne ? (
             <>
@@ -1067,14 +1067,16 @@ const TransactionTable = memo(function TransactionTable() {
                   ligne qu'un remboursement règle remonte UNE fois, ses demandes dessous. */}
               {enTete.map(renderEnTete)}
               <tbody>
-              {enTete.length > 0 && lignesAffichees.length > 0 && (
+              {/* Aussi quand un filtre cache tout le reste : « lignes
+                  cachées » ne se colle alors pas au dernier cadre. */}
+              {enTete.length > 0 && (lignesAffichees.length > 0 || lignesCachees > 0) && (
                 <tr data-testid="separateur-transactions">
-                  <td colSpan={6} className="px-4 pb-1 pt-4">
+                  <th colSpan={6} scope="rowgroup" className="px-4 pb-1 pt-4 text-left font-normal">
                     <div className="flex items-center gap-3">
                       <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">Vos transactions</span>
                       <span className="h-px flex-1 bg-line" aria-hidden="true" />
                     </div>
-                  </td>
+                  </th>
                 </tr>
               )}
               {lignesAffichees.map(renderLigne)}

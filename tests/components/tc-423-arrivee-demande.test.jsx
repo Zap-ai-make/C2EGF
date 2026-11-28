@@ -261,6 +261,21 @@ describe('TC-423 — la ligne qui vient d’arriver pulse', () => {
     expect(screen.getByRole('button', { name: 'Encaisser' }).closest('tr').className).not.toContain(PULSE)
   })
 
+  it('[TC-423-10b] dans un cadre, la demande arrivée bat à l’intérieur du cadre — sur son bord, il la couvrirait', () => {
+    demandesMock = [
+      demande('r1', { nature: 'remboursement', cibleId: 'op-1', mode: 'Cash', clientId: 'c1' }),
+      demande('s1', { nature: 'remb_siege', mode: 'Orange Money' }),
+      demande('o1'),
+    ]
+    arriveesMock = new Map(['r1', 's1', 'o1'].map((id) => [id, { le: Date.now(), vueLe: null }]))
+    render(<TransactionTable />)
+    expect(screen.getByTestId('remboursement-agent-r1').className).toContain('-outline-offset-6')
+    expect(screen.getByTestId('demande-agent-s1').className).toContain('-outline-offset-6')
+    // Une demande d'opération n'a pas de cadre : elle bat sur son bord.
+    expect(screen.getByTestId('demande-agent-o1').className).toContain('-outline-offset-2')
+    expect(screen.getByTestId('demande-agent-o1').className).not.toContain('-outline-offset-6')
+  })
+
   it('[TC-423-11] le premier geste de la caissière sur l’écran lance le décompte', () => {
     arriveesMock = new Map([['d2', { le: Date.now(), vueLe: null }]])
     render(<TransactionTable />)

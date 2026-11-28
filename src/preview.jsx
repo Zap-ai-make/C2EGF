@@ -285,6 +285,7 @@ const demandeDe = (id, enPlus) => {
     ...enPlus,
   })
 }
+const arriveesApercu = new Map([['rb-1', { le: Date.now(), vueLe: null }]])
 const demandesApercu = [
   demandeDe('rb-1', { nature: 'remboursement', cibleId: 'nt-credit', mode: 'Cash', montant: 500_000, creeLe: new Date(Date.now() - 37 * 60_000) }),
   demandeDe('rs-1', { nature: 'remb_siege', mode: 'Orange Money', montant: 10_000, creeLe: new Date(Date.now() - 36 * 60_000) }),
@@ -647,7 +648,8 @@ function Preview() {
               cadre posé sur un <tbody> ne se voit pas dans jsdom. */}
           <PageHeader title="Non terminées — remboursement demandé" />
           <div data-testid="apercu-remboursement">
-            <DemandesAgentContext.Provider value={{ demandes: demandesApercu, arrivees: new Map(), marquerVues: () => {} }}>
+            {/* rb-1 vient d'arriver : sa ligne bat, à l'intérieur du cadre. */}
+            <DemandesAgentContext.Provider value={{ demandes: demandesApercu, arrivees: arriveesApercu, marquerVues: () => {} }}>
               <TransactionsContext.Provider
                 value={{
                   pendingTransactions: [creditRembourse, nonTerminees[0], nonTerminees[1]],
