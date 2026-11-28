@@ -9,6 +9,11 @@ import { render, screen, fireEvent, within, waitFor } from '@testing-library/rea
  * « Encaisser » et « Modifier » restent possibles) ; juste sous elle, chaque
  * remboursement demandé : la marque, le montant, le mode, Accepter et Rejeter.
  * Pas de doublon de la ligne (demandé par l'utilisateur le 2026-11-27).
+ *
+ * UN CADRE PAR DEMANDE (maquette B, choisie le 2026-11-28) : la ligne et sa
+ * demande, ensemble dans un cadre violet, sous un bandeau « Prénom NOM ·
+ * Remboursement demandé » ; la demande dit « Il rembourse depuis Oxygen ».
+ * « Vos transactions » sépare ensuite les demandes des opérations ordinaires.
  */
 
 let contextValue
@@ -72,7 +77,10 @@ const rangee = (id) => screen.getByTestId(`demande-agent-${id}`)
 const boutons = (id) => within(rangee(id)).getAllByRole('button').map((b) => b.textContent)
 const sousLigne = (id) => screen.getByTestId(`remboursement-agent-${id}`)
 const gestesSousLigne = (id) => within(sousLigne(id)).getAllByRole('button').map((b) => b.textContent)
-const rangeesDuCorps = () => [...document.querySelectorAll('tbody tr')]
+// Les rangées de données, dans l'ordre : sans les bandeaux, les espaces ni le séparateur.
+const rangeesDuCorps = () => [...document.querySelectorAll('tbody tr')].filter((r) => (
+  !r.closest('[aria-hidden="true"]') && !r.dataset.testid?.startsWith('bandeau-') && r.dataset.testid !== 'separateur-transactions'
+))
 
 beforeEach(() => {
   contextValue = contexte([CREDIT])
@@ -92,13 +100,13 @@ describe('TC-422 — le remboursement demandé par l’agent', () => {
     expect(seconde).toBe(sousLigne('d1'))
 
     const sous = sousLigne('d1')
-    expect(within(sous).getByText('Remboursement demandé par l’agent')).toBeInTheDocument()
+    expect(within(sous).getByText('Il rembourse depuis Oxygen')).toBeInTheDocument()
     expect(within(sous).getByText(`${fcfa(5000)} FCFA`)).toBeInTheDocument()
     expect(within(sous).getByText('en Cash')).toBeInTheDocument()
     expect(gestesSousLigne('d1')).toEqual(['Accepter', 'Rejeter'])
 
     // Aucun doublon : la ligne n'apparaît qu'une fois, avec ses gestes à elle.
-    expect(screen.getAllByText(/KABORE/)).toHaveLength(1)
+    expect(rangeesDuCorps().filter((r) => /KABORE/.test(r.textContent))).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: 'Encaisser' })).toHaveLength(2)
     expect(screen.queryByTestId('demande-agent-d1')).toBeNull()
   })
@@ -106,7 +114,7 @@ describe('TC-422 — le remboursement demandé par l’agent', () => {
   it('[TC-422-01b] deux remboursements sur la même ligne : la ligne une fois, une demande sous elle par mode', () => {
     demandesMock = [demande('d1'), demande('d2', { mode: 'Orange Money', montant: 7000 })]
     render(<TransactionTable />)
-    expect(screen.getAllByText(/KABORE/)).toHaveLength(1)
+    expect(rangeesDuCorps().filter((r) => /KABORE/.test(r.textContent))).toHaveLength(1)
     expect(within(sousLigne('d1')).getByText('en Cash')).toBeInTheDocument()
     expect(within(sousLigne('d2')).getByText('en Orange Money')).toBeInTheDocument()
   })
@@ -115,7 +123,7 @@ describe('TC-422 — le remboursement demandé par l’agent', () => {
     contextValue = contexte([CREDIT, { ...CREDIT, id: 'r-1', type: 'Retrait', clientId: 'c9', client: { nom: 'SANOU', prenom: 'Issa' }, paidAmount: undefined, remainingAmount: undefined, settlementStatus: undefined }])
     render(<TransactionTable />)
     fireEvent.click(screen.getByTestId('case-retraits-non-terminees'))
-    expect(screen.getByText(/KABORE/)).toBeInTheDocument()
+    expect(rangeesDuCorps().some((r) => /KABORE/.test(r.textContent))).toBe(true)
     expect(sousLigne('d1')).toBeInTheDocument()
     expect(screen.queryByTestId('lignes-cachees')).toBeNull()
   })
@@ -142,7 +150,7 @@ describe('TC-422 — le remboursement demandé par l’agent', () => {
     render(<TransactionTable />)
     const r = rangee('s1')
     expect(within(r).getByText('Remb. siège')).toBeInTheDocument()
-    expect(within(r).getByText('Demande de l’agent')).toBeInTheDocument()
+    expect(within(r).getByText('Il rembourse depuis Oxygen')).toBeInTheDocument()
     expect(within(r).getByText('en Orange Money')).toBeInTheDocument()
     expect(boutons('s1')).toEqual(['Accepter', 'Rejeter'])
   })
@@ -193,6 +201,73 @@ describe('TC-422 — le remboursement demandé par l’agent', () => {
     render(<TransactionTable />)
     const ordre = rangeesDuCorps().slice(0, 5).map((r) => r.dataset.testid ?? r.textContent.match(/KABORE|SANOU/)?.[0])
     expect(ordre).toEqual(['SANOU', 'remboursement-agent-rB', 'KABORE', 'remboursement-agent-rA', 'demande-agent-dC'])
+  })
+
+  it('[TC-422-10] la ligne et sa demande dans un même cadre, sous « Prénom NOM · Remboursement demandé »', () => {
+    render(<TransactionTable />)
+    const groupe = screen.getByTestId('cadre-remboursement-op-1')
+    expect(groupe.tagName).toBe('TBODY')
+    expect(groupe.className).toContain('outline-agent')
+    expect(within(groupe).getByTestId('bandeau-remboursement-op-1')).toHaveTextContent('Awa KABORE · Remboursement demandé')
+    expect(within(groupe).getByRole('button', { name: 'Encaisser' })).toBeInTheDocument()
+    expect(within(groupe).getByTestId('remboursement-agent-d1')).toBeInTheDocument()
+  })
+
+  it('[TC-422-11] un remboursement siège, ou dont la ligne n’est plus là : son propre cadre ; une demande d’opération, non', () => {
+    contextValue = contexte([])
+    demandesMock = [
+      demande('d1'),
+      demande('s1', { nature: 'remb_siege', cibleId: undefined, mode: 'Orange Money' }),
+      demande('o1', { nature: undefined, cibleId: undefined, mode: undefined }),
+    ]
+    render(<TransactionTable />)
+    expect(within(screen.getByTestId('cadre-demande-d1')).getByTestId('demande-agent-d1')).toBeInTheDocument()
+    expect(within(screen.getByTestId('cadre-demande-s1')).getByTestId('bandeau-demande-s1')).toHaveTextContent('Awa KABORE · Remboursement demandé')
+    expect(rangee('o1').closest('[data-testid^="cadre-"]')).toBeNull()
+  })
+
+  it('[TC-422-12] « Vos transactions » sépare les demandes des opérations ordinaires ; sans demande, rien', () => {
+    const SANOU = { ...CREDIT, id: 'autre', clientId: 'c9', client: { nom: 'SANOU', prenom: 'Issa' } }
+    contextValue = contexte([CREDIT, SANOU])
+    const { unmount } = render(<TransactionTable />)
+    const separateur = screen.getByTestId('separateur-transactions')
+    expect(separateur).toHaveTextContent('Vos transactions')
+    // Il ouvre son groupe de rangées, comme le bandeau ouvre le sien.
+    expect(separateur.querySelector('th[scope="rowgroup"]')).not.toBeNull()
+    const rangees = [...document.querySelectorAll('tbody tr')]
+    expect(rangees.indexOf(separateur)).toBeGreaterThan(rangees.indexOf(sousLigne('d1')))
+    expect(rangees.indexOf(separateur)).toBeLessThan(rangees.findIndex((r) => /SANOU/.test(r.textContent)))
+    unmount()
+
+    demandesMock = []
+    render(<TransactionTable />)
+    expect(screen.queryByTestId('separateur-transactions')).toBeNull()
+  })
+
+  it('[TC-422-13] un filtre qui ne laisse que le cadre : le séparateur reste, et « lignes cachées » ne se colle pas au cadre', () => {
+    const RETRAIT = { ...CREDIT, id: 'r-1', type: 'Retrait', clientId: 'c9', client: { nom: 'SANOU', prenom: 'Issa' }, paidAmount: undefined, remainingAmount: undefined, settlementStatus: undefined }
+    contextValue = contexte([CREDIT, RETRAIT])
+    render(<TransactionTable />)
+    fireEvent.click(screen.getByTestId('case-depots-non-terminees'))
+    const rangees = [...document.querySelectorAll('tbody tr')]
+    const separateur = screen.getByTestId('separateur-transactions')
+    expect(rangees.indexOf(separateur)).toBeGreaterThan(rangees.indexOf(sousLigne('d1')))
+    expect(rangees.indexOf(separateur)).toBeLessThan(rangees.indexOf(screen.getByTestId('lignes-cachees')))
+  })
+
+  it('[TC-422-14] un espace entre un cadre et la demande d’opération qui le suit ; aucun entre deux demandes d’opération', () => {
+    const a = (minute) => ({ creeLe: new Date(2026, 10, 26, 10, minute) })
+    const operation = { nature: undefined, cibleId: undefined, mode: undefined }
+    demandesMock = [
+      demande('d1', a(0)),
+      demande('o1', { ...operation, clientId: 'c5', ...a(5) }),
+      demande('o2', { ...operation, clientId: 'c6', ...a(10) }),
+    ]
+    render(<TransactionTable />)
+    // Avant le cadre, et entre le cadre et o1 ; o2 suit o1 sans espace.
+    const espaces = [...document.querySelectorAll('tbody[aria-hidden="true"]')]
+    expect(espaces).toHaveLength(2)
+    expect(espaces[1].nextElementSibling).toContainElement(rangee('o1'))
   })
 
   it('[TC-422-06] une demande d’avant ce champ est une opération', () => {

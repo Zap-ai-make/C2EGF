@@ -40,9 +40,9 @@ import { consequenceAnnulation, estRembSiege, REMB_SIEGE_ACTIF } from '../../uti
 import { libelleVase } from '../../utils/ravitaillement.js'
 import { useDemandesAgent } from '../../hooks/useDemandesAgent.js'
 import { useRegardDeLaCaissiere } from '../../hooks/useRegardDeLaCaissiere.js'
-import { dejaSaisie, encaisseApres, vientDArriver } from '../../utils/demandesAgent.js'
+import { dejaSaisie, encaisseApres, estRemboursement, vientDArriver } from '../../utils/demandesAgent.js'
 import { accepterDemandeAgent, accepterRemboursementAgent, rejeterDemandeAgent } from '../../services/demandesAgentService.js'
-import LigneDemandeAgent, { LigneRemboursementAgent } from './LigneDemandeAgent.jsx'
+import LigneDemandeAgent, { BandeauRemboursement, LigneRemboursementAgent } from './LigneDemandeAgent.jsx'
 
 /** Les règlements d'une ligne qui attendent le réseau, et ceux qu'il a refusés. */
 function ReglementsEnAttente({ reglements, onRetirer }) {
@@ -838,6 +838,69 @@ const TransactionTable = memo(function TransactionTable() {
     )
   }
 
+  /**
+   * UN CADRE PAR REMBOURSEMENT (maquette B, choisie par l'utilisateur le
+   * 2026-11-28) : beaucoup de lignes du même agent à la suite embrouillaient
+   * la caissière. La ligne visée et ses demandes — ou un remboursement seul,
+   * siège ou ligne partie — tiennent dans un `<tbody>` encadré, sous un
+   * bandeau au nom de l'agent, avec un espace avant et après. Une demande
+   * d'opération reste une rangée violette, sans cadre.
+   */
+  const estEncadre = ({ ligne, demande }) => Boolean(ligne) || estRemboursement(demande?.nature)
+  const espace = (cle) => (
+    <tbody key={`espace-${cle}`} aria-hidden="true"><tr><td colSpan={6} className="h-3 p-0" /></tr></tbody>
+  )
+  const ligneDeDemandeSeule = (demande) => (
+    <LigneDemandeAgent
+      key={`demande-${demande.id}`}
+      demande={demande}
+      styles={getTransactionStyles(demande.type)}
+      maintenant={maintenant}
+      // Un remboursement n'est pas une opération que la caissière aurait saisie.
+      dejaSaisieMs={demande.nature === 'remboursement' ? undefined : dejaSaisie(demande, operationsSaisies)?.instantMs}
+      enCours={reponsesDemandes[demande.id] ?? null}
+      onRepondre={repondreDemande}
+      arrivee={vientDArriver(arrivees.get(demande.id), maintenant)}
+    />
+  )
+  const renderEnTete = (bloc, index) => {
+    const { demande, ligne, demandes: siennes } = bloc
+    const cle = ligne ? `remboursement-${ligne.id}` : `demande-${demande.id}`
+    if (!estEncadre(bloc)) {
+      // Juste après un cadre, un espace aussi : la rangée ne s'y colle pas.
+      return (
+        <Fragment key={cle}>
+          {index > 0 && estEncadre(enTete[index - 1]) && espace(cle)}
+          <tbody>{ligneDeDemandeSeule(demande)}</tbody>
+        </Fragment>
+      )
+    }
+    return (
+      <Fragment key={cle}>
+        {espace(cle)}
+        <tbody data-testid={`cadre-${cle}`} className="outline-2 -outline-offset-2 outline-agent">
+          <BandeauRemboursement cle={cle} nom={getClientName((ligne ?? demande).client)} />
+          {ligne ? (
+            <>
+              {renderLigne({ seule: ligne })}
+              {siennes.map((d) => (
+                <LigneRemboursementAgent
+                  key={`remboursement-${d.id}`}
+                  demande={d}
+                  maintenant={maintenant}
+                  encaisseLeMs={encaisseApres(d, ligne)}
+                  enCours={reponsesDemandes[d.id] ?? null}
+                  onRepondre={repondreDemande}
+                  arrivee={vientDArriver(arrivees.get(d.id), maintenant)}
+                />
+              ))}
+            </>
+          ) : ligneDeDemandeSeule(demande)}
+        </tbody>
+      </Fragment>
+    )
+  }
+
   return (
     <div className="mt-8">
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -979,13 +1042,15 @@ const TransactionTable = memo(function TransactionTable() {
                 </th>
               </tr>
             </thead>
-            <tbody>
-              {loading ? (
-                // Afficher des squelettes pendant le chargement
-                Array.from({ length: 3 }).map((_, index) => (
+            {loading ? (
+              <tbody>
+                {/* Afficher des squelettes pendant le chargement */}
+                {Array.from({ length: 3 }).map((_, index) => (
                   <SkeletonRow key={`skeleton-${index}`} cols={6} />
-                ))
-              ) : uniquePendingTransactions.length === 0 && demandes.length === 0 ? (
+                ))}
+              </tbody>
+            ) : uniquePendingTransactions.length === 0 && demandes.length === 0 ? (
+              <tbody>
                 <tr>
                   <td colSpan="6" className="p-4">
                     <EmptyState
@@ -995,45 +1060,30 @@ const TransactionTable = memo(function TransactionTable() {
                     />
                   </td>
                 </tr>
-              ) : (
-                <>
-                {/* EN TÊTE, ET HORS DU FILTRE : un agent attend la réponse. La
-                    ligne qu'un remboursement règle remonte UNE fois, ses demandes dessous. */}
-                {enTete.map(({ demande, ligne, demandes: siennes }) => (ligne ? (
-                  <Fragment key={`visee-${ligne.id}`}>
-                    {renderLigne({ seule: ligne })}
-                    {siennes.map((demande) => (
-                      <LigneRemboursementAgent
-                        key={`remboursement-${demande.id}`}
-                        demande={demande}
-                        maintenant={maintenant}
-                        encaisseLeMs={encaisseApres(demande, ligne)}
-                        enCours={reponsesDemandes[demande.id] ?? null}
-                        onRepondre={repondreDemande}
-                        arrivee={vientDArriver(arrivees.get(demande.id), maintenant)}
-                      />
-                    ))}
-                  </Fragment>
-                ) : (
-                  <LigneDemandeAgent
-                    key={`demande-${demande.id}`}
-                    demande={demande}
-                    styles={getTransactionStyles(demande.type)}
-                    maintenant={maintenant}
-                    // Un remboursement n'est pas une opération que la caissière aurait saisie.
-                    dejaSaisieMs={demande.nature === 'remboursement' ? undefined : dejaSaisie(demande, operationsSaisies)?.instantMs}
-                    enCours={reponsesDemandes[demande.id] ?? null}
-                    onRepondre={repondreDemande}
-                    arrivee={vientDArriver(arrivees.get(demande.id), maintenant)}
-                  />
-                )))}
-                {lignesAffichees.map(renderLigne)}
-                </>
+              </tbody>
+            ) : (
+              <>
+              {/* EN TÊTE, ET HORS DU FILTRE : un agent attend la réponse. La
+                  ligne qu'un remboursement règle remonte UNE fois, ses demandes dessous. */}
+              {enTete.map(renderEnTete)}
+              <tbody>
+              {/* Aussi quand un filtre cache tout le reste : « lignes
+                  cachées » ne se colle alors pas au dernier cadre. */}
+              {enTete.length > 0 && (lignesAffichees.length > 0 || lignesCachees > 0) && (
+                <tr data-testid="separateur-transactions">
+                  <th colSpan={6} scope="rowgroup" className="px-4 pb-1 pt-4 text-left font-normal">
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">Vos transactions</span>
+                      <span className="h-px flex-1 bg-line" aria-hidden="true" />
+                    </div>
+                  </th>
+                </tr>
               )}
+              {lignesAffichees.map(renderLigne)}
               {/* SOUS UN FILTRE, LA LISTE DIT CE QU'ELLE CACHE. Une opération
                   qu'on vient d'enregistrer, d'une autre nature, n'apparaîtrait
                   pas : la caissière la croirait perdue et la ressaisirait. */}
-              {!loading && lignesCachees > 0 && (
+              {lignesCachees > 0 && (
                 <tr data-testid="lignes-cachees">
                   <td colSpan="6" className="px-4 py-2 text-center text-sm text-ink-muted">
                     {lignesCachees === 1 ? '1 autre opération cachée' : `${lignesCachees} autres opérations cachées`}
@@ -1048,7 +1098,9 @@ const TransactionTable = memo(function TransactionTable() {
                   </td>
                 </tr>
               )}
-            </tbody>
+              </tbody>
+              </>
+            )}
           </table>
         </div>
       </div>

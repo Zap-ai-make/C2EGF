@@ -19,12 +19,14 @@ import { Signal, Wallet, HelpCircle } from 'lucide-react'
 
 import { ClientsContext } from './context/ClientsContext.jsx'
 import { TransactionsContext } from './context/transactions.jsx'
+import { DemandesAgentContext } from './context/demandesAgentContexte.js'
 import { AuthContext } from './context/AuthContext.jsx'
 import { ThemeProvider } from './context/ThemeContext.jsx'
 import BandeauMarque from './components/BandeauMarque.jsx'
 import { THEMES } from './constants/themes.js'
 import { STORE_NAV_ITEMS } from './constants/navigation.js'
 import { getTransactionStyles } from './utils/helpers.js'
+import { ligneDeDemande } from './utils/demandesAgent.js'
 import PageHeader from './components/ui/PageHeader.jsx'
 import ClientsTable from './components/ClientsTable.jsx'
 import HistoriqueTable from './components/historique/HistoriqueTable.jsx'
@@ -260,6 +262,34 @@ const nonTerminees = [
     date: depart.toLocaleString('fr-FR'),
   }
 })
+
+// Un crédit que l'agent rembourse depuis Oxygen, et son remboursement au
+// siège : la caissière doit lire, d'un coup d'œil, ce qui va ensemble.
+const creeHier = new Date(Date.now() - 29 * 3600_000)
+const creditRembourse = {
+  ...nonTerminees[2],
+  id: 'nt-credit',
+  createdAt: creeHier,
+  date: creeHier.toLocaleString('fr-FR'),
+  paidAmount: 0,
+  remainingAmount: 500_000,
+}
+const demandeDe = (id, enPlus) => {
+  const agent = creditRembourse.client
+  return ligneDeDemande(id, {
+    clientId: creditRembourse.clientId,
+    agent: { nom: agent.nom, prenom: agent.prenom, code: agent.orange },
+    sens: 'depot',
+    reseau: 'Orange',
+    etat: 'en_attente',
+    ...enPlus,
+  })
+}
+const arriveesApercu = new Map([['rb-1', { le: Date.now(), vueLe: null }]])
+const demandesApercu = [
+  demandeDe('rb-1', { nature: 'remboursement', cibleId: 'nt-credit', mode: 'Cash', montant: 500_000, creeLe: new Date(Date.now() - 37 * 60_000) }),
+  demandeDe('rs-1', { nature: 'remb_siege', mode: 'Orange Money', montant: 10_000, creeLe: new Date(Date.now() - 36 * 60_000) }),
+]
 
 // ── Doublures du shell ──────────────────────────────────────────────────────
 //
@@ -612,6 +642,30 @@ function Preview() {
           >
             <TransactionTable />
           </TransactionsContext.Provider>
+
+          {/* Le remboursement demandé par l'agent (maquette B, 2026-11-28) :
+              la ligne et sa demande dans un cadre, sous le nom de l'agent. Un
+              cadre posé sur un <tbody> ne se voit pas dans jsdom. */}
+          <PageHeader title="Non terminées — remboursement demandé" />
+          <div data-testid="apercu-remboursement">
+            {/* rb-1 vient d'arriver : sa ligne bat, à l'intérieur du cadre. */}
+            <DemandesAgentContext.Provider value={{ demandes: demandesApercu, arrivees: arriveesApercu, marquerVues: () => {} }}>
+              <TransactionsContext.Provider
+                value={{
+                  pendingTransactions: [creditRembourse, nonTerminees[0], nonTerminees[1]],
+                  loading: false,
+                  getTransactionStyles,
+                  getActionButtons: () => ({ modifier: true, encaisser: true }),
+                  addPaymentTranche: () => {},
+                  addRefundTranche: () => {},
+                  startEditTransaction: () => {},
+                  trashTransaction: () => {},
+                }}
+              >
+                <TransactionTable />
+              </TransactionsContext.Provider>
+            </DemandesAgentContext.Provider>
+          </div>
 
           <PageHeader title="Historique" />
           <div className="rounded-lg bg-surface p-6 shadow-md" data-testid="apercu-historique">
