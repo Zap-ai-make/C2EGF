@@ -15,7 +15,8 @@
  *   code secret: refusé sans liaison active de CE compte ; ne touche pas la liaison.
  *   activité   : bornée aux périodes du compte ; non terminées en entier ; pages
  *                de 50 ; synchronisation sur la date de modification ; le prénom
- *                et le nom de la fiche en première page seulement (v5).
+ *                et le nom de la fiche en première page d'une liaison active
+ *                seulement (v5).
  *
  * Exécution : npm run test:functions (émulateur Firestore, projet demo-akayis-test).
  */
@@ -625,6 +626,22 @@ describe('TC-377 — lireActivite', () => {
     expect(sansFiche.ok).toBe(true)
     expect(sansFiche).not.toHaveProperty('prenomAgent')
     expect(sansFiche).not.toHaveProperty('nomAgent')
+  })
+
+  /**
+   * Une liaison fermée relit encore son passé (règle 5, TC-377-38), mais le
+   * nom ACTUEL de la fiche n'est plus à elle : la fiche a pu changer de main
+   * (relecture de sécurité du 2026-12-03).
+   */
+  it('[TC-377-47] une liaison fermée lit encore son passé, plus le nom de la fiche', async () => {
+    const ancienne = await relie('cpt-1')
+    maintenantMs = T0 + 2 * H
+    await relie('cpt-2')
+    const { statut, corps } = await lire(ancienne)
+    expect(statut).toBe(200)
+    expect(corps.ok).toBe(true)
+    expect(corps).not.toHaveProperty('prenomAgent')
+    expect(corps).not.toHaveProperty('nomAgent')
   })
 })
 
