@@ -218,7 +218,7 @@ décision et un geste humains.
 
 ## 8. La liaison Oxygen : `genererCodeLiaison` et `pointEntreeOxygen` (2026-11-12)
 
-Contrat : `C:\dev\oxygen\docs\contrats\liaison-agent.md`, version 4. Deux services,
+Contrat : `C:\dev\oxygen\docs\contrats\liaison-agent.md`, version 5. Deux services,
 tous deux en us-central1 seulement, à une instance et 1/6 de vCPU (§5, §7) :
 
 - `genererCodeLiaison`, une callable. C'est le bouton « Code de liaison Oxygen »
@@ -282,7 +282,8 @@ Chaque geste ci-dessous est humain, et l'ordre compte.
 - générer un code : environ 3 lectures ;
 - `rechercher` : 1 à 3 lectures ;
 - `relier` : environ 6 lectures ;
-- une page d'activité : environ 5 lectures, plus les lignes rendues.
+- une page d'activité : environ 5 lectures, plus les lignes rendues ; 1 de plus pour la
+  première (sans curseur), qui rend aussi le nom de l'agent (v5).
 Aucune écoute permanente.
 
 ### 8.1 Le signal vers Oxygen (contrat demande-operation v9, §10, 2026-11-20)
@@ -327,6 +328,22 @@ accepte ou rejette. Trois functions et le front, dans cet ordre :
    du 2026-11-26).
 5. **Prévenir Oxygen.** Vérifier : un remboursement accepté règle la ligne (Non
    Terminées → historique « Encaissé par … » au reste 0), et l'app de l'agent le voit.
+
+### 8.3 Le nom de l'agent dans l'activité (contrat liaison-agent v5, 2026-12-03)
+
+`lireActivite` rend aussi `prenomAgent` et `nomAgent`, sur la première page (sans
+curseur), avec les règles de `relier` (v4). Un téléphone reconnecté ou ajouté retrouve
+ainsi le nom de l'agent sans nouveau code. Rien d'autre ne change : ni accès, ni front.
+
+1. **`pointEntreeOxygen` seule** (guillemets autour de `--only`, §1 ; découverte à
+   120 s, §2) :
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:pointEntreeOxygen" --project production
+   ```
+2. **Sonder sans jeton** : la commande `curl` de `pointEntreeOxygen` (§8, étape 4)
+   doit répondre `403`.
+3. **Prévenir Oxygen.** L'ordre est libre : sans les deux champs, l'app ne change rien.
 
 ---
 

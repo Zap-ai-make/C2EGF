@@ -66,7 +66,9 @@ export function cleVerrou(fiche) {
 const nomPropre = (valeur) => (typeof valeur === 'string' ? valeur.replace(/\s+/g, ' ').trim() : '')
 
 /**
- * Le prénom et le nom que `relier` rend à Oxygen (contrat version 4, §5.2).
+ * Le prénom et le nom que `relier` rend à Oxygen (contrat version 4, §5.2), et
+ * la première page de `lireActivite` (version 5) : un téléphone reconnecté ou
+ * ajouté retrouve le nom sans nouveau code, toujours tiré de la fiche C2EGF.
  *
  * Casse telle quelle : la base est saisie en majuscules, sans accents, et
  * Oxygen fait la mise en forme. Un champ vide n'est pas rendu.
