@@ -2,7 +2,7 @@
  * TC-377 — Liaison Oxygen : genererCodeLiaison et le point d'entrée privé.
  *   Handlers avec l'émulateur Firestore, { db } et l'horloge injectés.
  *
- * Contrat : C:\dev\oxygen\docs\contrats\liaison-agent.md, version 4, §5.
+ * Contrat : C:\dev\oxygen\docs\contrats\liaison-agent.md, version 5, §5.
  *
  * Comportement protégé :
  *   génération : comptes de boutique seulement ; fiche existante portant un
@@ -14,7 +14,8 @@
  *                le prénom et le nom de la fiche du code, rejeu compris.
  *   code secret: refusé sans liaison active de CE compte ; ne touche pas la liaison.
  *   activité   : bornée aux périodes du compte ; non terminées en entier ; pages
- *                de 50 ; synchronisation sur la date de modification.
+ *                de 50 ; synchronisation sur la date de modification ; le prénom
+ *                et le nom de la fiche en première page seulement (v5).
  *
  * Exécution : npm run test:functions (émulateur Firestore, projet demo-akayis-test).
  */
@@ -585,6 +586,45 @@ describe('TC-377 — lireActivite', () => {
     ]) {
       expect((await lire(liaison, curseur)).statut, JSON.stringify(curseur)).toBe(400)
     }
+  })
+
+  /**
+   * TC-377-44 à 46 — contrat v5 : le nom de l'agent revient avec l'activité,
+   * pour un téléphone reconnecté ou ajouté, dont la liaison existe déjà et
+   * dont le code est consommé. Le nom vient toujours de la fiche C2EGF, telle
+   * qu'elle est AU MOMENT DE LA LECTURE, avec les règles de `relier` (v4).
+   */
+  it('[TC-377-44] la première page rend le prénom et le nom de la fiche, telle qu’elle est maintenant', async () => {
+    const liaison = await relie()
+    await db.doc('globalClients/f-awa').update({ nom: '  OUEDRAOGO ', prenom: 'KARIM   ABDOUL ' })
+    const { corps } = await lire(liaison)
+    expect(corps).toMatchObject({ ok: true, prenomAgent: 'KARIM ABDOUL', nomAgent: 'OUEDRAOGO' })
+  })
+
+  it('[TC-377-45] une page suivante (avec curseur) ne les rend pas : une lecture de moins', async () => {
+    const liaison = await relie()
+    maintenantMs = T0 + 10 * H
+    const { corps: premiere } = await lire(liaison)
+    const { statut, corps } = await lire(liaison, premiere.curseur)
+    expect(statut).toBe(200)
+    expect(corps.ok).toBe(true)
+    expect(corps).not.toHaveProperty('prenomAgent')
+    expect(corps).not.toHaveProperty('nomAgent')
+  })
+
+  it('[TC-377-46] un champ vide n’est pas rendu ; une fiche disparue ne casse pas la lecture', async () => {
+    const liaison = await relie()
+    await db.doc('globalClients/f-awa').update({ prenom: '  ' })
+    const { corps } = await lire(liaison)
+    expect(corps).toMatchObject({ ok: true, nomAgent: 'OUEDRAOGO' })
+    expect(corps).not.toHaveProperty('prenomAgent')
+
+    await db.doc('globalClients/f-awa').delete()
+    const { statut, corps: sansFiche } = await lire(liaison)
+    expect(statut).toBe(200)
+    expect(sansFiche.ok).toBe(true)
+    expect(sansFiche).not.toHaveProperty('prenomAgent')
+    expect(sansFiche).not.toHaveProperty('nomAgent')
   })
 })
 

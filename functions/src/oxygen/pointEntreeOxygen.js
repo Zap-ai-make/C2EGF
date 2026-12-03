@@ -1,7 +1,7 @@
 /**
  * pointEntreeOxygen.js — le point d'entrée privé, appelé par le serveur Oxygen.
  *
- * Contrat : C:\dev\oxygen\docs\contrats\liaison-agent.md, version 4, §5.2.
+ * Contrat : C:\dev\oxygen\docs\contrats\liaison-agent.md, version 5, §5.2.
  *
  * QUI L'APPELLE
  * ─────────────
@@ -480,9 +480,14 @@ async function lireActivite(corps, { db, Timestamp, maintenant, oxygen }) {
     .get()).docs.map((d) => d.data())
   const debutMin = Math.min(...periodes.map((p) => enMs(p.debutLe)))
 
-  const [brouillons, page] = await Promise.all([
+  // Le nom de l'agent, sur la première page seulement (contrat v5) : un
+  // téléphone reconnecté ou ajouté la lit sans curseur, et sa liaison existe
+  // déjà — le code consommé, `relier` ne le redira plus. Une lecture de plus,
+  // pas une par page.
+  const [brouillons, page, fiche] = await Promise.all([
     db.collectionGroup('drafts').where('clientId', '==', liaison.clientId).get(),
     lirePage({ db, Timestamp }, liaison.clientId, curseur, debutMin, debutAppelMs),
+    curseur ? null : db.doc(`globalClients/${liaison.clientId}`).get(),
   ])
 
   const enLigne = (doc, source) => {
@@ -508,7 +513,10 @@ async function lireActivite(corps, { db, Timestamp, maintenant, oxygen }) {
     .sort((a, b) => b.createdAt - a.createdAt)
   const lignes = page.docs.map((d) => enLigne(d, 'history')).filter(Boolean)
 
-  return repondre({ ok: true, nonTerminees, lignes, curseur: page.curseur, encore: page.encore })
+  return repondre({
+    ok: true, nonTerminees, lignes, curseur: page.curseur, encore: page.encore,
+    ...(fiche?.exists ? nomsAgentFiche(fiche.data()) : {}),
+  })
 }
 
 // ─── Les demandes d'opération ─────────────────────────────────────────────────
