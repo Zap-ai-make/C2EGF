@@ -332,7 +332,7 @@ accepte ou rejette. Trois functions et le front, dans cet ordre :
 ### 8.3 Le nom de l'agent dans l'activité (contrat liaison-agent v5, 2026-12-03)
 
 `lireActivite` rend aussi `prenomAgent` et `nomAgent`, sur la première page (sans
-curseur), avec les règles de `relier` (v4). Un téléphone reconnecté ou ajouté retrouve
+curseur) d'une liaison active, avec les règles de `relier` (v4). Un téléphone reconnecté ou ajouté retrouve
 ainsi le nom de l'agent sans nouveau code. Rien d'autre ne change : ni accès, ni front.
 
 1. **`pointEntreeOxygen` seule** (guillemets autour de `--only`, §1 ; découverte à

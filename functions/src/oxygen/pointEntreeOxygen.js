@@ -484,10 +484,14 @@ async function lireActivite(corps, { db, Timestamp, maintenant, oxygen }) {
   // téléphone reconnecté ou ajouté la lit sans curseur, et sa liaison existe
   // déjà — le code consommé, `relier` ne le redira plus. Une lecture de plus,
   // pas une par page.
+  // ⚠ LIAISON ACTIVE SEULEMENT. Une liaison fermée relit son passé (règle 5),
+  //   mais le nom ACTUEL de la fiche n'est plus à elle : la fiche a pu changer
+  //   de main (relecture de sécurité du 2026-12-03, TC-377-47).
+  const avecNom = !curseur && !liaison.finLe
   const [brouillons, page, fiche] = await Promise.all([
     db.collectionGroup('drafts').where('clientId', '==', liaison.clientId).get(),
     lirePage({ db, Timestamp }, liaison.clientId, curseur, debutMin, debutAppelMs),
-    curseur ? null : db.doc(`globalClients/${liaison.clientId}`).get(),
+    avecNom ? db.doc(`globalClients/${liaison.clientId}`).get() : null,
   ])
 
   const enLigne = (doc, source) => {
