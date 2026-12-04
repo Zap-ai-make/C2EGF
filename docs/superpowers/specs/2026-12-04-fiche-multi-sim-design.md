@@ -1,7 +1,9 @@
 # Une fiche par agent, avec toutes ses SIM
 
 ```
-Statut     : conception validée par l'utilisateur sur maquette (2026-12-04)
+Statut     : conception validée par l'utilisateur sur maquette (2026-12-04) ;
+             plan 1 (modèle, gestes, écrans) construit sur feat/fiche-multi-sim,
+             non déployé ; plans 2 (historiques), 3 (fusion), 4 (v6) à venir
 Maquette   : https://claude.ai/artifact/NXixrB11ChCbxt3ZveDZxz (six écrans)
 Périmètre  : CRM C2EGF (fiches, liste, saisie, historiques, statistiques,
              export, règles, functions), script de fusion, et la part CRM du

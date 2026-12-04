@@ -129,13 +129,16 @@ describe('TC-062 — addClient anti-doublon (numéro/code agent)', () => {
     expect(service.addDocument).toHaveBeenCalledTimes(1)
   })
 
-  it('cherche la valeur dans les trois champs, SANS filtre de boutique', async () => {
+  // Une quatrième requête depuis la fiche à plusieurs SIM (spec 2026-12-04) :
+  // `identifiantsAgent`, en chiffres seuls, voit les SIM non principales.
+  it('cherche la valeur dans les trois champs et dans identifiantsAgent, SANS filtre de boutique', async () => {
     await service.addClient({ nom: 'Doe', prenom: 'John', codeAgent: 'AG-123' })
 
     expect(service.getCollection.mock.calls.map(([, o]) => o.where)).toEqual([
       [{ field: 'codeAgent', operator: '==', value: 'AG-123' }],
       [{ field: 'numeroAgent', operator: '==', value: 'AG-123' }],
       [{ field: 'orange', operator: '==', value: 'AG-123' }],
+      [{ field: 'identifiantsAgent', operator: 'array-contains', value: '123' }],
     ])
 
     // ⚠ LE TEST QUI TIENT LA CORRECTION. Un filtre de boutique réintroduit ici
