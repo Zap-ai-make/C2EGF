@@ -1,0 +1,309 @@
+/**
+ * simsFiche.js — une fiche par agent, avec toutes ses SIM.
+ *
+ * CE QUE CE FICHIER RÉSOUT
+ * ────────────────────────
+ * Un agent qui tient plusieurs SIM avait une fiche par SIM : plusieurs clients
+ * pour une seule personne. Désormais une fiche porte la personne une fois, et
+ * chaque SIM avec ce qui lui est propre — code, numéro, localité, commercial,
+ * boutique qui l'a enregistrée, date (spec 2026-12-04).
+ *
+ * ⚠ UNE FICHE À UNE SEULE SIM NE CHANGE PAS EN BASE. C'est presque toute la
+ *   base, et rien ne la réécrit : sans `sims`, ses champs d'aujourd'hui se
+ *   lisent comme une SIM, d'identifiant `principale`. Même règle que
+ *   `champsAgent` : le tri se fait à la lecture.
+ *
+ * ⚠ SUR UNE FICHE À PLUSIEURS SIM, LES CHAMPS DU HAUT SONT CEUX DE LA
+ *   PRINCIPALE (la première). Un poste pas rechargé, l'annuaire, l'export et
+ *   tout lecteur d'aujourd'hui y voient donc une fiche cohérente. Seul le
+ *   serveur les écrit (`commandeSim`), et les règles refusent qu'un navigateur
+ *   y touche.
+ *
+ * ⚠ CE MODULE A UNE JUMELLE : `functions/src/clients/simsFiche.js`. Les
+ *   functions sont un paquet à part et ne lisent pas `src/`. L'écran applique
+ *   un geste en attente avec ce module, le serveur l'applique avec l'autre :
+ *   s'ils divergeaient, la caisse annoncerait ce que le serveur ne fait pas.
+ *   TC-424 les fait tourner sur les mêmes cas.
+ *
+ * PUR : aucun React, aucun Firebase.
+ */
+
+import { champsAgent } from './agentFields.js'
+
+/** Le verrou Oxygen compte la fiche plus deux identifiants par SIM : 1 + 2 × 10 ≤ 30. */
+export const MAX_SIMS = 10
+
+/** `numeroPersonnel` et deux `autresNumerosPersonnels`. */
+export const MAX_NUMEROS_PERSONNELS = 3
+
+/** L'identifiant de la SIM d'une fiche qui n'a pas encore de liste. Il la suit dans `sims`. */
+export const ID_SIM_PRINCIPALE = 'principale'
+
+const CHAMPS_SAISIS = Object.freeze(['codeAgent', 'numeroAgent', 'localite', 'agentCommercial'])
+
+/** Code et numéro : des chiffres, des espaces. */
+const IDENTIFIANT_VALIDE = /^[0-9\s]{0,20}$/
+const LOCALITE_MAX = 100
+const COMMERCIAL_MAX = 60
+
+const texte = (valeur) => String(valeur ?? '').trim()
+const chiffres = (valeur) => texte(valeur).replace(/\D/g, '')
+
+const refus = (code, message) => Object.assign(new Error(message), { code })
+
+/** Une SIM aux huit champs, chacun une chaîne. */
+const simPropre = (brute) => ({
+  id: texte(brute?.id),
+  codeAgent: texte(brute?.codeAgent),
+  numeroAgent: texte(brute?.numeroAgent),
+  localite: texte(brute?.localite),
+  agentCommercial: texte(brute?.agentCommercial),
+  registeredStoreId: texte(brute?.registeredStoreId),
+  registeredStoreName: texte(brute?.registeredStoreName),
+  dateAjout: texte(brute?.dateAjout),
+})
+
+export const estMultiSim = (fiche) => Array.isArray(fiche?.sims)
+
+/**
+ * Les SIM d'une fiche, la principale en premier.
+ *
+ * @returns {Array<{id: string, codeAgent: string, numeroAgent: string, localite: string,
+ *   agentCommercial: string, registeredStoreId: string, registeredStoreName: string, dateAjout: string}>}
+ */
+export function simsDe(fiche) {
+  if (!fiche || typeof fiche !== 'object') return []
+  if (estMultiSim(fiche)) {
+    return fiche.sims.filter((sim) => sim && typeof sim === 'object').map(simPropre)
+  }
+  return [simPropre({
+    ...champsAgent(fiche),
+    id: ID_SIM_PRINCIPALE,
+    localite: fiche.localite,
+    agentCommercial: fiche.agentCommercial,
+    registeredStoreId: fiche.registeredStoreId,
+    registeredStoreName: fiche.registeredStoreName,
+    dateAjout: fiche.dateAjout,
+  })]
+}
+
+/** Codes et numéros de toutes les SIM, en chiffres seuls, sans vides ni doublons. */
+export function identifiantsAgentDe(sims = []) {
+  const vus = new Set()
+  for (const sim of sims) {
+    for (const valeur of [sim?.codeAgent, sim?.numeroAgent]) {
+      const c = chiffres(valeur)
+      if (c) vus.add(c)
+    }
+  }
+  return [...vus]
+}
+
+/** Les champs du haut d'une fiche à plusieurs SIM : ceux de la principale. */
+export function miroirsDe(sims = []) {
+  const principale = simPropre(sims[0])
+  return {
+    codeAgent: principale.codeAgent,
+    numeroAgent: principale.numeroAgent,
+    orange: principale.codeAgent || principale.numeroAgent,
+    localite: principale.localite,
+    agentCommercial: principale.agentCommercial,
+    identifiantsAgent: identifiantsAgentDe(sims),
+  }
+}
+
+/** Les champs qu'un geste apporte, et eux seuls : une clé absente ne change rien. */
+function champsSaisis(sim) {
+  const champs = {}
+  for (const cle of CHAMPS_SAISIS) {
+    if (sim && Object.prototype.hasOwnProperty.call(sim, cle)) champs[cle] = texte(sim[cle])
+  }
+  return champs
+}
+
+/**
+ * ⚠ SEULS LES CHAMPS APPORTÉS SONT CONTRÔLÉS. Une vieille fiche peut porter un
+ *   code écrit autrement ; corriger sa localité ne doit pas buter sur lui.
+ */
+function validerChamps(champs) {
+  for (const cle of ['codeAgent', 'numeroAgent']) {
+    if (cle in champs && !IDENTIFIANT_VALIDE.test(champs[cle])) {
+      throw refus('SIM_INVALIDE', 'Code et numéro agent : des chiffres seulement.')
+    }
+  }
+  if ((champs.localite ?? '').length > LOCALITE_MAX || (champs.agentCommercial ?? '').length > COMMERCIAL_MAX) {
+    throw refus('SIM_INVALIDE', 'Localité ou commercial trop long.')
+  }
+}
+
+function validerIdentifiant(sim) {
+  if (!sim.codeAgent && !sim.numeroAgent) {
+    throw refus('SIM_SANS_IDENTIFIANT', 'Une SIM a besoin d’un code ou d’un numéro agent.')
+  }
+}
+
+const avecSims = (fiche, sims) => ({ ...fiche, sims, ...miroirsDe(sims) })
+
+function indexDe(sims, simId) {
+  const index = sims.findIndex((sim) => sim.id === texte(simId))
+  if (index < 0) throw refus('SIM_INCONNUE', 'Cette SIM n’est plus sur la fiche.')
+  return index
+}
+
+/**
+ * Ce qu'un geste fait d'une fiche.
+ *
+ * @param {object} fiche   les données de la fiche
+ * @param {{action: 'ajouter'|'modifier'|'retirer', simId: string, sim?: object, dateAjout?: string}} geste
+ * @param {{boutique?: {storeId: string, storeName: string}}} contexte  la boutique d'une SIM ajoutée
+ * @returns {{fiche: object|null, avant: object|null, apres: object|null}}  `fiche: null` : à supprimer
+ */
+export function appliquerGeste(fiche, geste, { boutique } = {}) {
+  const sims = simsDe(fiche)
+
+  if (geste?.action === 'ajouter') {
+    if (sims.length >= MAX_SIMS) throw refus('TROP_DE_SIM', `${MAX_SIMS} SIM au plus par fiche.`)
+    const simId = texte(geste.simId)
+    if (!simId || sims.some((sim) => sim.id === simId)) {
+      throw refus('SIM_INVALIDE', 'Identifiant de SIM invalide.')
+    }
+    const champs = champsSaisis(geste.sim)
+    validerChamps(champs)
+    const apres = simPropre({
+      ...champs,
+      id: simId,
+      registeredStoreId: boutique?.storeId,
+      registeredStoreName: boutique?.storeName,
+      dateAjout: geste.dateAjout,
+    })
+    validerIdentifiant(apres)
+    return { fiche: avecSims(fiche, [...sims, apres]), avant: null, apres }
+  }
+
+  if (geste?.action === 'modifier') {
+    const index = indexDe(sims, geste.simId)
+    const champs = champsSaisis(geste.sim)
+    validerChamps(champs)
+    const avant = sims[index]
+    const apres = { ...avant, ...champs }
+    validerIdentifiant(apres)
+
+    // Une fiche à une SIM le reste : ses champs du haut SONT sa SIM.
+    if (!estMultiSim(fiche)) {
+      return {
+        fiche: {
+          ...fiche,
+          codeAgent: apres.codeAgent,
+          numeroAgent: apres.numeroAgent,
+          orange: apres.codeAgent || apres.numeroAgent,
+          localite: apres.localite,
+          agentCommercial: apres.agentCommercial,
+        },
+        avant,
+        apres,
+      }
+    }
+    return { fiche: avecSims(fiche, sims.map((sim, i) => (i === index ? apres : sim))), avant, apres }
+  }
+
+  if (geste?.action === 'retirer') {
+    const index = indexDe(sims, geste.simId)
+    const avant = sims[index]
+    if (sims.length === 1) return { fiche: null, avant, apres: null }
+    // ⚠ UNE FICHE REVENUE À UNE SIM GARDE SA LISTE. La défaire recopierait la
+    //   SIM restante dans les champs du haut, et sa boutique d'origine — qui
+    //   n'est pas forcément celle de la fiche — serait perdue.
+    return { fiche: avecSims(fiche, sims.filter((_, i) => i !== index)), avant, apres: null }
+  }
+
+  throw refus('GESTE_INCONNU', 'Geste inconnu.')
+}
+
+/** `numeroPersonnel` puis les autres, sans vides. */
+export function numerosPersonnelsDe(fiche) {
+  const autres = Array.isArray(fiche?.autresNumerosPersonnels) ? fiche.autresNumerosPersonnels : []
+  return [fiche?.numeroPersonnel, ...autres].map(texte).filter(Boolean)
+}
+
+/**
+ * Une ligne par SIM : ce que la liste, la recherche et la saisie manipulent.
+ *
+ * ⚠ `id` RESTE CELUI DE LA FICHE. `preparerTransaction` en fait le `clientId`
+ *   de l'opération, l'historique et le code de liaison le lisent : une SIM n'est
+ *   pas un client. La clé d'une ligne est `cle`.
+ *
+ * ⚠ NI `sims` NI `identifiantsAgent`. L'objet choisi à la saisie est recopié
+ *   tel quel sur l'opération (`client`) : la liste des SIM n'a rien à y faire.
+ *
+ * ⚠ `orange` EST LE CODE DE LA SIM — c'est lui qui devient le `code` de
+ *   l'opération. Une fiche sans liste garde le sien, intact : c'est le chemin
+ *   d'aujourd'hui, fiches d'avant la séparation comprises.
+ */
+export function lignesSim(fiches = []) {
+  const lignes = []
+  for (const fiche of fiches) {
+    if (!fiche) continue
+    const { sims: _sims, identifiantsAgent: _identifiants, ...personne } = fiche
+    const sims = simsDe(fiche)
+    const multi = estMultiSim(fiche)
+    for (const sim of sims) {
+      const ligne = {
+        ...personne,
+        codeAgent: sim.codeAgent,
+        numeroAgent: sim.numeroAgent,
+        localite: sim.localite,
+        agentCommercial: sim.agentCommercial,
+        registeredStoreId: sim.registeredStoreId,
+        registeredStoreName: sim.registeredStoreName,
+        dateAjout: sim.dateAjout,
+        simId: sim.id,
+        nbSims: sims.length,
+        cle: `${fiche.id}:${sim.id}`,
+      }
+      if (multi) ligne.orange = sim.codeAgent || sim.numeroAgent
+      lignes.push(ligne)
+    }
+  }
+  return lignes
+}
+
+/**
+ * La SIM qui porte déjà cet identifiant, et sa fiche.
+ *
+ * ⚠ LES QUATRE CHEMINS DU SERVEUR, NI PLUS NI MOINS : le code ou le numéro
+ *   d'une SIM en clair, le vieux `orange` du haut, et `identifiantsAgent` en
+ *   chiffres seuls (`commandeSim`, `_refuserDoublonAgent`). Un avertissement
+ *   plus permissif que le refus ferait remplir un formulaire pour le voir
+ *   rejeté à la fin.
+ *
+ * @param {object[]} fiches
+ * @param {string} valeur
+ * @param {{ficheId: string, simId: string}|null} exclu  la SIM en cours de modification
+ * @returns {{fiche: object, sim: object}|null}
+ */
+export function porteurDe(fiches, valeur, exclu = null) {
+  const cherchee = texte(valeur)
+  if (!cherchee || !Array.isArray(fiches)) return null
+  const enChiffres = chiffres(cherchee)
+
+  for (const fiche of fiches) {
+    if (!fiche || typeof fiche !== 'object') continue
+    const sims = simsDe(fiche)
+    const candidates = sims.filter((sim) => !(exclu && fiche.id === exclu.ficheId && sim.id === exclu.simId))
+    if (candidates.length === 0) continue
+
+    const enClair = candidates.find((sim) => sim.codeAgent === cherchee || sim.numeroAgent === cherchee)
+    if (enClair) return { fiche, sim: enClair }
+
+    if (texte(fiche.orange) === cherchee && candidates.includes(sims[0])) return { fiche, sim: sims[0] }
+
+    if (enChiffres && Array.isArray(fiche.identifiantsAgent) && fiche.identifiantsAgent.includes(enChiffres)) {
+      const sim = candidates.find((s) => chiffres(s.codeAgent) === enChiffres || chiffres(s.numeroAgent) === enChiffres)
+      if (sim) return { fiche, sim }
+    }
+  }
+  return null
+}
+
+/** L'identifiant d'une SIM ajoutée, tiré sur l'appareil, réseau ou pas. */
+export const nouvelIdSim = () => globalThis.crypto.randomUUID()

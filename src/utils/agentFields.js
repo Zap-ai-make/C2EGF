@@ -29,6 +29,10 @@
  * ferait ressurgir le vieux `orange` dès qu'on efface les deux champs.
  */
 
+// ⚠ IMPORT CIRCULAIRE ASSUMÉ : `simsFiche.js` lit `champsAgent` d'ici. Aucun
+//   des deux modules n'appelle l'autre à son chargement, seulement à l'usage.
+import { porteurDe } from './simsFiche.js'
+
 /** Huit chiffres : un numéro agent. */
 export const LONGUEUR_NUMERO_AGENT = 8
 
@@ -136,12 +140,10 @@ export function trouverFicheAgent(clients, valeur, idExclu = null) {
   const cherchee = texte(valeur)
   if (!cherchee || !Array.isArray(clients)) return null
 
-  return clients.find((client) => {
-    if (!client || client.id === idExclu) return false
-    return texte(client.codeAgent) === cherchee
-      || texte(client.numeroAgent) === cherchee
-      || texte(client.orange) === cherchee
-  }) || null
+  // ⚠ TOUTES LES SIM D'UNE FICHE, PAS SEULEMENT LA PRINCIPALE. `porteurDe` lit
+  //   les mêmes chemins que le serveur : chaque SIM, le vieux `orange`, et
+  //   `identifiantsAgent` en chiffres seuls (spec 2026-12-04).
+  return porteurDe(clients.filter((client) => client && client.id !== idExclu), cherchee)?.fiche ?? null
 }
 
 /**
