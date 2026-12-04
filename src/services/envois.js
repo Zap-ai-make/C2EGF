@@ -14,6 +14,7 @@
 import { runStoreTransactionCommand } from './storeTransactionCommandService.js'
 import { addTransactionPayment, addTransactionRefund } from './settlementService.js'
 import { firestoreService } from './firestore.js'
+import { executerCommandeSim } from './simService.js'
 import {
   ANNULATION,
   CIBLE_NON_TERMINEE,
@@ -28,6 +29,7 @@ import {
   TRANSFERT_ARGENT,
   RETOUR,
   SAISIE,
+  SIM,
 } from './fileEnvoi.js'
 
 /** Le verrou qui empêche deux onglets du même compte d'envoyer en même temps. */
@@ -71,6 +73,9 @@ export async function executerEnvoi({ id, type, charge, creeLe }, maintenant = D
   }
   if (type === CLIENT) {
     return firestoreService.enregistrerClientEnvoye(id, charge.donnees)
+  }
+  if (type === SIM) {
+    return executerCommandeSim({ ...charge.commande, ...reconnue })
   }
   throw Object.assign(new Error(`Opération inconnue : ${type}`), { code: 'ENVOI_INCONNU' })
 }

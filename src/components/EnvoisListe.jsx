@@ -11,9 +11,18 @@ import {
   REMB_SIEGE,
   RETOUR,
   SAISIE,
+  SIM,
   TRANSFERT_ARGENT,
 } from '../services/fileEnvoi.js'
 import { getClientName } from '../utils/helpers.js'
+
+const GESTES_SIM = Object.freeze({ ajouter: 'ajoutée', modifier: 'modifiée', retirer: 'retirée' })
+
+/** « SIM 4082311 ajoutée — TRAORÉ Moussa ». */
+function decrireSim({ commande, nomClient, code }) {
+  const geste = GESTES_SIM[commande?.action] ?? 'modifiée'
+  return `SIM ${code ? `${code} ` : ''}${geste}${nomClient ? ` — ${nomClient}` : ''}`
+}
 import { libelleVase } from '../utils/ravitaillement.js'
 import { TYPE_REMB_SIEGE } from '../utils/rembSiege.js'
 import { libelleTransfert } from '../utils/transfertArgent.js'
@@ -77,6 +86,7 @@ export function decrireOperation({ type, charge = {} }) {
   }
   if (type === REMB_SIEGE) return decrireRembSiege(charge)
   if (type === TRANSFERT_ARGENT) return decrireTransfert(charge)
+  if (type === SIM) return decrireSim(charge)
   return 'Opération inconnue'
 }
 

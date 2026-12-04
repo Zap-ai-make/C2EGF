@@ -34,8 +34,10 @@ import {
   REMB_SIEGE,
   RETOUR,
   SAISIE,
+  SIM,
   TRANSFERT_ARGENT,
 } from '../services/fileEnvoi.js'
+import { appliquerGeste } from './simsFiche.js'
 import {
   adjustBalanceValue,
   applyInitialTransactionImpact,
@@ -479,6 +481,35 @@ export function clientsEnAttente(operations = []) {
   return operations
     .filter((op) => op.type === CLIENT && op.etat === EN_ATTENTE)
     .map((op) => ({ id: op.id, ...op.charge.donnees, enAttente: true }))
+}
+
+/**
+ * Les fiches telles que les gestes sur les SIM en attente les laisseront.
+ *
+ * ⚠ LE MÊME `appliquerGeste` QUE LE SERVEUR (sa jumelle, TC-424). Une SIM
+ *   ajoutée hors ligne s'affiche donc tout de suite, comme le serveur l'écrira.
+ *   Un geste que ce calcul refuse est laissé de côté : le serveur le refusera
+ *   aussi, et la liste des envois dira pourquoi.
+ *
+ * L'ordre des fiches est gardé ; celle dont la dernière SIM est retirée sort.
+ */
+export function appliquerSimsEnAttente(fiches = [], operations = []) {
+  const gestes = operations.filter((op) => op.type === SIM && op.etat === EN_ATTENTE)
+  if (gestes.length === 0) return fiches
+  const parId = new Map(fiches.map((fiche) => [fiche.id, fiche]))
+  for (const { charge } of gestes) {
+    const { commande, boutique } = charge ?? {}
+    const fiche = parId.get(commande?.clientId)
+    if (!fiche) continue
+    try {
+      const { fiche: suivante } = appliquerGeste(fiche, commande, { boutique })
+      if (suivante === null) parId.delete(fiche.id)
+      else parId.set(fiche.id, { ...suivante, id: fiche.id })
+    } catch {
+      // Refusé par le calcul local, il le sera par le serveur.
+    }
+  }
+  return fiches.map((fiche) => parId.get(fiche.id)).filter(Boolean)
 }
 
 /** Le remboursement défait ce qu'un règlement a fait : le signe inverse. */

@@ -3,10 +3,12 @@ import { STORAGE_KEYS } from '../constants'
 import { firestoreService, normaliserChampsAgent } from '../services/firestore'
 import { parsefrenchDate } from '../utils/helpers.js'
 import { messageDoublonAgent, trouverFicheAgent } from '../utils/agentFields.js'
-import { CLIENT } from '../services/fileEnvoi.js'
+import { CLIENT, SIM } from '../services/fileEnvoi.js'
+import { executerCommandeSim } from '../services/simService.js'
 import { AuthContext } from './AuthContext'
 import { EnvoisContext } from './envoisContexte.js'
-import { clientsEnAttente } from '../utils/envoisEnAttente.js'
+import { appliquerSimsEnAttente, clientsEnAttente } from '../utils/envoisEnAttente.js'
+import { lignesSim, nouvelIdSim, porteurDe, simsDe } from '../utils/simsFiche.js'
 
 export const ClientsContext = createContext()
 
@@ -126,13 +128,21 @@ export function ClientsProvider({ children }) {
   // enregistrée, tant que l'annuaire ne les a pas reçues. Elles comptent aussi
   // pour le contrôle de doublon : deux fiches hors ligne au même code seraient
   // refusées l'une après l'autre au retour du réseau.
+  //
+  // Les gestes sur les SIM en attente s'y appliquent aussi : une SIM ajoutée
+  // hors ligne est là tout de suite, dans la liste comme dans la recherche.
   const operationsEnAttente = envois?.operations
   const clientsAffiches = useMemo(() => {
-    const enAttente = clientsEnAttente(operationsEnAttente ?? [])
-    if (enAttente.length === 0) return clients
+    const operations = operationsEnAttente ?? []
+    const enAttente = clientsEnAttente(operations)
     const connus = new Set(clients.map((c) => c.id))
-    return [...enAttente.filter((c) => !connus.has(c.id)), ...clients]
+    const toutes = enAttente.length === 0 ? clients : [...enAttente.filter((c) => !connus.has(c.id)), ...clients]
+    return appliquerSimsEnAttente(toutes, operations)
   }, [clients, operationsEnAttente])
+
+  // Une ligne par SIM : ce que la liste, la recherche et la saisie manipulent.
+  // `clients` reste la liste des FICHES (Détails, Modifier, statistiques).
+  const lignes = useMemo(() => lignesSim(clientsAffiches), [clientsAffiches])
 
   const addClient = async (newClient) => {
     try {
@@ -194,13 +204,64 @@ export function ClientsProvider({ children }) {
     }
   }
 
+  /**
+   * Ajouter, modifier ou retirer une SIM d'une fiche (spec 2026-12-04).
+   *
+   * ⚠ LE DOUBLON EST ARRÊTÉ ICI, SUR L'APPAREIL, AVANT LA FILE. La liste en
+   *   mémoire voit au moins ce que le serveur refuserait (`porteurDe`) : un
+   *   geste parti en file pour être refusé plus tard laisserait la caissière
+   *   croire que la SIM est enregistrée. Le serveur refait le contrôle à
+   *   l'envoi, pour une SIM ajoutée ailleurs entre-temps.
+   *
+   * ⚠ L'IDENTIFIANT D'UNE SIM AJOUTÉE EST TIRÉ ICI, réseau ou pas : la SIM
+   *   s'affiche sous cet identifiant avant l'envoi, et le serveur l'écrit sous
+   *   le même.
+   *
+   * @param {{action: 'ajouter'|'modifier'|'retirer', clientId: string, simId?: string, sim?: object, dateAjout?: string}} geste
+   * @returns {Promise<{simId: string}>}
+   */
+  const commandeSim = async ({ action, clientId, simId, sim, dateAjout }) => {
+    setError(null)
+    const commande = { action, clientId, simId: action === 'ajouter' ? nouvelIdSim() : simId }
+    if (action !== 'retirer') commande.sim = sim
+    if (action === 'ajouter') commande.dateAjout = dateAjout || new Date().toLocaleDateString('fr-FR')
+
+    if (action !== 'retirer') {
+      for (const valeur of [sim?.codeAgent, sim?.numeroAgent]) {
+        const porteur = porteurDe(clientsAffiches, valeur, { ficheId: clientId, simId: commande.simId })
+        if (porteur) {
+          throw Object.assign(new Error(messageDoublonAgent(porteur.fiche, userProfile?.storeId)), { code: 'SIM_DEJA_PRISE' })
+        }
+      }
+    }
+
+    const fiche = clientsAffiches.find((c) => c.id === clientId)
+    const visee = action === 'retirer' ? simsDe(fiche).find((s) => s.id === simId) : sim
+    const charge = {
+      commande,
+      boutique: { storeId: userProfile?.storeId, storeName: activeStore?.name || userProfile?.storeName },
+      // De quoi décrire le geste dans la liste des envois, refusé compris.
+      nomClient: fiche ? `${fiche.nom ?? ''} ${fiche.prenom ?? ''}`.trim() : '',
+      code: visee?.codeAgent || visee?.numeroAgent || '',
+    }
+
+    if (envois?.disponible !== true) {
+      await executerCommandeSim({ ...commande, commandeId: nouvelIdSim() })
+    } else {
+      await envois.soumettre(SIM, charge)
+    }
+    return { simId: commande.simId }
+  }
+
   const value = {
     clients: clientsAffiches,
+    lignes,
     loading,
     error,
     addClient,
     deleteClient,
-    editClient
+    editClient,
+    commandeSim,
   }
 
   return (

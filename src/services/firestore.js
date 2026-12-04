@@ -921,11 +921,17 @@ export class FirestoreService {
     if (valeurs.length === 0) return
 
     for (const valeur of valeurs) {
-      for (const champ of ['codeAgent', 'numeroAgent', 'orange']) {
+      // ⚠ LA QUATRIÈME REQUÊTE VOIT LES SIM NON PRINCIPALES. Une fiche à
+      //   plusieurs SIM ne porte en haut que la principale ; `identifiantsAgent`
+      //   les a toutes, en chiffres seuls (spec 2026-12-04).
+      const chiffres = String(valeur).replace(/\D/g, '')
+      const requetes = ['codeAgent', 'numeroAgent', 'orange'].map((champ) => ({ field: champ, operator: '==', value: valeur }))
+      if (chiffres) requetes.push({ field: 'identifiantsAgent', operator: 'array-contains', value: chiffres })
+      for (const requete of requetes) {
         const existants = await this.getCollection(
           FIRESTORE_CONFIG.COLLECTIONS.CLIENTS,
           {
-            where: [{ field: champ, operator: '==', value: valeur }],
+            where: [requete],
             // Deux, pas un : la fiche qu'on modifie porte DÉJÀ sa propre valeur
             // et sort toujours en tête. Avec `limitCount: 1`, l'exclure ne
             // laisserait rien — et un vrai doublon derrière elle passerait.
