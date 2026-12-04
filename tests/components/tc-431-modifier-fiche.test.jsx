@@ -1,0 +1,147 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
+
+/**
+ * TC-431 — Modifier ouvre la fiche entière ; trois numéros personnels
+ * (docs/superpowers/specs/2026-12-04-fiche-multi-sim-design.md, « Modifier »).
+ *
+ * Comportement protégé :
+ *   - la personne s'enregistre seule, par écriture directe, sans champ de SIM ;
+ *   - chaque SIM changée part en `modifier` avec ses seuls champs changés ;
+ *   - une SIM ajoutée part en `ajouter` ; dix SIM au plus ;
+ *   - une SIM déjà portée ailleurs est signalée pendant la saisie et bloque
+ *     l'enregistrement ;
+ *   - trois numéros personnels, pas de quatrième case ; à la création aussi.
+ */
+
+const { editClient, commandeSim } = vi.hoisted(() => ({ editClient: vi.fn(), commandeSim: vi.fn() }))
+let FICHES = []
+vi.mock('../../src/hooks/useClients', () => ({ useClients: () => ({ clients: FICHES, editClient, commandeSim }) }))
+
+import ModifierFiche from '../../src/components/clients/ModifierFiche.jsx'
+import ClientForm from '../../src/components/ClientForm.jsx'
+import { appliquerGeste } from '../../src/utils/simsFiche.js'
+
+const MOUSSA = {
+  nom: 'TRAORÉ', prenom: 'Moussa', codeAgent: '4082157', numeroAgent: '07123456', orange: '4082157',
+  numeroIdentite: 'B12345678', numeroPersonnel: '70112233',
+  localite: 'Sankaryaré', agentCommercial: 'P', registeredStoreId: 'store-a', registeredStoreName: 'C2EGF SANKARIARE', dateAjout: '14/03/2026',
+}
+const FICHE = { id: 'f1', ...appliquerGeste(MOUSSA, { action: 'ajouter', simId: 's2', sim: { codeAgent: '4082311', numeroAgent: '', localite: 'Tanghin', agentCommercial: 'P' }, dateAjout: '02/06/2026' }, { boutique: { storeId: 'store-b', storeName: 'C2EGF 10YAAR' } }).fiche }
+const ALI = { id: 'f2', nom: 'KONÉ', prenom: 'Ali', orange: '3981120', registeredStoreId: 'store-b', registeredStoreName: 'C2EGF SIEGE' }
+
+beforeEach(() => {
+  FICHES = [FICHE, ALI]
+  editClient.mockReset().mockResolvedValue(undefined)
+  commandeSim.mockReset().mockResolvedValue({ simId: 'x' })
+})
+
+const monter = (props = {}) => render(<ModifierFiche fiche={FICHE} focus={null} onFermer={vi.fn()} {...props} />)
+const groupes = () => screen.getAllByTestId('groupe-sim')
+const enregistrer = () => fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
+const taper = (conteneur, libelle, valeur) => fireEvent.change(within(conteneur).getByLabelText(libelle), { target: { value: valeur } })
+
+describe('TC-431 — Modifier la fiche', () => {
+  it('[TC-431-01] enregistrer un nom changé écrit la personne seule, sans champ de SIM', async () => {
+    const onFermer = vi.fn()
+    monter({ onFermer })
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'TRAORE' } })
+    enregistrer()
+    await waitFor(() => expect(onFermer).toHaveBeenCalled())
+    expect(editClient).toHaveBeenCalledWith('f1', {
+      nom: 'TRAORE', prenom: 'Moussa', numeroIdentite: 'B12345678', numeroPersonnel: '70112233', autresNumerosPersonnels: [],
+    })
+    expect(commandeSim).not.toHaveBeenCalled()
+  })
+
+  it('[TC-431-02] changer la localité de la SIM 2 envoie modifier pour s2 avec ce seul champ', async () => {
+    monter()
+    taper(groupes()[1], 'Localité', 'Kossodo')
+    enregistrer()
+    await waitFor(() => expect(commandeSim).toHaveBeenCalledWith({ action: 'modifier', clientId: 'f1', simId: 's2', sim: { localite: 'Kossodo' } }))
+    expect(editClient).not.toHaveBeenCalled()
+  })
+
+  it('[TC-431-03] un groupe ajouté part en ajouter', async () => {
+    monter()
+    fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une SIM' }))
+    expect(groupes()).toHaveLength(3)
+    taper(groupes()[2], 'Code agent', '4090012')
+    taper(groupes()[2], 'Localité', 'Pissy')
+    enregistrer()
+    await waitFor(() => expect(commandeSim).toHaveBeenCalledWith({
+      action: 'ajouter', clientId: 'f1', sim: { codeAgent: '4090012', numeroAgent: '', localite: 'Pissy', agentCommercial: '' },
+    }))
+  })
+
+  it('[TC-431-04] le bouton d\'ajout est grisé à dix SIM', () => {
+    let fiche = MOUSSA
+    for (let n = 2; n <= 10; n += 1) {
+      fiche = appliquerGeste(fiche, { action: 'ajouter', simId: `s${n}`, sim: { codeAgent: `40900${String(n).padStart(2, '0')}` }, dateAjout: '01/12/2026' }, { boutique: { storeId: 'b', storeName: 'B' } }).fiche
+    }
+    monter({ fiche: { id: 'f1', ...fiche } })
+    expect(screen.getByRole('button', { name: '+ Ajouter une SIM' })).toBeDisabled()
+  })
+
+  it('[TC-431-05] un code déjà porté ailleurs est signalé et bloque Enregistrer', () => {
+    monter()
+    fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une SIM' }))
+    taper(groupes()[2], 'Code agent', '3981120')
+    expect(within(groupes()[2]).getByRole('alert').textContent).toBe('Cette SIM est déjà sur la fiche de KONÉ Ali.')
+    expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
+  })
+
+  it('[TC-431-06] une valeur déjà sur une autre SIM de la même fiche est signalée aussi', () => {
+    monter()
+    taper(groupes()[1], 'Numéro agent', '07123456')
+    expect(within(groupes()[1]).getByRole('alert').textContent).toBe('Cette SIM est déjà sur la fiche de TRAORÉ Moussa.')
+  })
+
+  it('[TC-431-07] trois cases de numéros personnels, pas de quatrième ; un numéro mal formé est signalé', async () => {
+    monter()
+    expect(screen.getAllByLabelText(/Numéro personnel/)).toHaveLength(3)
+    fireEvent.change(screen.getByLabelText('Numéro personnel 2'), { target: { value: '76445566' } })
+    fireEvent.change(screen.getByLabelText('Numéro personnel 3'), { target: { value: 'abc' } })
+    expect(screen.getByText('Numéro personnel invalide.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Numéro personnel 3'), { target: { value: '65000000' } })
+    enregistrer()
+    await waitFor(() => expect(editClient).toHaveBeenCalledWith('f1', expect.objectContaining({ autresNumerosPersonnels: ['76445566', '65000000'] })))
+  })
+
+  it('[TC-431-08] focus="nouvelle" ouvre directement un groupe vide', () => {
+    monter({ focus: 'nouvelle' })
+    expect(groupes()).toHaveLength(3)
+    expect(within(groupes()[2]).getByLabelText('Code agent')).toHaveValue('')
+  })
+
+  it('[TC-431-09] un refus du serveur reste affiché, la fiche reste ouverte', async () => {
+    commandeSim.mockRejectedValue(Object.assign(new Error('Ce code/numéro agent est déjà celui de « X Y ».'), { code: 'SIM_DEJA_PRISE' }))
+    const onFermer = vi.fn()
+    monter({ onFermer })
+    taper(groupes()[1], 'Localité', 'Kossodo')
+    enregistrer()
+    expect(await screen.findByText('Ce code/numéro agent est déjà celui de « X Y ».')).toBeInTheDocument()
+    expect(onFermer).not.toHaveBeenCalled()
+  })
+})
+
+describe('TC-431 — la création', () => {
+  it('[TC-431-10] le 2e numéro part dans autresNumerosPersonnels ; vide, la clé est absente', async () => {
+    const onSubmit = vi.fn(async () => {})
+    render(<ClientForm onSubmit={onSubmit} embedded />)
+    fireEvent.change(screen.getByLabelText(/^Nom\s*\*/), { target: { value: 'SANOU' } })
+    fireEvent.change(screen.getByLabelText(/^Prénom/), { target: { value: 'Issa' } })
+    fireEvent.change(screen.getByLabelText('Numéro personnel 2'), { target: { value: '76445566' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0][0].autresNumerosPersonnels).toEqual(['76445566'])
+
+    onSubmit.mockClear()
+    fireEvent.change(screen.getByLabelText(/^Nom\s*\*/), { target: { value: 'SANOU' } })
+    fireEvent.change(screen.getByLabelText(/^Prénom/), { target: { value: 'Awa' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('autresNumerosPersonnels')
+  })
+})

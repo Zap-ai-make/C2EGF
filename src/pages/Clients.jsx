@@ -3,11 +3,15 @@ import { ChevronLeft } from 'lucide-react'
 import { useClients } from '../hooks/useClients'
 import ClientsTable from '../components/ClientsTable'
 import ClientForm from '../components/ClientForm'
+import ModifierFiche from '../components/clients/ModifierFiche'
 import Dialog from '../components/ui/Dialog'
 
 function Clients() {
-  const { clients, lignes, editClient, addClient, commandeSim } = useClients()
-  const [editingClient, setEditingClient] = useState(null)
+  const { clients, lignes, addClient, commandeSim } = useClients()
+  // La fiche en modification, par son identifiant, et la SIM à montrer
+  // d'abord (`simId`, `'nouvelle'` ou `null`). Relue dans `clients` à chaque
+  // rendu : une fiche supprimée entre-temps ramène à la liste.
+  const [edition, setEdition] = useState(null)
   const [isAddingClient, setIsAddingClient] = useState(false)
 
   // Supprimer, c'est retirer UNE SIM (décision du 2026-12-04) : la fiche part
@@ -15,13 +19,12 @@ function Clients() {
   // le geste passe par `commandeSim`, qui le vérifie et le journalise.
   const handleRetirer = (ligne) => commandeSim({ action: 'retirer', clientId: ligne.id, simId: ligne.simId })
 
-  const handleEdit = (client) => {
-    setEditingClient(client)
-  }
-
-  const handleEditSubmit = async (updatedData) => {
-    await editClient(editingClient.id, updatedData)
-    setEditingClient(null)
+  /**
+   * Modifier ouvre la fiche entière (décision du 2026-12-04). Depuis une ligne,
+   * sur SA SIM ; depuis Détails, sur ce que Détails demande.
+   */
+  const handleEdit = (ligneOuFiche, focus) => {
+    setEdition({ id: ligneOuFiche.id, focus: focus !== undefined ? focus : (ligneOuFiche.simId ?? null) })
   }
 
   const handleAddSubmit = async (newClient) => {
@@ -30,7 +33,7 @@ function Clients() {
   }
 
   const handleCancelEdit = () => {
-    setEditingClient(null)
+    setEdition(null)
   }
 
   /**
@@ -43,7 +46,7 @@ function Clients() {
    */
   const handleOuvrirFiche = (client) => {
     setIsAddingClient(false)
-    setEditingClient(client)
+    setEdition({ id: client.id, focus: null })
   }
 
   const handleImportClients = async (importedClients) => {
@@ -59,7 +62,9 @@ function Clients() {
     }
   }
 
-  if (editingClient) {
+  const ficheEditee = edition ? clients.find((c) => c.id === edition.id) ?? null : null
+
+  if (ficheEditee) {
     return (
       <div>
         <div className="mb-4">
@@ -71,12 +76,7 @@ function Clients() {
             Retour à la liste
           </button>
         </div>
-        <ClientForm
-          onSubmit={handleEditSubmit}
-          initialData={editingClient}
-          title="Modifier le client"
-          onOuvrirFiche={handleOuvrirFiche}
-        />
+        <ModifierFiche key={ficheEditee.id} fiche={ficheEditee} focus={edition.focus} onFermer={handleCancelEdit} />
       </div>
     )
   }

@@ -12,6 +12,9 @@ const EMPTY_CLIENT_FORM = {
   prenom: '',
   numeroIdentite: '',
   numeroPersonnel: '',
+  // Jusqu'à trois numéros personnels (spec 2026-12-04) : le premier, et deux
+  // autres. Une case vide ne part pas.
+  autresNumerosPersonnels: ['', ''],
   // Deux champs distincts depuis la séparation. `orange` n'est plus saisi : il
   // reste lu sur les fiches d'avant, et jamais réécrit.
   codeAgent: '',
@@ -68,6 +71,7 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
         prenom: initialData.prenom || '',
         numeroIdentite: initialData.numeroIdentite || '',
         numeroPersonnel: initialData.numeroPersonnel || '',
+        autresNumerosPersonnels: [0, 1].map((i) => initialData.autresNumerosPersonnels?.[i] || ''),
         // Une fiche d'avant la séparation arrive avec son seul `orange` : on la
         // PRÉ-RÉPARTIT ici, pour que la modifier suffise à la ranger pour de bon.
         ...champsAgent(initialData),
@@ -86,6 +90,13 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
     setFormData(prev => ({
       ...prev,
       [name]: value
+    }))
+  }
+
+  const changerAutreNumero = (index, value) => {
+    setFormData(prev => ({
+      ...prev,
+      autresNumerosPersonnels: prev.autresNumerosPersonnels.map((n, i) => (i === index ? value : n)),
     }))
   }
 
@@ -147,9 +158,15 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
       return
     }
 
+    // Les autres numéros : seulement ceux qui sont remplis, et la clé absente
+    // s'il n'y en a aucun — une fiche sans eux reste exactement celle d'avant.
+    const { autresNumerosPersonnels, ...donnees } = formData
+    const autres = autresNumerosPersonnels.map((n) => n.trim()).filter(Boolean)
+    const aEnvoyer = autres.length > 0 ? { ...donnees, autresNumerosPersonnels: autres } : donnees
+
     try {
       setIsSubmitting(true)
-      await onSubmit(formData)
+      await onSubmit(aEnvoyer)
       showToast(initialData ? 'Client modifié avec succès' : 'Client enregistré avec succès', 'success')
 
       // Reset du formulaire seulement si on n'est pas en mode modification
@@ -234,6 +251,22 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
             className={inputClasses}
           />
         </div>
+
+        {[0, 1].map((index) => (
+          <div key={index}>
+            <label htmlFor={`client-telephone-${index + 2}`} className="block text-sm font-medium text-gray-700 mb-1">
+              {`Numéro personnel ${index + 2}`}
+            </label>
+            <input
+              id={`client-telephone-${index + 2}`}
+              type="text"
+              value={formData.autresNumerosPersonnels[index]}
+              onChange={(e) => changerAutreNumero(index, e.target.value)}
+              placeholder="facultatif"
+              className={inputClasses}
+            />
+          </div>
+        ))}
 
         <div>
           <label htmlFor="client-code-agent" className="block text-sm font-medium text-gray-700 mb-1">
