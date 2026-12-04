@@ -31,6 +31,9 @@ beforeAll(() => {
   db = getFirestore(app)
 })
 afterAll(async () => { await deleteApp(app) })
+// 30 s, comme les autres fichiers qui vident l'émulateur (TC-256, TC-377) : la
+// première suppression porte sur tout ce que les fichiers précédents de la suite
+// ont laissé, et dépasse les 10 s par défaut quand ils sont nombreux.
 beforeEach(async () => {
   await fetch(`http://${HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: 'DELETE' })
   for (const { uid, store } of [CHAINE, GESTE]) {
@@ -38,7 +41,7 @@ beforeEach(async () => {
     await db.doc(`stores/${store}`).set({ active: true, name: 'Boutique', adminUid: uid })
     await db.doc(`clients/${store}/networkBalances/current`).set({ balances: { Orange: { stock: 500_000, liquidite: 300_000 } } })
   }
-})
+}, 30000)
 
 const deps = () => ({ db, FieldValue, logWriter: () => {} })
 const commande = ({ uid }, data) => storeTransactionCommandHandler({ auth: { uid }, data }, deps())
