@@ -22,7 +22,7 @@ vi.mock('../../src/context/AuthContext.jsx', () => ({
     isStoreAdmin: false,
   }),
 }))
-vi.mock('../../src/hooks/useClients', () => ({ useClients: () => ({ clients: [] }) }))
+vi.mock('../../src/hooks/useClients', () => ({ useClients: () => ({ clients: [], lignes: [] }) }))
 vi.mock('../../src/context/transactions.jsx', () => ({
   useTransactions: () => ({ pendingTransactions: [], completedTransactions: [] }),
 }))

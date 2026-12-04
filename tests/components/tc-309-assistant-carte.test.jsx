@@ -50,7 +50,8 @@ vi.mock('../../src/context/AuthContext.jsx', () => ({
     isStoreAdmin: false,
   }),
 }))
-vi.mock('../../src/hooks/useClients', () => ({ useClients: () => ({ clients: [SALIF] }) }))
+// `lignes` : une par SIM, ce que l'assistant cherche depuis la fiche à plusieurs SIM.
+vi.mock('../../src/hooks/useClients', () => ({ useClients: () => ({ clients: [SALIF], lignes: [SALIF] }) }))
 vi.mock('../../src/context/transactions.jsx', () => ({ useTransactions: () => transactionsValue }))
 vi.mock('../../src/hooks/useNetworkCards.js', () => ({
   useNetworkCards: () => ({

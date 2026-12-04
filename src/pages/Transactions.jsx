@@ -57,7 +57,10 @@ const LIBELLES = {
 }
 
 function Transactions() {
-  const { clients, addClient } = useClients()
+  // `lignes` : une par SIM, pour que taper un code choisisse la SIM et que
+  // l'opération porte son code (spec 2026-12-04). Les collaborations gardent
+  // les fiches : elles ne désignent qu'un client.
+  const { clients, lignes, addClient } = useClients()
   const { userProfile, activeStore } = useAuth()
   const {
     pendingTransactions = [],
@@ -286,7 +289,7 @@ function Transactions() {
             />
           ) : (
             <TransactionForm
-              clients={clients}
+              clients={lignes}
               embedded
               onAddClient={addClient}
               onComplete={fermerFormulaire}

@@ -34,6 +34,7 @@
  */
 
 import { valeursAgent } from './agentFields.js'
+import { numerosPersonnelsDe } from './simsFiche.js'
 
 /** Le pli d'un texte : sans accents, sans casse, espaces réduits. */
 export const plierTexte = (valeur) => String(valeur ?? '')
@@ -60,7 +61,7 @@ export const chiffresSeuls = (valeur) => String(valeur ?? '').replace(/\D/g, '')
 export const identifiantsDe = (client) => [
   ...valeursAgent(client),
   client?.orange,
-  client?.numeroPersonnel,
+  ...numerosPersonnelsDe(client),
 ].map((v) => String(v ?? '').trim()).filter(Boolean)
 
 /**
@@ -174,7 +175,7 @@ export function reconnaitreClient(clients = [], terme = '') {
 
   for (const identifiants of [
     (c) => [...valeursAgent(c), c.orange],
-    (c) => [c.numeroPersonnel],
+    (c) => numerosPersonnelsDe(c),
   ]) {
     const trouvees = fiches.filter((c) => desigent(identifiants(c)))
     if (trouvees.length === 1) return { client: trouvees[0] }

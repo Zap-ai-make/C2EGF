@@ -66,9 +66,16 @@ function ClientSearch({ clients, onClientSelect, selectedClient, onManualCodeCha
     setIsDropdownOpen(false)
   }, [resetToken])
 
+  /**
+   * « TRAORÉ Moussa | Code 4082311 · Tanghin ».
+   *
+   * ⚠ UNE ENTRÉE PAR SIM, ET LA LOCALITÉ LES DISTINGUE. Les SIM d'une même
+   *   personne portent le même nom : sans leur lieu, la caissière choisirait
+   *   entre trois lignes qui se ressemblent (spec 2026-12-04).
+   */
   const formatClientDisplay = (client) => {
-    const agent = libelleAgent(client)
-    return agent ? `${client.nom} ${client.prenom} | ${agent}` : `${client.nom} ${client.prenom}`
+    const details = [libelleAgent(client), client.localite].filter(Boolean).join(' · ')
+    return details ? `${client.nom} ${client.prenom} | ${details}` : `${client.nom} ${client.prenom}`
   }
 
   return (
@@ -91,7 +98,7 @@ function ClientSearch({ clients, onClientSelect, selectedClient, onManualCodeCha
         <ul className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded shadow-lg max-h-60 overflow-y-auto">
           {filteredClients.map((client) => (
             <li
-              key={client.id}
+              key={client.cle ?? client.id}
               onMouseDown={(e) => {
                 e.preventDefault()
                 handleClientSelect(client)

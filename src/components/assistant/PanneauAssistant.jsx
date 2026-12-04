@@ -309,7 +309,9 @@ function PanneauAssistant({ ouvert, onFermer }) {
     }
   }, [question])
 
-  const { clients } = useClients()
+  // Une ligne par SIM, comme le formulaire : l'assistant prépare une opération
+  // sur la SIM dont on lui donne le code (spec 2026-12-04).
+  const { lignes: clients } = useClients()
   const {
     pendingTransactions = [],
     completedTransactions = [],

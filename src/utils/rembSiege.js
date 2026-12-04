@@ -43,7 +43,9 @@ export const estRembSiege = (ligne) => ligne?.type === TYPE_REMB_SIEGE
  */
 export function evaluerRembSiege({ client, ambigus, montant, reseau, balanceType, stock }) {
   if (ambigus?.length) {
-    const raison = `Plusieurs clients portent ce numéro (${ambigus.length}) : choisissez le bon dans la liste.`
+    // Une ligne par SIM : trois SIM d'une même personne partagent son numéro
+    // personnel, et c'est la SIM qu'il faut choisir (spec 2026-12-04).
+    const raison = `Plusieurs SIM portent ce numéro (${ambigus.length}) : choisissez la bonne dans la liste.`
     return toutBloque(raison, { isValid: false, message: raison })
   }
   if (!client || !montant || !reseau) return toutBloque('Veuillez remplir tous les champs requis')

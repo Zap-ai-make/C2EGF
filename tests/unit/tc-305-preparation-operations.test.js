@@ -55,7 +55,7 @@ describe('TC-305 — clientDeLaTransaction', () => {
 describe('TC-305 — evaluerTransaction', () => {
   it('[PT-04] un numéro qui hésite entre deux fiches bloque tout, et dit pourquoi', () => {
     const decision = evaluer({ client: null, ambigus: [FICHE, { ...FICHE, id: 'c-2' }] })
-    const raison = 'Plusieurs clients portent ce numéro (2) : choisissez le bon dans la liste.'
+    const raison = 'Plusieurs SIM portent ce numéro (2) : choisissez la bonne dans la liste.'
     expect(decision.isFormValid).toBe(false)
     expect(decision.actionStates).toEqual({
       canMarkAsNonTermine: false,
