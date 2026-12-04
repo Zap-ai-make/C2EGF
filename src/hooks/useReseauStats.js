@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useAllTransactions } from './useAllTransactions.js'
 import { useSimpleNetworkData } from './useSimpleNetworkData.js'
+import { lignesSim } from '../utils/simsFiche.js'
 import {
   SEUIL_DECROCHAGE_JOURS,
   calculerBalance,
@@ -38,7 +39,9 @@ export function useReseauStats(clients = [], options = {}) {
     return {
       balance,
       projection: projeterRupture(balance, transactions, { maintenant: now }),
-      couverture: calculerCouverture(clients, transactions, { maintenant: now }),
+      // Le portefeuille se compte en SIM (spec 2026-12-04) ; les décrochages
+      // et la concentration restent par agent, donc par fiche.
+      couverture: calculerCouverture(lignesSim(clients), transactions, { maintenant: now }),
       decrochages: calculerDecrochages(clients, transactions, {
         seuilJours: seuilDecrochage,
         maintenant: now,

@@ -2,6 +2,7 @@ import { EXCEL_HEADERS } from '../constants'
 import { CLIENT_ID } from '../config/clientIsolation'
 import { parseFcfaAmount } from './fcfaAmount.js'
 import { champsAgent, repartirValeurAgent } from './agentFields.js'
+import { numerosPersonnelsDe } from './simsFiche.js'
 
 export const EXCEL_IMPORT_LIMITS = Object.freeze({
   MAX_FILE_BYTES: 5 * 1024 * 1024,
@@ -449,7 +450,9 @@ export const exportClientsToXLSM = async (clients, filename = `clients_${CLIENT_
       client.nom,
       client.prenom,
       forceText(client.numeroIdentite),
-      forceText(client.numeroPersonnel),
+      // Les numéros de la personne réunis : la ligne est une SIM, la personne
+      // peut en avoir trois (spec 2026-12-04).
+      forceText(numerosPersonnelsDe(client).join(' / ')),
       // Une fiche d'avant la séparation est répartie ici, à l'export : le
       // fichier produit est donc toujours au nouveau format, même si la base
       // ne l'est pas encore.

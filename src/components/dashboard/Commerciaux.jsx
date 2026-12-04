@@ -3,6 +3,7 @@ import { Briefcase } from 'lucide-react'
 import { ClientsContext } from '../../context/ClientsContext.jsx'
 import { useAllTransactions } from '../../hooks/useAllTransactions.js'
 import { calculerCommerciaux } from '../../utils/reseauStats.js'
+import { lignesSim } from '../../utils/simsFiche.js'
 import { CARTE } from '../../constants/dashboardTheme.js'
 
 /**
@@ -33,7 +34,8 @@ function Commerciaux() {
   const transactions = useAllTransactions()
 
   const lignes = useMemo(
-    () => calculerCommerciaux(clients, transactions).slice(0, 6),
+    // Une SIM, un commercial : le portefeuille se compte en SIM (spec 2026-12-04).
+    () => calculerCommerciaux(lignesSim(clients), transactions).slice(0, 6),
     [clients, transactions],
   )
 

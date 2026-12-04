@@ -94,26 +94,71 @@ export function cleAgent(tx) {
 
 const dansLaFenetre = (date, depuis) => Boolean(date) && date >= depuis
 
+const chiffres = (valeur) => String(valeur ?? '').replace(/\D/g, '')
+
+/** La clé d'une ligne du portefeuille : une SIM (`cle`), ou une fiche passée telle quelle. */
+const cleDeLigne = (ligne) => ligne?.cle ?? ligne?.id ?? null
+
+/** Les lignes (SIM) du portefeuille, rangées par fiche. */
+function indexerParFiche(lignes) {
+  const parFiche = new Map()
+  for (const ligne of lignes) {
+    if (!ligne?.id) continue
+    if (!parFiche.has(ligne.id)) parFiche.set(ligne.id, [])
+    parFiche.get(ligne.id).push(ligne)
+  }
+  return parFiche
+}
+
 /**
- * Couverture : combien d'agents du portefeuille ont travaillé sur la fenêtre.
+ * La SIM à laquelle revient une opération (spec 2026-12-04, « Les chiffres »).
  *
- * Seuls les agents ENRÔLÉS comptent. Une saisie manuelle par code n'appartient
- * pas au portefeuille et gonflerait artificiellement le taux.
+ * D'abord la fiche de l'opération (`cleAgent`), puis, parmi ses SIM, celle dont
+ * le code ou le numéro vaut le `code` de l'opération en chiffres seuls. À
+ * défaut, la principale — la première —, qui est ce que comptait l'écran avant
+ * les fiches à plusieurs SIM. Une fiche hors du portefeuille ne revient à
+ * personne.
+ *
+ * @param {object} tx
+ * @param {Map<string, object[]>} lignesParFiche
+ * @returns {object|null}
  */
-export function calculerCouverture(clients = [], transactions = [], options = {}) {
+export function ligneDeOperation(tx, lignesParFiche) {
+  const lignes = lignesParFiche.get(cleAgent(tx))
+  if (!lignes || lignes.length === 0) return null
+  const code = chiffres(tx?.code)
+  if (code) {
+    const sim = lignes.find((l) => chiffres(l.codeAgent) === code || chiffres(l.numeroAgent) === code)
+    if (sim) return sim
+  }
+  return lignes[0]
+}
+
+/**
+ * Couverture : combien de SIM du portefeuille ont travaillé sur la fenêtre.
+ *
+ * Seules les SIM ENRÔLÉES comptent. Une saisie manuelle par code n'appartient
+ * pas au portefeuille et gonflerait artificiellement le taux.
+ *
+ * ⚠ LE PORTEFEUILLE SE COMPTE EN SIM (spec 2026-12-04) : `lignes` vient de
+ *   `lignesSim`. Réunir les SIM d'un agent sur une fiche ne doit pas faire
+ *   baisser le compte. Des fiches passées telles quelles comptent une SIM chacune.
+ */
+export function calculerCouverture(lignes = [], transactions = [], options = {}) {
   const { fenetreJours = FENETRE_COUVERTURE_JOURS, maintenant = new Date() } = options
   const depuis = new Date(maintenant.getTime() - fenetreJours * JOUR_MS)
 
-  const enroles = new Set(clients.map((c) => c?.id).filter(Boolean))
+  const parFiche = indexerParFiche(lignes)
+  const enroles = new Set(lignes.map(cleDeLigne).filter(Boolean))
   const actifs = new Set()
   let visites = 0
 
   for (const tx of transactions) {
     if (!compteCommeVisite(tx)) continue
     if (!dansLaFenetre(dateOperation(tx), depuis)) continue
-    const cle = cleAgent(tx)
-    if (!cle || !enroles.has(cle)) continue
-    actifs.add(cle)
+    const ligne = ligneDeOperation(tx, parFiche)
+    if (!ligne) continue
+    actifs.add(cleDeLigne(ligne))
     visites++
   }
 
@@ -269,7 +314,7 @@ export function calculerBalance(networkData = {}, transactions = [], options = {
  * réellement, et quel volume ils apportent. Un commercial avec 300 comptes dont
  * 20 actifs ne vaut pas celui qui en a 150 dont 120 actifs.
  */
-export function calculerCommerciaux(clients = [], transactions = [], options = {}) {
+export function calculerCommerciaux(lignes = [], transactions = [], options = {}) {
   const {
     fenetreActivite = FENETRE_COUVERTURE_JOURS,
     fenetreVolume = 30,
@@ -279,13 +324,17 @@ export function calculerCommerciaux(clients = [], transactions = [], options = {
   const depuisActivite = new Date(maintenant.getTime() - fenetreActivite * JOUR_MS)
   const depuisVolume = new Date(maintenant.getTime() - fenetreVolume * JOUR_MS)
 
-  const commercialParAgent = new Map()
+  // ⚠ UNE SIM, UN COMMERCIAL (spec 2026-12-04). Chaque SIM d'une fiche peut
+  //   avoir le sien : le portefeuille se compte par SIM, et une opération va
+  //   au commercial de la SIM dont elle porte le code (`ligneDeOperation`).
+  const parFiche = indexerParFiche(lignes)
+  const commercialParSim = new Map()
   const parCommercial = new Map()
 
-  for (const agent of clients) {
-    if (!agent?.id) continue
-    const nom = String(agent.agentCommercial || '').trim() || 'Non attribué'
-    commercialParAgent.set(agent.id, nom)
+  for (const ligne of lignes) {
+    if (!ligne?.id) continue
+    const nom = String(ligne.agentCommercial || '').trim() || 'Non attribué'
+    commercialParSim.set(cleDeLigne(ligne), nom)
     if (!parCommercial.has(nom)) {
       parCommercial.set(nom, { nom, portefeuille: 0, actifs: new Set(), volume: 0 })
     }
@@ -294,8 +343,9 @@ export function calculerCommerciaux(clients = [], transactions = [], options = {
 
   for (const tx of transactions) {
     if (!compteCommeVisite(tx)) continue
-    const cle = cleAgent(tx)
-    const nom = commercialParAgent.get(cle)
+    const ligne = ligneDeOperation(tx, parFiche)
+    const cle = cleDeLigne(ligne)
+    const nom = commercialParSim.get(cle)
     if (!nom) continue
     const date = dateOperation(tx)
     if (!date) continue
