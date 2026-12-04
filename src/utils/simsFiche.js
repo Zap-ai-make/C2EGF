@@ -136,6 +136,18 @@ function validerChamps(champs) {
   }
 }
 
+/**
+ * ⚠ UN CODE SE RANGE EN CHIFFRES SEULS. « 4082 311 » et « 4082311 » sont la
+ *   même SIM ; rangés différemment, le contrôle de doublon du serveur, qui
+ *   compare des chaînes, laisserait passer le second.
+ */
+function enChiffresSeuls(champs) {
+  for (const cle of ['codeAgent', 'numeroAgent']) {
+    if (cle in champs) champs[cle] = chiffres(champs[cle])
+  }
+  return champs
+}
+
 function validerIdentifiant(sim) {
   if (!sim.codeAgent && !sim.numeroAgent) {
     throw refus('SIM_SANS_IDENTIFIANT', 'Une SIM a besoin d’un code ou d’un numéro agent.')
@@ -169,6 +181,7 @@ export function appliquerGeste(fiche, geste, { boutique } = {}) {
     }
     const champs = champsSaisis(geste.sim)
     validerChamps(champs)
+    enChiffresSeuls(champs)
     const apres = simPropre({
       ...champs,
       id: simId,
@@ -184,6 +197,7 @@ export function appliquerGeste(fiche, geste, { boutique } = {}) {
     const index = indexDe(sims, geste.simId)
     const champs = champsSaisis(geste.sim)
     validerChamps(champs)
+    enChiffresSeuls(champs)
     const avant = sims[index]
     const apres = { ...avant, ...champs }
     validerIdentifiant(apres)
@@ -270,11 +284,13 @@ export function lignesSim(fiches = []) {
 /**
  * La SIM qui porte déjà cet identifiant, et sa fiche.
  *
- * ⚠ LES QUATRE CHEMINS DU SERVEUR, NI PLUS NI MOINS : le code ou le numéro
- *   d'une SIM en clair, le vieux `orange` du haut, et `identifiantsAgent` en
- *   chiffres seuls (`commandeSim`, `_refuserDoublonAgent`). Un avertissement
- *   plus permissif que le refus ferait remplir un formulaire pour le voir
- *   rejeté à la fin.
+ * ⚠ AU MOINS TOUT CE QUE LE SERVEUR REFUSE. Le code ou le numéro de chaque SIM
+ *   et le vieux `orange` du haut, comparés en clair ET en chiffres seuls
+ *   (`commandeSim`, `_refuserDoublonAgent`). Un avertissement plus permissif
+ *   que le refus ferait remplir un formulaire pour le voir rejeté à la fin.
+ *   L'inverse est voulu : le serveur compare des chaînes et ne voit pas
+ *   « 07 33 21 09 » écrit sur une vieille fiche ; la caisse, qui a toute la
+ *   liste en mémoire, le voit, et arrête le doublon avant lui.
  *
  * @param {object[]} fiches
  * @param {string} valeur
@@ -285,6 +301,7 @@ export function porteurDe(fiches, valeur, exclu = null) {
   const cherchee = texte(valeur)
   if (!cherchee || !Array.isArray(fiches)) return null
   const enChiffres = chiffres(cherchee)
+  const meme = (valeur) => texte(valeur) === cherchee || (enChiffres !== '' && chiffres(valeur) === enChiffres)
 
   for (const fiche of fiches) {
     if (!fiche || typeof fiche !== 'object') continue
@@ -292,15 +309,10 @@ export function porteurDe(fiches, valeur, exclu = null) {
     const candidates = sims.filter((sim) => !(exclu && fiche.id === exclu.ficheId && sim.id === exclu.simId))
     if (candidates.length === 0) continue
 
-    const enClair = candidates.find((sim) => sim.codeAgent === cherchee || sim.numeroAgent === cherchee)
-    if (enClair) return { fiche, sim: enClair }
+    const sim = candidates.find((s) => meme(s.codeAgent) || meme(s.numeroAgent))
+    if (sim) return { fiche, sim }
 
-    if (texte(fiche.orange) === cherchee && candidates.includes(sims[0])) return { fiche, sim: sims[0] }
-
-    if (enChiffres && Array.isArray(fiche.identifiantsAgent) && fiche.identifiantsAgent.includes(enChiffres)) {
-      const sim = candidates.find((s) => chiffres(s.codeAgent) === enChiffres || chiffres(s.numeroAgent) === enChiffres)
-      if (sim) return { fiche, sim }
-    }
+    if (meme(fiche.orange) && candidates.includes(sims[0])) return { fiche, sim: sims[0] }
   }
   return null
 }

@@ -50,6 +50,7 @@ import { listClientHistoryHandler } from './clients/listClientHistory.js'
 import { majAnnuaireClientsHandler, reconstruireAnnuaireClientsHandler } from './clients/annuaireClients.js'
 import { creerBoutiqueHandler } from './boutiques/creerBoutique.js'
 import { genererCodeLiaisonHandler } from './oxygen/genererCodeLiaison.js'
+import { commandeSimHandler } from './clients/commandeSim.js'
 import { invokerOxygen, traiterDemandeOxygen } from './oxygen/pointEntreeOxygen.js'
 
 // Garde idempotente : évite "App named '[DEFAULT]' already exists" lors des imports
@@ -290,6 +291,14 @@ const depsOxygen = { db, Timestamp }
 export const genererCodeLiaison = onCall(
   { ...CALLABLE, region: 'us-central1', maxInstances: 1, cpu: 'gcf_gen1' },
   wrapCallable(genererCodeLiaisonHandler, depsOxygen)
+)
+
+// Les SIM d'une fiche : ajouter, modifier, retirer (spec 2026-12-04). Quelques
+// gestes par jour, par la file d'envoi : mêmes réglages que la liaison, pour
+// presque rien peser sur le quota CPU régional.
+export const commandeSim = onCall(
+  { ...CALLABLE, region: 'us-central1', maxInstances: 1, cpu: 'gcf_gen1' },
+  wrapCallable(commandeSimHandler, { db, Timestamp })
 )
 
 // Le point d'entrée du serveur Oxygen : rechercher, relier,

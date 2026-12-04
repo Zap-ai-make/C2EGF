@@ -140,9 +140,9 @@ export function trouverFicheAgent(clients, valeur, idExclu = null) {
   const cherchee = texte(valeur)
   if (!cherchee || !Array.isArray(clients)) return null
 
-  // ⚠ TOUTES LES SIM D'UNE FICHE, PAS SEULEMENT LA PRINCIPALE. `porteurDe` lit
-  //   les mêmes chemins que le serveur : chaque SIM, le vieux `orange`, et
-  //   `identifiantsAgent` en chiffres seuls (spec 2026-12-04).
+  // ⚠ TOUTES LES SIM D'UNE FICHE, PAS SEULEMENT LA PRINCIPALE. `porteurDe` voit
+  //   au moins ce que le serveur refuse : chaque SIM et le vieux `orange`, en
+  //   clair et en chiffres seuls (spec 2026-12-04).
   return porteurDe(clients.filter((client) => client && client.id !== idExclu), cherchee)?.fiche ?? null
 }
 

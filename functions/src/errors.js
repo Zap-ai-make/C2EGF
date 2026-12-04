@@ -111,6 +111,15 @@ export const HTTP_CODES = {
   // Liaison à l'app agent Oxygen
   OXYGEN_DISABLED:                 'failed-precondition',
   AGENT_SANS_IDENTIFIANT:          'failed-precondition',
+  // Les SIM d'une fiche (commandeSim)
+  INVALID_COMMANDE:                'invalid-argument',
+  GESTE_INCONNU:                   'invalid-argument',
+  SIM_INCONNUE:                    'failed-precondition',
+  SIM_DEJA_PRISE:                  'failed-precondition',
+  TROP_DE_SIM:                     'failed-precondition',
+  SIM_SANS_IDENTIFIANT:            'invalid-argument',
+  SIM_INVALIDE:                    'invalid-argument',
+  RETRAIT_INTERDIT:                'permission-denied',
 }
 
 export class DealerRequestError extends Error {

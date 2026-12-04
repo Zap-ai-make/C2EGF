@@ -180,6 +180,11 @@ describe('TC-424 — gestes', () => {
     expect(codeDe(() => appliquer(nav, UNE_SIM, { ...AJOUT_S2, sim: { ...AJOUT_S2.sim, localite: 'x'.repeat(101) } }))).toBe('SIM_INVALIDE')
   })
 
+  it('un code ou un numéro tapé avec des espaces est rangé en chiffres seuls', () => {
+    const { apres } = appliquer(nav, UNE_SIM, { ...AJOUT_S2, sim: { ...AJOUT_S2.sim, codeAgent: '4082 311', numeroAgent: '06 45 67 89' } })
+    expect(apres).toMatchObject({ codeAgent: '4082311', numeroAgent: '06456789' })
+  })
+
   it('retirer la principale fait de la suivante la principale', () => {
     const { fiche, avant, apres } = appliquer(nav, troisSim(), { action: 'retirer', simId: 'principale' })
     expect(avant.id).toBe('principale')
@@ -245,6 +250,15 @@ describe('TC-424 — lignes et porteur', () => {
   it('porteurDe lit le vieux champ orange d\'une fiche simple', () => {
     const fiches = [{ id: 'f7', nom: 'A', prenom: 'B', codeAgent: '', numeroAgent: '', orange: '4111111' }]
     expect(nav.porteurDe(fiches, '4111111')).toMatchObject({ fiche: { id: 'f7' } })
+  })
+
+  it('porteurDe compare en chiffres seuls sur une fiche simple aussi (sans identifiantsAgent)', () => {
+    const fiches = [
+      { id: 'f7', nom: 'A', prenom: 'B', codeAgent: '4082157', numeroAgent: '' },
+      { id: 'f8', nom: 'C', prenom: 'D', orange: '07 33 21 09' },
+    ]
+    expect(nav.porteurDe(fiches, '4082 157')).toMatchObject({ fiche: { id: 'f7' } })
+    expect(nav.porteurDe(fiches, '07332109')).toMatchObject({ fiche: { id: 'f8' } })
   })
 
   it('trouverFicheAgent trouve une fiche par le code de sa deuxième SIM, sauf la fiche exclue', () => {

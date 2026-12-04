@@ -1,0 +1,200 @@
+/**
+ * commandeSim.js — ajouter, modifier, retirer une SIM d'une fiche client.
+ *
+ * Spec : docs/superpowers/specs/2026-12-04-fiche-multi-sim-design.md, « Les gestes ».
+ *
+ * POURQUOI LE SERVEUR, ET PAS LE NAVIGATEUR
+ * ─────────────────────────────────────────
+ * La fiche est commune : toute boutique peut la modifier. Accrocher une SIM à
+ * une fiche reliée à Oxygen ouvre l'activité future de cette SIM au compte du
+ * patron de l'agent. La liste des SIM n'est donc écrite qu'ici, où l'anti-doublon
+ * se fait DANS une transaction — deux boutiques qui envoient le même code en
+ * même temps ne passent pas toutes les deux — et où chaque geste est journalisé.
+ * Les règles Firestore refusent qu'un navigateur touche à ces champs.
+ *
+ * ⚠ LA BOUTIQUE D'UNE SIM AJOUTÉE VIENT DU PROFIL, JAMAIS DE LA CHARGE. C'est
+ *   elle qui pourra retirer la SIM : la laisser choisir par l'appelant lui
+ *   donnerait ce droit sur une SIM qu'elle n'a pas enregistrée.
+ *
+ * ⚠ LE JOURNAL EST AUSSI LA CLÉ DE REJEU. La file d'envoi renvoie un geste dont
+ *   la réponse s'est perdue ; `journalSims/{commandeId}` existe alors déjà, et
+ *   son `resultat` est rendu tel quel, sans rien réécrire. Sans cela, un renvoi
+ *   ajouterait la SIM deux fois — ou refuserait la seconde comme un doublon
+ *   d'elle-même, et la caisse afficherait un refus pour un geste réussi.
+ */
+
+import { DealerRequestError, HTTP_CODES } from '../errors.js'
+import { readValidatedProfile, validateAuthUid, validateInputPayload } from '../dealerRequests/shared.js'
+import { validerClientId } from './listClientHistory.js'
+import { appliquerGeste, identifiantsAgentDe, simsDe } from './simsFiche.js'
+
+export const COLLECTION_JOURNAL_SIMS = 'journalSims'
+
+const CLES = Object.freeze(['commandeId', 'action', 'clientId', 'simId', 'sim', 'dateAjout', 'ageMs'])
+const CHAMPS_SIM = Object.freeze(['codeAgent', 'numeroAgent', 'localite', 'agentCommercial'])
+const ACTIONS = Object.freeze(['ajouter', 'modifier', 'retirer'])
+
+/** Ajouter et modifier : les comptes de boutique. Liste blanche (voir `listClientHistory.js`). */
+const ROLES_BOUTIQUE = Object.freeze(['store_admin', 'member'])
+
+/** Retirer : aussi le patron de C2EGF, sur n'importe quelle SIM. */
+const PATRON = 'system_manager'
+
+const DATE_FR = /^\d{2}\/\d{2}\/\d{4}$/
+
+const texte = (valeur) => String(valeur ?? '').trim()
+const chiffres = (valeur) => texte(valeur).replace(/\D/g, '')
+
+const commandeInvalide = (message) => new DealerRequestError('INVALID_COMMANDE', message)
+
+const identifiantSimple = (valeur) =>
+  typeof valeur === 'string' && valeur.length > 0 && valeur.length <= 128 && valeur === valeur.trim() && !valeur.includes('/')
+
+function validerCommande(data) {
+  validateInputPayload(data, CLES)
+  if (!identifiantSimple(data.commandeId)) throw commandeInvalide('Identifiant de commande invalide.')
+  if (!ACTIONS.includes(data.action)) throw commandeInvalide('Geste inconnu.')
+  const clientId = validerClientId(data.clientId)
+  // `globalClients/a/b/c` est un chemin de document valide : voir genererCodeLiaison.js.
+  if (clientId.includes('/')) throw new DealerRequestError('INVALID_CLIENT_ID', 'Identifiant client invalide.')
+  if (!identifiantSimple(data.simId)) throw commandeInvalide('Identifiant de SIM invalide.')
+
+  let sim
+  if (data.action !== 'retirer') {
+    const brute = data.sim
+    if (!brute || typeof brute !== 'object' || Array.isArray(brute) || Object.getPrototypeOf(brute) !== Object.prototype) {
+      throw commandeInvalide('Informations de SIM manquantes.')
+    }
+    const cles = Reflect.ownKeys(brute)
+    if (cles.some((cle) => !CHAMPS_SIM.includes(cle) || typeof brute[cle] !== 'string')) {
+      throw commandeInvalide('Informations de SIM invalides.')
+    }
+    sim = { ...brute }
+  }
+
+  return { commandeId: data.commandeId, action: data.action, clientId, simId: data.simId, sim, dateAjout: data.dateAjout }
+}
+
+const validerProfil = (action) => (profile) => {
+  if (!profile?.active) throw new DealerRequestError('PROFILE_INACTIVE', 'Votre compte est désactivé.')
+  const boutique = ROLES_BOUTIQUE.includes(profile?.role)
+  if (!boutique && !(action === 'retirer' && profile?.role === PATRON)) {
+    throw new DealerRequestError('ROLE_FORBIDDEN', 'Seule une boutique peut modifier les SIM d’une fiche.')
+  }
+  if (boutique && (typeof profile.storeId !== 'string' || !profile.storeId)) {
+    throw new DealerRequestError('STORE_ID_REQUIRED', 'Votre compte n’est rattaché à aucune boutique.')
+  }
+}
+
+/** La date du jour à Ouagadougou (UTC), au format de `dateAjout`. */
+const dateDuJour = (ms) => new Date(ms).toLocaleDateString('fr-FR', { timeZone: 'UTC' })
+
+/** Les refus du module pur deviennent des refus métier, de même code. */
+function gesteApplique(fiche, geste, boutique) {
+  try {
+    return appliquerGeste(fiche, geste, { boutique })
+  } catch (erreur) {
+    if (erreur?.code && HTTP_CODES[erreur.code]) throw new DealerRequestError(erreur.code, erreur.message)
+    throw erreur
+  }
+}
+
+const dejaPrise = (message) => new DealerRequestError('SIM_DEJA_PRISE', message)
+
+function messagePorteur(donnees) {
+  const nom = `${donnees?.nom ?? ''} ${donnees?.prenom ?? ''}`.trim()
+  const porteur = nom ? `de « ${nom} »` : 'd’une fiche sans nom'
+  const boutique = texte(donnees?.registeredStoreName)
+  return `Ce code/numéro agent est déjà celui ${porteur}${boutique ? `, enregistré par ${boutique}` : ''}.`
+}
+
+/**
+ * Refuse une valeur nouvelle déjà portée ailleurs.
+ *
+ * ⚠ LES QUATRE CHEMINS DE `porteurDe` (src/utils/simsFiche.js) ET DE
+ *   `_refuserDoublonAgent` : le code, le numéro, le vieux `orange` — où vivent
+ *   les fiches d'avant la séparation — et `identifiantsAgent` en chiffres seuls,
+ *   qui voit les SIM non principales et les écritures avec espaces.
+ *
+ * ⚠ LA FICHE ELLE-MÊME N'EST PAS UN DOUBLON, SES AUTRES SIM LE SONT. Ses champs
+ *   du haut valent ceux de la principale : sans cette distinction, modifier la
+ *   principale sans changer son code se refuserait à elle-même.
+ */
+async function refuserDoublons(t, db, clientId, nouvelle, avant, apres) {
+  const fiches = db.collection('globalClients')
+  for (const champ of ['codeAgent', 'numeroAgent']) {
+    const valeur = apres[champ]
+    if (!valeur || valeur === avant?.[champ]) continue
+    const enChiffres = chiffres(valeur)
+
+    const requetes = ['codeAgent', 'numeroAgent', 'orange'].map((c) => fiches.where(c, '==', valeur).limit(3))
+    if (enChiffres) requetes.push(fiches.where('identifiantsAgent', 'array-contains', enChiffres).limit(3))
+    const resultats = await Promise.all(requetes.map((requete) => t.get(requete)))
+
+    const autre = resultats.flatMap((r) => r.docs).find((doc) => doc.id !== clientId)
+    if (autre) throw dejaPrise(messagePorteur(autre.data()))
+
+    const soeur = simsDe(nouvelle).find((sim) => sim.id !== apres.id && (
+      sim.codeAgent === valeur || sim.numeroAgent === valeur
+      || (enChiffres && (chiffres(sim.codeAgent) === enChiffres || chiffres(sim.numeroAgent) === enChiffres))
+    ))
+    if (soeur) throw dejaPrise('Ce code/numéro agent est déjà sur une autre SIM de cette fiche.')
+  }
+}
+
+export async function commandeSimHandler(request, { db, Timestamp, maintenant = Date.now }) {
+  const uid = validateAuthUid(request.auth?.uid)
+  const commande = validerCommande(request.data ?? {})
+  const { profile } = await readValidatedProfile(db, uid, validerProfil(commande.action))
+
+  const ficheRef = db.doc(`globalClients/${commande.clientId}`)
+  const journalRef = db.collection(COLLECTION_JOURNAL_SIMS).doc(commande.commandeId)
+  const boutique = { storeId: texte(profile.storeId), storeName: texte(profile.storeName || profile.name) }
+
+  return db.runTransaction(async (t) => {
+    const [deja, ficheSnap] = await Promise.all([t.get(journalRef), t.get(ficheRef)])
+    if (deja.exists) return deja.data().resultat
+    if (!ficheSnap.exists) throw new DealerRequestError('CLIENT_NOT_FOUND', 'Fiche introuvable.')
+    const fiche = ficheSnap.data()
+
+    if (commande.action === 'retirer' && profile.role !== PATRON) {
+      const visee = simsDe(fiche).find((sim) => sim.id === commande.simId)
+      if (visee && visee.registeredStoreId !== boutique.storeId) {
+        throw new DealerRequestError('RETRAIT_INTERDIT', 'Seule la boutique qui a enregistré cette SIM peut la retirer.')
+      }
+    }
+
+    const ms = maintenant()
+    const dateAjout = DATE_FR.test(texte(commande.dateAjout)) ? texte(commande.dateAjout) : dateDuJour(ms)
+    const { fiche: nouvelle, avant, apres } = gesteApplique(
+      fiche,
+      { action: commande.action, simId: commande.simId, sim: commande.sim, dateAjout },
+      boutique,
+    )
+    if (apres) await refuserDoublons(t, db, commande.clientId, nouvelle, avant, apres)
+
+    const heure = Timestamp.fromMillis(ms)
+    const resultat = { success: true, clientId: commande.clientId, simId: commande.simId, supprimee: nouvelle === null }
+
+    if (nouvelle === null) t.delete(ficheRef)
+    else t.set(ficheRef, { ...nouvelle, updatedAt: heure })
+
+    t.set(journalRef, {
+      commandeId: commande.commandeId,
+      action: commande.action,
+      clientId: commande.clientId,
+      simId: commande.simId,
+      avant,
+      apres,
+      identifiants: identifiantsAgentDe([avant, apres].filter(Boolean)),
+      storeId: boutique.storeId,
+      storeName: boutique.storeName,
+      uid,
+      role: profile.role,
+      heure,
+      resultat,
+    })
+
+    return resultat
+  })
+}

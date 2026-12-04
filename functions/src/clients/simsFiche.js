@@ -100,6 +100,18 @@ function validerChamps(champs) {
   }
 }
 
+/**
+ * ⚠ UN CODE SE RANGE EN CHIFFRES SEULS. « 4082 311 » et « 4082311 » sont la
+ *   même SIM ; rangés différemment, le contrôle de doublon du serveur, qui
+ *   compare des chaînes, laisserait passer le second.
+ */
+function enChiffresSeuls(champs) {
+  for (const cle of ['codeAgent', 'numeroAgent']) {
+    if (cle in champs) champs[cle] = chiffres(champs[cle])
+  }
+  return champs
+}
+
 function validerIdentifiant(sim) {
   if (!sim.codeAgent && !sim.numeroAgent) {
     throw refus('SIM_SANS_IDENTIFIANT', 'Une SIM a besoin d’un code ou d’un numéro agent.')
@@ -126,6 +138,7 @@ export function appliquerGeste(fiche, geste, { boutique } = {}) {
     }
     const champs = champsSaisis(geste.sim)
     validerChamps(champs)
+    enChiffresSeuls(champs)
     const apres = simPropre({
       ...champs,
       id: simId,
@@ -141,6 +154,7 @@ export function appliquerGeste(fiche, geste, { boutique } = {}) {
     const index = indexDe(sims, geste.simId)
     const champs = champsSaisis(geste.sim)
     validerChamps(champs)
+    enChiffresSeuls(champs)
     const avant = sims[index]
     const apres = { ...avant, ...champs }
     validerIdentifiant(apres)

@@ -347,6 +347,38 @@ ainsi le nom de l'agent sans nouveau code. Rien d'autre ne change : ni accès, n
 
 ---
 
+## 9. Les SIM d'une fiche : `commandeSim` (fiche à plusieurs SIM, plan 1)
+
+Spec : `docs/superpowers/specs/2026-12-04-fiche-multi-sim-design.md`. Une callable
+neuve : ajouter, modifier, retirer une SIM. La caisse l'appelle par la file
+d'envoi. Elle naît en us-central1, à une instance et 1/6 de vCPU, comme
+`creerBoutique` (§7). `majAnnuaireClients` change aussi : l'annuaire garde
+désormais `sims`, `identifiantsAgent` et `autresNumerosPersonnels`.
+
+**Dans cet ordre, un soir, quand personne ne saisit :**
+
+1. **Les règles d'abord** : elles interdisent au navigateur d'écrire la liste
+   des SIM. Sans elles, rien ne protège une fiche à plusieurs SIM d'un poste
+   resté sur l'ancienne version.
+   ```powershell
+   npx firebase deploy --only firestore:rules --project production
+   ```
+2. **Les deux functions** (guillemets autour de `--only`, §1 ; découverte à 120 s, §2) :
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:commandeSim,functions:majAnnuaireClients" --project production
+   ```
+3. **Une sonde, sur `commandeSim` seule** :
+   `curl -X OPTIONS https://us-central1-c2egf-b0b5a.cloudfunctions.net/commandeSim -H "Origin: https://c2egf.vercel.app" -H "Access-Control-Request-Method: POST"`.
+   `204` : prête. `403` : le remède est au §6, avec le nom `commandesim`.
+4. **Le front ensuite**, puis **recharger tous les postes caisse**. Un poste qui
+   n'est pas rechargé ne voit que la SIM principale d'une fiche.
+
+Aucune reconstruction de l'annuaire : aucune fiche ne porte encore `sims`, et le
+déclencheur range chaque fiche modifiée.
+
+---
+
 ## Ce qu'il n'y a PAS à déployer
 
 - `firestore.rules` et `firestore.indexes.json` ne changent que si on les a
