@@ -107,6 +107,16 @@ describe('TC-340 — l’annuaire porte tout ce que l’application lit', () => 
     }
   })
 
+  it('[TC-340-09] une fiche à plusieurs SIM garde sa liste, ses identifiants et ses autres numéros', () => {
+    const sims = [{ id: 'principale', codeAgent: '4082157' }, { id: 's2', codeAgent: '4082311' }]
+    const entree = entreeAnnuaire({
+      nom: 'TRAORÉ', sims, identifiantsAgent: ['4082157', '4082311'], autresNumerosPersonnels: ['76445566'],
+    })
+    expect(entree.sims).toEqual(sims)
+    expect(entree.identifiantsAgent).toEqual(['4082157', '4082311'])
+    expect(entree.autresNumerosPersonnels).toEqual(['76445566'])
+  })
+
   it('[TC-340-08] une tranche pleine reste loin du plafond de 1 Mio d’un document', () => {
     const fiches = identifiants(15679).map((id, i) => ({
       id,

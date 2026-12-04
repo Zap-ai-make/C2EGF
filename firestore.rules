@@ -107,7 +107,34 @@ service cloud.firestore {
              data.registeredStoreName is string &&
              (!data.keys().hasAny(['numeroPersonnel']) ||
               data.numeroPersonnel == '' ||
-              data.numeroPersonnel.matches('^[0-9+\\-\\s()/]{8,120}$'));
+              data.numeroPersonnel.matches('^[0-9+\\-\\s()/]{8,120}$')) &&
+             validAutresNumeros(data);
+    }
+
+    // Jusqu'à trois numéros personnels : `numeroPersonnel` et deux autres, au
+    // même format (spec 2026-12-04). Les règles n'ont pas de boucle : chaque
+    // case est vérifiée par son rang.
+    function numeroPersonnelValide(valeur) {
+      return valeur is string && valeur.matches('^[0-9+\\-\\s()/]{8,120}$');
+    }
+
+    function validAutresNumeros(data) {
+      return !data.keys().hasAny(['autresNumerosPersonnels']) ||
+             (data.autresNumerosPersonnels is list &&
+              data.autresNumerosPersonnels.size() <= 2 &&
+              (data.autresNumerosPersonnels.size() < 1 || numeroPersonnelValide(data.autresNumerosPersonnels[0])) &&
+              (data.autresNumerosPersonnels.size() < 2 || numeroPersonnelValide(data.autresNumerosPersonnels[1])));
+    }
+
+    // LA LISTE DES SIM D'UNE FICHE N'EST ÉCRITE QUE PAR `commandeSim` (Admin
+    // SDK), qui contrôle les doublons dans une transaction et journalise.
+    function champsSimsServeur() {
+      return ['sims', 'identifiantsAgent', 'anciennesFiches'];
+    }
+
+    // Sur une fiche à plusieurs SIM, ces champs valent ceux de la SIM principale.
+    function champsMiroirs() {
+      return ['codeAgent', 'numeroAgent', 'orange', 'localite', 'agentCommercial'];
     }
 
     function validTransaction(data) {
@@ -357,7 +384,8 @@ service cloud.firestore {
 
       allow create: if hasProfile() &&
         validClient(request.resource.data) &&
-        request.resource.data.registeredStoreId == profile().storeId;
+        request.resource.data.registeredStoreId == profile().storeId &&
+        !request.resource.data.keys().hasAny(champsSimsServeur());
 
       // LA FICHE CLIENT EST COMMUNE À TOUTES LES BOUTIQUES, sa PROPRIÉTÉ ne l'est pas.
       //
@@ -375,14 +403,27 @@ service cloud.firestore {
       //   silencieusement, et sans que rien ne le journalise. La suppression
       //   reste elle aussi réservée à la boutique d'origine : corriger une fiche
       //   commune est un service, l'effacer est une décision de propriétaire.
+      //
+      // ⚠ LA LISTE DES SIM, JAMAIS (spec 2026-12-04). Et sur une fiche à
+      //   plusieurs SIM, pas davantage les champs du haut, qui valent ceux de
+      //   la principale : un poste resté sur l'ancienne version qui change le
+      //   code d'une telle fiche est REFUSÉ — la file d'envoi le montre — au
+      //   lieu de désaccorder la fiche en silence. Réécrire les mêmes valeurs
+      //   en corrigeant le nom passe : `affectedKeys` ne compte que ce qui change.
       allow update: if hasProfile() &&
         resource.data.registeredStoreId is string &&
         request.resource.data.registeredStoreId == resource.data.registeredStoreId &&
-        validClient(request.resource.data);
+        validClient(request.resource.data) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(champsSimsServeur()) &&
+        (!('sims' in resource.data) ||
+         !request.resource.data.diff(resource.data).affectedKeys().hasAny(champsMiroirs()));
 
+      // Une fiche à plusieurs SIM ne se supprime que par `commandeSim`, SIM par
+      // SIM : chacune a sa boutique, qui seule peut la retirer.
       allow delete: if hasProfile() &&
         resource.data.registeredStoreId is string &&
-        resource.data.registeredStoreId == profile().storeId;
+        resource.data.registeredStoreId == profile().storeId &&
+        !('sims' in resource.data);
     }
 
     // L'ANNUAIRE DES CLIENTS : les mêmes fiches que `globalClients`, rangées en

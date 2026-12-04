@@ -39,12 +39,16 @@ export const DOC_ETAT = '_etat'
 export const NOMBRE_TRANCHES = 64
 
 export const CHAMPS_ANNUAIRE = Object.freeze([
-  'nom', 'prenom', 'numeroIdentite', 'numeroPersonnel',
+  'nom', 'prenom', 'numeroIdentite', 'numeroPersonnel', 'autresNumerosPersonnels',
   'codeAgent', 'numeroAgent', 'orange',
   'moov', 'telecel', 'coris', 'sank',
   'localite', 'agentCommercial',
   'registeredStoreId', 'registeredStoreName',
   'dateAjout', 'createdAt',
+  // Une fiche à plusieurs SIM (spec 2026-12-04) : sans sa liste, la caisse ne
+  // verrait que la principale, et sans `identifiantsAgent` son contrôle de
+  // doublon raterait les autres.
+  'sims', 'identifiantsAgent',
 ])
 
 /**
