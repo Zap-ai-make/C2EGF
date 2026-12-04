@@ -1,7 +1,18 @@
 import { memo } from 'react'
 import { champsAgent } from '../utils/agentFields.js'
 
-const TableRow = memo(({ client, index, onEdit, onHistorique, nomFige = false }) => {
+/**
+ * Une ligne de la liste des clients : UNE SIM (spec 2026-12-04).
+ *
+ * `client` est une ligne de `lignesSim` : les champs de la personne, recouverts
+ * par ceux de la SIM (boutique, code, numéro, localité, commercial, date), plus
+ * `simId` et `nbSims`. Le numéro d'identité et les numéros personnels ne sont
+ * plus au tableau : ils sont dans Détails.
+ *
+ * @param {boolean} peutRetirer  Supprimer actif : la SIM a été enregistrée par
+ *   la boutique de la caissière (ou c'est le patron de C2EGF).
+ */
+const TableRow = memo(({ client, index, onEdit, onHistorique, onDetails, onRetirer, peutRetirer = false, nomFige = false }) => {
   // Une fiche d'avant la séparation n'a qu'un champ : il se range ici, à la
   // lecture, sans que la base soit réécrite (utils/agentFields.js).
   const agent = champsAgent(client)
@@ -25,9 +36,16 @@ const TableRow = memo(({ client, index, onEdit, onHistorique, nomFige = false })
       <td className={`px-4 py-3 text-base ${nomFige ? `sticky left-0 z-10 ${fondLigne}` : ''}`}>
         {client.nom}
       </td>
-      <td className="px-4 py-3 text-base">{client.prenom}</td>
-      <td className="px-4 py-3 text-base">{client.numeroIdentite}</td>
-      <td className="px-4 py-3 text-base">{client.numeroPersonnel}</td>
+      <td className="whitespace-nowrap px-4 py-3 text-base">
+        {client.prenom}
+        {/* Les lignes d'une même personne se reconnaissent : sans ce repère,
+            trois lignes au même nom se liraient comme trois homonymes. */}
+        {client.nbSims > 1 && (
+          <span className="ml-2 inline-flex rounded-full border border-brand-500 px-2 py-0.5 text-xs font-semibold text-brand-500">
+            {client.nbSims} SIM
+          </span>
+        )}
+      </td>
       <td className="px-4 py-3 text-base tabular-nums">{agent.codeAgent}</td>
       <td className="px-4 py-3 text-base tabular-nums">{agent.numeroAgent}</td>
       <td className="px-4 py-3 text-base max-w-48 break-words">{client.localite}</td>
@@ -50,23 +68,48 @@ const TableRow = memo(({ client, index, onEdit, onHistorique, nomFige = false })
           tableau se décalerait d'une case. Et `onEdit &&` plutôt que
           `onEdit && onEdit(client)` dans le handler : un bouton qui s'affiche
           sans pouvoir agir est pire qu'un bouton absent. */}
-      {onEdit && (
+      {(onEdit || onDetails || onRetirer) && (
         <td className="px-4 py-3 text-center">
           <div className="flex gap-2 justify-center">
-            <button
-              onClick={() => onEdit(client)}
-              className="rounded bg-brand-500 px-3 py-1 text-sm font-medium text-white transition-colors hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
-            >
-              Modifier
-            </button>
-            <button
-              type="button"
-              disabled
-              title="Suppression désactivée pour protéger la base clients commune"
-              className="cursor-not-allowed rounded bg-gray-200 px-3 py-1 text-sm font-medium text-gray-500"
-            >
-              Supprimer
-            </button>
+            {onDetails && (
+              <button
+                type="button"
+                onClick={() => onDetails(client)}
+                className="rounded border border-brand-500 px-3 py-1 text-sm font-medium text-brand-500 transition-colors hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+              >
+                Détails
+              </button>
+            )}
+            {onEdit && (
+              <button
+                type="button"
+                onClick={() => onEdit(client)}
+                className="rounded bg-brand-500 px-3 py-1 text-sm font-medium text-white transition-colors hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+              >
+                Modifier
+              </button>
+            )}
+            {/* Supprimer retire CETTE SIM ; la fiche part avec sa dernière. Seule
+                la boutique qui a enregistré la SIM le peut (le serveur le
+                vérifie aussi) : ailleurs, le bouton dit pourquoi il est grisé. */}
+            {onRetirer && (peutRetirer ? (
+              <button
+                type="button"
+                onClick={() => onRetirer(client)}
+                className="rounded border border-outflow px-3 py-1 text-sm font-medium text-outflow transition-colors hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+              >
+                Supprimer
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled
+                title="Seule la boutique qui a enregistré cette SIM peut la supprimer"
+                className="cursor-not-allowed rounded bg-gray-200 px-3 py-1 text-sm font-medium text-gray-500"
+              >
+                Supprimer
+              </button>
+            ))}
           </div>
         </td>
       )}

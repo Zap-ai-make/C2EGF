@@ -6,6 +6,10 @@ import { TABLE_HEADERS } from '../../constants'
 import { chercherClients } from '../../utils/rechercheClients.js'
 import TableRow from '../../components/TableRow.jsx'
 import ErrorState from '../../components/ui/ErrorState.jsx'
+import RetirerSimDialog from '../../components/clients/RetirerSimDialog.jsx'
+import DetailsFichePanel from '../../components/clients/DetailsFichePanel.jsx'
+import { lignesSim, nouvelIdSim } from '../../utils/simsFiche.js'
+import { executerCommandeSim } from '../../services/simService.js'
 
 // Ni l'un ni l'autre n'est arbitraire : au-delà, `chercherClients` replie des
 // accents et découpe chaque fiche (NFD + regex + split) sur une base qui peut
@@ -25,8 +29,12 @@ const DEBOUNCE_MS = 150
  *   fichier Excel est une écriture. Ce qui est partagé, c'est la LIGNE
  *   (`TableRow`) et les COLONNES (`TABLE_HEADERS`) — pas l'enveloppe.
  *
- * ⚠ `onEdit` N'EST PAS PASSÉ, et c'est ce qui retire la cellule d'actions
- *   (TableRow, tâche 1). Onze en-têtes, onze cellules.
+ * ⚠ `onEdit` N'EST PAS PASSÉ : le patron ne modifie pas les fiches. Il a
+ *   Détails et Supprimer — retirer une SIM est le seul geste que la spec du
+ *   2026-12-04 lui donne sur toutes les SIM —, d'où l'en-tête « Actions ».
+ *
+ * ⚠ UNE LIGNE PAR SIM, COMME À LA CAISSE (`lignesSim`). Le geste part en
+ *   direct à `commandeSim` : le patron n'a pas de file d'envoi.
  *
  * ⚠ LA RECHERCHE PORTE SUR LA BASE ENTIÈRE, L'AFFICHAGE NON. `chercherClients`
  *   voit les 15 000+ fiches en mémoire — c'était l'argument de la tâche 3 et il
@@ -41,6 +49,10 @@ function PatronClients() {
   const [erreur, setErreur] = useState(null)
   const [terme, setTerme] = useState('')
   const [termeDebounce, setTermeDebounce] = useState('')
+  const [ligneARetirer, setLigneARetirer] = useState(null)
+  const [ficheDetailsId, setFicheDetailsId] = useState(null)
+  const lignes = useMemo(() => lignesSim(clients), [clients])
+  const ficheDetails = ficheDetailsId ? clients.find((c) => c.id === ficheDetailsId) ?? null : null
 
   useEffect(() => {
     const onClients = (data) => {
@@ -77,12 +89,12 @@ function PatronClients() {
   const { affichees, total, reste } = useMemo(() => {
     if (termeDebounce.trim()) {
       const { resultats, total: totalTrouve, reste: resteTrouve } =
-        chercherClients(clients, termeDebounce, { maximum: AFFICHAGE_MAX })
+        chercherClients(lignes, termeDebounce, { maximum: AFFICHAGE_MAX })
       return { affichees: resultats, total: totalTrouve, reste: resteTrouve }
     }
-    const tranche = clients.slice(0, AFFICHAGE_MAX)
-    return { affichees: tranche, total: clients.length, reste: Math.max(0, clients.length - tranche.length) }
-  }, [clients, termeDebounce])
+    const tranche = lignes.slice(0, AFFICHAGE_MAX)
+    return { affichees: tranche, total: lignes.length, reste: Math.max(0, lignes.length - tranche.length) }
+  }, [lignes, termeDebounce])
 
   const compteur = termeDebounce.trim()
     ? (reste > 0
@@ -152,22 +164,46 @@ function PatronClients() {
                     {header.label}
                   </th>
                 ))}
+                <th
+                  scope="col"
+                  className="sticky top-0 z-20 whitespace-nowrap border-b border-brand-200 bg-brand-100 px-4 py-2 text-center text-[10px] font-bold uppercase tracking-wider text-brand-500"
+                >
+                  Actions
+                </th>
               </tr>
             </thead>
             <tbody>
               {affichees.map((client, index) => (
                 <TableRow
-                  key={client.id}
+                  key={client.cle ?? client.id}
                   client={client}
                   index={index}
                   nomFige
                   onHistorique={(c) => navigate(`/admin/clients/${c.id}/historique`)}
+                  onDetails={(c) => setFicheDetailsId(c.id)}
+                  onRetirer={setLigneARetirer}
+                  peutRetirer
                 />
               ))}
             </tbody>
           </table>
         </div>
       )}
+
+      <DetailsFichePanel
+        fiche={ficheDetails}
+        onClose={() => setFicheDetailsId(null)}
+        onRetirer={(sim) => setLigneARetirer(lignes.find((l) => l.id === ficheDetails.id && l.simId === sim.id) ?? null)}
+        peutRetirer={() => true}
+      />
+
+      <RetirerSimDialog
+        ligne={ligneARetirer}
+        onConfirmer={(ligne) => executerCommandeSim({
+          commandeId: nouvelIdSim(), action: 'retirer', clientId: ligne.id, simId: ligne.simId,
+        })}
+        onClose={() => setLigneARetirer(null)}
+      />
     </div>
   )
 }

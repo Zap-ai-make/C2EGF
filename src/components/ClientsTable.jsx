@@ -12,9 +12,18 @@ import Toast from './Toast'
 import PageHeader from './ui/PageHeader'
 import EmptyState from './ui/EmptyState'
 import HistoriqueClientPanel from './clients/HistoriqueClientPanel'
+import RetirerSimDialog from './clients/RetirerSimDialog'
+import DetailsFichePanel from './clients/DetailsFichePanel'
 import { Download, Plus, Users, SearchX } from 'lucide-react'
 
-function ClientsTable({ clients, onEdit, onImportClients, onAddClient, emptyAction }) {
+/**
+ * La liste des clients de la caisse : UNE LIGNE PAR SIM (spec 2026-12-04).
+ *
+ * `clients` est la liste des lignes (`lignesSim`) : filtrer, paginer et exporter
+ * travaillent sur elles, et chercher un code ne montre que la ligne de sa SIM.
+ * `fiches` sert à ouvrir Détails sur la personne entière.
+ */
+function ClientsTable({ clients, fiches = [], onEdit, onRetirer, onImportClients, onAddClient, emptyAction }) {
   const { toasts, showToast, removeToast } = useToast()
   const { activeStore } = useContext(AuthContext)
   const { searchTerm, setSearchTerm, selectedMonth, setSelectedMonth, filteredClients } = useClientsFilter(clients)
@@ -23,6 +32,15 @@ function ClientsTable({ clients, onEdit, onImportClients, onAddClient, emptyActi
   // Le client dont on regarde l'historique. `null` ferme le panneau — et le hook
   // remet alors tout à zéro, donc rien du client précédent ne survit.
   const [clientHistorique, setClientHistorique] = useState(null)
+  // La fiche dont on regarde les Détails, par son identifiant : relue dans
+  // `fiches` à chaque rendu, elle suit les gestes faits pendant qu'elle est ouverte.
+  const [ficheDetailsId, setFicheDetailsId] = useState(null)
+  const ficheDetails = useMemo(
+    () => (ficheDetailsId ? fiches.find((f) => f.id === ficheDetailsId) ?? null : null),
+    [fiches, ficheDetailsId],
+  )
+  // La SIM à supprimer, le temps de la confirmation.
+  const [ligneARetirer, setLigneARetirer] = useState(null)
 
   // Construire la map des boutiques pour la résolution du nom dans l'export.
   // L'utilisateur ne voit que les clients de sa propre boutique (activeStore).
@@ -147,11 +165,14 @@ function ClientsTable({ clients, onEdit, onImportClients, onAddClient, emptyActi
           <tbody>
             {paginatedData.map((client, index) => (
               <TableRow
-                key={client.id}
+                key={client.cle ?? client.id}
                 client={client}
                 index={index}
                 onEdit={onEdit}
                 onHistorique={setClientHistorique}
+                onDetails={(ligne) => setFicheDetailsId(ligne.id)}
+                onRetirer={onRetirer ? setLigneARetirer : undefined}
+                peutRetirer={Boolean(activeStore?.id) && client.registeredStoreId === activeStore.id}
               />
             ))}
           </tbody>
@@ -176,6 +197,25 @@ function ClientsTable({ clients, onEdit, onImportClients, onAddClient, emptyActi
       </div>
 
       <HistoriqueClientPanel client={clientHistorique} onClose={() => setClientHistorique(null)} />
+
+      <DetailsFichePanel
+        fiche={ficheDetails}
+        onClose={() => setFicheDetailsId(null)}
+        onModifier={onEdit ? (focus) => { setFicheDetailsId(null); onEdit(ficheDetails, focus) } : undefined}
+        onRetirer={onRetirer
+          ? (sim) => setLigneARetirer(clients.find((l) => l.id === ficheDetails.id && l.simId === sim.id) ?? null)
+          : undefined}
+        peutRetirer={(sim) => Boolean(activeStore?.id) && sim.registeredStoreId === activeStore.id}
+      />
+
+      <RetirerSimDialog
+        ligne={ligneARetirer}
+        onConfirmer={async (ligne) => {
+          await onRetirer(ligne)
+          showToast(`SIM ${ligne.codeAgent || ligne.numeroAgent} supprimée`, 'success')
+        }}
+        onClose={() => setLigneARetirer(null)}
+      />
     </div>
   )
 }

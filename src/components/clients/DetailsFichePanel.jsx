@@ -1,0 +1,151 @@
+import Dialog from '../ui/Dialog'
+import CodeLiaisonOxygen from './CodeLiaisonOxygen'
+import { LIAISON_OXYGEN_ACTIVE } from '../../services/liaisonOxygenService.js'
+import { numerosPersonnelsDe, simsDe } from '../../utils/simsFiche.js'
+
+/**
+ * Détails : la personne, puis toutes ses SIM (spec 2026-12-04, maquette validée).
+ *
+ * ⚠ ON MONTRE LA FICHE, PAS LA LIGNE. Le tableau a une ligne par SIM ; Détails
+ *   reçoit la fiche entière (prise dans `clients` par son identifiant), pour que
+ *   chaque SIM s'affiche avec SA localité, SON commercial, SA boutique.
+ *
+ * ⚠ LE NUMÉRO D'IDENTITÉ ET LES NUMÉROS PERSONNELS VIVENT ICI. Ils ont quitté
+ *   le tableau : ils appartiennent à la personne, pas à une SIM.
+ *
+ * @param {object} props
+ * @param {object|null} props.fiche
+ * @param {() => void} props.onClose
+ * @param {(focus: string|null) => void} [props.onModifier]  `simId`, `'nouvelle'` ou `null` (la fiche) ;
+ *   absent : écran en lecture (patron), ni Modifier ni Ajouter
+ * @param {(sim: object) => void} [props.onRetirer]
+ * @param {(sim: object) => boolean} [props.peutRetirer]
+ */
+
+const Champ = ({ libelle, children }) => (
+  <div>
+    <p className="text-xs text-ink-muted">{libelle}</p>
+    <div className="mt-0.5 text-base text-ink">{children || '—'}</div>
+  </div>
+)
+
+function DetailsFichePanel({ fiche, onClose, onModifier, onRetirer, peutRetirer = () => false }) {
+  if (!fiche) return null
+
+  const sims = simsDe(fiche)
+  const numeros = numerosPersonnelsDe(fiche)
+  const nom = `${fiche.nom ?? ''} ${fiche.prenom ?? ''}`.trim() || 'Fiche sans nom'
+  const aIdentifiant = sims.some((sim) => sim.codeAgent || sim.numeroAgent)
+
+  return (
+    <Dialog
+      open
+      cote
+      onClose={onClose}
+      title={nom}
+      description={`${sims.length} SIM`}
+      largeur="max-w-2xl"
+      testId="details-fiche-panel"
+    >
+      <section data-testid="details-personne" className="border-b border-line pb-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">La personne</h3>
+          {onModifier && (
+            <button
+              type="button"
+              onClick={() => onModifier(null)}
+              className="rounded bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            >
+              Modifier la fiche
+            </button>
+          )}
+        </div>
+        <div className="grid grid-cols-2 gap-x-6 gap-y-4">
+          <Champ libelle="Nom">{fiche.nom}</Champ>
+          <Champ libelle="Prénom">{fiche.prenom}</Champ>
+          <Champ libelle="Numéro d'identité"><span className="tabular-nums">{fiche.numeroIdentite}</span></Champ>
+          <Champ libelle="Numéros personnels (3 au plus)">
+            {numeros.length > 0 && numeros.map((numero) => <p key={numero} className="tabular-nums">{numero}</p>)}
+          </Champ>
+        </div>
+      </section>
+
+      {LIAISON_OXYGEN_ACTIVE && (
+        <section className="mt-4">
+          <CodeLiaisonOxygen key={fiche.id} clientId={fiche.id} aIdentifiant={aIdentifiant} />
+          {sims.length > 1 && (
+            <p className="mt-1 text-sm text-ink-muted">Ce code ouvre les {sims.length} SIM de cette fiche.</p>
+          )}
+        </section>
+      )}
+
+      <section className="mt-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">Ses SIM ({sims.length})</h3>
+          {onModifier && (
+            <button
+              type="button"
+              onClick={() => onModifier('nouvelle')}
+              className="rounded border border-brand-500 px-4 py-2 text-sm font-medium text-brand-500 hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            >
+              + Ajouter une SIM
+            </button>
+          )}
+        </div>
+
+        <div className="space-y-3">
+          {sims.map((sim, index) => {
+            const retirable = peutRetirer(sim)
+            return (
+              <article key={sim.id} data-testid="carte-sim" className="rounded-lg border border-line p-4">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <p className="text-base font-semibold tabular-nums text-ink">SIM {sim.codeAgent || sim.numeroAgent || '—'}</p>
+                  {sim.codeAgent && sim.numeroAgent && (
+                    <p className="text-sm tabular-nums text-ink-muted">{sim.numeroAgent}</p>
+                  )}
+                  {index === 0 && (
+                    <span className="inline-flex rounded-full bg-brand-100 px-2.5 py-0.5 text-xs font-semibold text-brand-500">principale</span>
+                  )}
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3">
+                  <Champ libelle="Localité">{sim.localite}</Champ>
+                  <Champ libelle="Agent commercial">{sim.agentCommercial}</Champ>
+                  <Champ libelle="Enregistrée par">{sim.registeredStoreName}</Champ>
+                  <Champ libelle="Le"><span className="tabular-nums">{sim.dateAjout}</span></Champ>
+                </div>
+                {(onModifier || onRetirer) && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {onModifier && (
+                      <button
+                        type="button"
+                        onClick={() => onModifier(sim.id)}
+                        className="min-h-10 rounded bg-brand-500 px-3 text-sm font-medium text-white hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                      >
+                        Modifier
+                      </button>
+                    )}
+                    {onRetirer && (
+                      <button
+                        type="button"
+                        onClick={() => onRetirer(sim)}
+                        disabled={!retirable}
+                        title={retirable ? undefined : 'Seule la boutique qui a enregistré cette SIM, ou le patron de C2EGF, peut la retirer'}
+                        className={retirable
+                          ? 'min-h-10 rounded border border-outflow px-3 text-sm font-medium text-outflow hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400'
+                          : 'min-h-10 cursor-not-allowed rounded bg-gray-200 px-3 text-sm font-medium text-gray-500'}
+                      >
+                        Retirer
+                      </button>
+                    )}
+                  </div>
+                )}
+              </article>
+            )
+          })}
+        </div>
+      </section>
+    </Dialog>
+  )
+}
+
+export default DetailsFichePanel

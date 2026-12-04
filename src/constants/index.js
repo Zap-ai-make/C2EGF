@@ -40,8 +40,8 @@ export const TABLE_HEADERS = [
   { key: 'registeredStoreName', label: 'Boutique', width: 'min-w-36' },
   { key: 'nom', label: 'Nom', width: 'min-w-32' },
   { key: 'prenom', label: 'Prénom', width: 'min-w-32' },
-  { key: 'numeroIdentite', label: 'Numéro d\'identité', width: 'min-w-40' },
-  { key: 'numeroPersonnel', label: 'Numéro personnel', width: 'min-w-36' },
+  // Une ligne par SIM (spec 2026-12-04) : le numéro d'identité et les numéros
+  // personnels appartiennent à la PERSONNE, ils sont dans Détails.
   { key: 'codeAgent', label: 'Code agent', width: 'min-w-36' },
   { key: 'numeroAgent', label: 'Numéro agent', width: 'min-w-36' },
   { key: 'localite', label: 'Localité', width: 'min-w-48' },

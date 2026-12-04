@@ -56,12 +56,14 @@ beforeEach(() => { navigate.mockClear(); recoit = null })
 afterEach(cleanup)
 
 describe('TC-267 — ce que le tableau montre', () => {
-  it('[TC-267-01] 11 en-têtes, et pas de colonne Actions', () => {
+  // Neuf colonnes de données plus Actions (spec 2026-12-04) : le patron a
+  // Détails et Supprimer — retirer une SIM —, jamais Modifier (TC-267-02).
+  it('[TC-267-01] 10 en-têtes, Actions en dernier', () => {
     ecran()
     pousser([fiche()])
     const entetes = screen.getAllByRole('columnheader')
-    expect(entetes).toHaveLength(11)
-    expect(entetes.map(e => e.textContent)).not.toContain('Actions')
+    expect(entetes).toHaveLength(10)
+    expect(entetes.at(-1).textContent).toBe('Actions')
   })
 
   it('[TC-267-02] aucun bouton Modifier : le patron n’écrit rien', () => {

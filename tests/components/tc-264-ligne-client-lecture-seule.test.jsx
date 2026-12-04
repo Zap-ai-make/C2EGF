@@ -37,9 +37,11 @@ describe('TC-264 — sans `onEdit`, aucune action', () => {
   })
 
   /** 11 colonnes d'en-tête chez le patron, donc 11 cellules. */
-  it('[TC-264-03] la ligne rend 11 cellules', () => {
+  // Neuf colonnes depuis la fiche à plusieurs SIM (spec 2026-12-04) : le numéro
+  // d'identité et le numéro personnel sont passés dans Détails.
+  it('[TC-264-03] la ligne rend 9 cellules', () => {
     const { container } = ligne()
-    expect(container.querySelectorAll('td')).toHaveLength(11)
+    expect(container.querySelectorAll('td')).toHaveLength(9)
   })
 })
 
@@ -51,13 +53,21 @@ describe('TC-264 — avec `onEdit`, le gérant ne perd rien', () => {
     expect(onEdit).toHaveBeenCalledWith(fiche)
   })
 
-  it('[TC-264-05] Supprimer reste présent et désactivé', () => {
-    ligne({ onEdit: vi.fn() })
+  // Supprimer retire une SIM (décision du 2026-12-04) : présent seulement si
+  // l'écran le permet (`onRetirer`), actif seulement pour la boutique de la SIM.
+  it('[TC-264-05] Supprimer : absent sans onRetirer, grisé sans le droit, actif avec', () => {
+    const { unmount } = ligne({ onEdit: vi.fn() })
+    expect(screen.queryByRole('button', { name: /supprimer/i })).toBeNull()
+    unmount()
+    const r = ligne({ onEdit: vi.fn(), onRetirer: vi.fn() })
     expect(screen.getByRole('button', { name: /supprimer/i })).toBeDisabled()
+    r.unmount()
+    ligne({ onEdit: vi.fn(), onRetirer: vi.fn(), peutRetirer: true })
+    expect(screen.getByRole('button', { name: /supprimer/i })).toBeEnabled()
   })
 
-  it('[TC-264-06] la ligne rend 12 cellules', () => {
+  it('[TC-264-06] la ligne rend 10 cellules', () => {
     const { container } = ligne({ onEdit: vi.fn() })
-    expect(container.querySelectorAll('td')).toHaveLength(12)
+    expect(container.querySelectorAll('td')).toHaveLength(10)
   })
 })

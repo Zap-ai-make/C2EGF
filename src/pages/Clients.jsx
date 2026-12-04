@@ -6,19 +6,14 @@ import ClientForm from '../components/ClientForm'
 import Dialog from '../components/ui/Dialog'
 
 function Clients() {
-  const { clients, editClient, addClient } = useClients()
+  const { clients, lignes, editClient, addClient, commandeSim } = useClients()
   const [editingClient, setEditingClient] = useState(null)
   const [isAddingClient, setIsAddingClient] = useState(false)
 
-  // Pas de suppression ici, et ce n'est pas un oubli. Le bouton « Supprimer »
-  // de TableRow est désactivé en dur — « pour protéger la base clients
-  // commune » — et TableRow ne lit même pas la prop `onDelete` qu'on lui
-  // passait. La confirmation par window.confirm qui vivait à cet endroit était
-  // donc inatteignable : personne ne pouvait la déclencher.
-  //
-  // La capacité reste dans ClientsContext (`deleteClient`), testée, à une prop
-  // de distance. Rouvrir la suppression est une décision métier — elle rouvre
-  // la question que le libellé du bouton désactivé pose déjà.
+  // Supprimer, c'est retirer UNE SIM (décision du 2026-12-04) : la fiche part
+  // avec sa dernière SIM. Seule la boutique qui a enregistré la SIM le peut ;
+  // le geste passe par `commandeSim`, qui le vérifie et le journalise.
+  const handleRetirer = (ligne) => commandeSim({ action: 'retirer', clientId: ligne.id, simId: ligne.simId })
 
   const handleEdit = (client) => {
     setEditingClient(client)
@@ -89,8 +84,10 @@ function Clients() {
   return (
     <>
       <ClientsTable
-        clients={clients}
+        clients={lignes}
+        fiches={clients}
         onEdit={handleEdit}
+        onRetirer={handleRetirer}
         onImportClients={handleImportClients}
         onAddClient={() => setIsAddingClient(true)}
         emptyAction={
