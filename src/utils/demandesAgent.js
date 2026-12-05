@@ -32,6 +32,22 @@ export const NATURES_DEMANDE = Object.freeze({
 export const estRemboursement = (nature) =>
   nature === NATURES_DEMANDE.REMBOURSEMENT || nature === NATURES_DEMANDE.REMB_SIEGE
 
+/** Les titres qu'Oxygen envoie avec la demande (contrat demande-operation v11 §12.2). */
+const TITRES_DEMANDEUR = Object.freeze(['Gérante', 'Gérant', 'Patron'])
+
+/**
+ * Qui a fait la demande, à côté du nom de l'agent (décision de l'utilisateur
+ * du 2026-12-05) : « Patron », ou « Awa Ouédraogo · Gérante ». Jamais le
+ * point de vente. `null` : rien à afficher.
+ */
+export function etiquetteDemandeur(demandeur) {
+  const titre = demandeur?.titre
+  if (!TITRES_DEMANDEUR.includes(titre)) return null
+  if (titre === 'Patron') return 'Patron'
+  const nom = typeof demandeur.nom === 'string' ? demandeur.nom.trim() : ''
+  return nom ? `${nom} · ${titre}` : null
+}
+
 /** Accents et casse retirés : l'historique porte des « Retrait » et des « retrait ». */
 const normaliser = (valeur) => String(valeur || '')
   .normalize('NFD')
@@ -55,6 +71,10 @@ const enDate = (valeur) => {
  */
 export function ligneDeDemande(id, donnees) {
   const nature = donnees.nature ?? NATURES_DEMANDE.OPERATION
+  // Le nom et le titre seulement : le reste de `demandeur` n'a rien à faire à l'écran.
+  const demandeur = etiquetteDemandeur(donnees.demandeur)
+    ? { nom: donnees.demandeur.nom ?? '', titre: donnees.demandeur.titre }
+    : null
   return {
     id,
     estDemandeAgent: true,
@@ -69,6 +89,7 @@ export function ligneDeDemande(id, donnees) {
     reseau: donnees.reseau,
     montant: donnees.montant,
     createdAt: enDate(donnees.creeLe),
+    ...(demandeur ? { demandeur } : {}),
   }
 }
 

@@ -1,6 +1,6 @@
 import { CornerDownRight, Smartphone } from 'lucide-react'
 import { attenteDe } from '../../utils/attente.js'
-import { estRemboursement } from '../../utils/demandesAgent.js'
+import { estRemboursement, etiquetteDemandeur } from '../../utils/demandesAgent.js'
 import { getClientName, formatTransactionDateTime } from '../../utils/helpers.js'
 
 /**
@@ -71,10 +71,24 @@ const heure = (ms) => new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit'
 const DEPUIS_OXYGEN = 'Il rembourse depuis Oxygen'
 
 /**
- * Le haut du cadre d'un remboursement : l'agent, et ce qu'il demande. Rien de
- * plus — l'utilisateur a retiré les phrases (2026-11-28).
+ * Qui a fait la demande, en pastille à côté du nom de l'agent (contrat v11
+ * §12.3, décision de l'utilisateur du 2026-12-05). Rien sans demandeur.
  */
-export function BandeauRemboursement({ cle, nom }) {
+function EtiquetteDemandeur({ demandeur, surBandeau = false }) {
+  const texte = etiquetteDemandeur(demandeur)
+  if (!texte) return null
+  const couleurs = surBandeau ? 'bg-white/20 text-white' : 'bg-agent/10 text-agent'
+  return (
+    <span className={`ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-bold ${couleurs}`}>{texte}</span>
+  )
+}
+
+/**
+ * Le haut du cadre d'un remboursement : l'agent, et ce qu'il demande. Rien de
+ * plus — l'utilisateur a retiré les phrases (2026-11-28). Qui a fait la
+ * demande, en pastille (v11).
+ */
+export function BandeauRemboursement({ cle, nom, demandeur }) {
   return (
     <tr data-testid={`bandeau-${cle}`}>
       <th colSpan={6} scope="rowgroup" className="bg-agent px-4 py-2 text-left text-sm font-bold text-white">
@@ -82,6 +96,7 @@ export function BandeauRemboursement({ cle, nom }) {
           <Smartphone className="h-4 w-4" aria-hidden="true" />
           {nom} · Remboursement demandé
         </span>
+        <EtiquetteDemandeur demandeur={demandeur} surBandeau />
       </th>
     </tr>
   )
@@ -107,7 +122,10 @@ export default function LigneDemandeAgent({ demande, styles, maintenant, dejaSai
         )}
         {formatTransactionDateTime(demande)}
       </td>
-      <td className="px-4 py-3 text-base font-medium">{getClientName(demande.client)}</td>
+      <td className="px-4 py-3 text-base font-medium">
+        {getClientName(demande.client)}
+        <EtiquetteDemandeur demandeur={demande.demandeur} />
+      </td>
       <td className="px-4 py-3 text-base">
         <div className={`font-medium ${styles.textColor}`}>{demande.type}</div>
         <div className="mt-0.5 inline-flex items-center gap-1 text-xs font-bold text-agent">

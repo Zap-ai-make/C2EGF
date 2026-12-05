@@ -879,7 +879,11 @@ const TransactionTable = memo(function TransactionTable() {
       <Fragment key={cle}>
         {espace(cle)}
         <tbody data-testid={`cadre-${cle}`} className="outline-2 -outline-offset-2 outline-agent">
-          <BandeauRemboursement cle={cle} nom={getClientName((ligne ?? demande).client)} />
+          <BandeauRemboursement
+            cle={cle}
+            nom={getClientName((ligne ?? demande).client)}
+            demandeur={(demande ?? siennes?.find((d) => d.demandeur))?.demandeur}
+          />
           {ligne ? (
             <>
               {renderLigne({ seule: ligne })}
