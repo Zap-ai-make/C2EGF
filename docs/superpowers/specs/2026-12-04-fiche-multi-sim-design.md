@@ -2,8 +2,10 @@
 
 ```
 Statut     : conception validée par l'utilisateur sur maquette (2026-12-04) ;
-             plan 1 (modèle, gestes, écrans) construit sur feat/fiche-multi-sim,
-             non déployé ; plans 2 (historiques), 3 (fusion), 4 (v6) à venir
+             plan 1 (modèle, gestes, écrans) fusionné en local dans
+             feat/espace-patron le 2026-12-05, non déployé ; plan 4 (v6,
+             contrats relus le 2026-12-05) en cours ; plans 2 (historiques)
+             et 3 (fusion) à venir
 Maquette   : https://claude.ai/artifact/NXixrB11ChCbxt3ZveDZxz (six écrans)
 Périmètre  : CRM C2EGF (fiches, liste, saisie, historiques, statistiques,
              export, règles, functions), script de fusion, et la part CRM du
@@ -447,35 +449,80 @@ portent manquent à l'historique de la SIM sans que rien ne le signale.
 
 ## La part CRM du contrat liaison-agent v6
 
-Oxygen écrit le contrat. Ce que le CRM rendra, convenu avec la session Oxygen
-le 2026-12-04 :
+Oxygen a écrit le contrat : `C:\dev\oxygen\docs\contrats\liaison-agent.md` §10
+(version 6) et `demande-operation.md` §12 (version 11), branche securite-codes,
+commit f2680b7. Relu par le CRM le 2026-12-05 : d'accord sur le fond, quatre
+corrections (A à D ci-dessous) envoyées à la session oxygen-df, et les
+décisions de l'utilisateur sur les noms et l'affichage. Le contrat fait foi ;
+ce qui suit est ce que le CRM en fait.
 
-- **Verrou « un seul compte actif »** : chaque liaison porte `clesVerrou` = la
-  fiche + tous ses identifiants. `relier` ferme les liaisons actives qui
-  partagent une clé (`array-contains-any`, 30 au plus). Il ne peut donc y
-  avoir qu'un compte, celui du patron de l'agent, par fiche. La protection actuelle des
-  fiches jumelles est gardée.
-- **`relier`** (et son rejeu par `resultat`) : `codes: [{ codeAgent?,
-  numeroAgent? }]`, toutes les SIM de la fiche, la principale en premier.
-- **`lireActivite`**, première page d'une liaison active : `codes` aussi,
-  comme les noms en v5. L'activité couvre déjà toutes les SIM (elle se lit par
-  fiche, chaque ligne porte son `code`).
+- **Verrou « un seul compte actif »** : chaque NOUVELLE liaison porte
+  `clesVerrou` = l'id de la fiche + les identifiants de toutes ses SIM, en
+  chiffres seuls (21 au plus : 10 SIM × code et numéro). `relier` ferme les
+  liaisons actives qui partagent une clé (`array-contains-any`, 30 au plus).
+  Les liaisons d'avant n'ont que `cleVerrou` : la requête d'aujourd'hui sur
+  `cleVerrou`, et celle sur `clientId`, restent. Il ne peut donc y avoir qu'un
+  compte, celui du patron de l'agent, par fiche.
+- **`relier`** (et son rejeu par `resultat`) : `codes: [{ code?, numero? }]`,
+  toutes les SIM de la fiche, la principale en premier, en chiffres seuls,
+  au moins l'un des deux (correction A : une SIM peut n'avoir qu'un numéro).
+- **Deux refus de `relier`**, rendus sans consommer le code et seulement une
+  fois le code reconnu bon, quand le compte a déjà une liaison active sur une
+  AUTRE fiche :
+  - `autre_nom` : cette autre fiche est à un autre nom ;
+  - `fiche_double` : elle est au même nom.
+  **Même nom** (décision de l'utilisateur, 2026-12-05) : nom avec nom, prénom
+  avec prénom, à l'identique ; seules la casse et les espaces en trop ne
+  comptent pas. Les accents comptent. Une liaison dont la fiche n'existe plus
+  ne compte pas.
+- **`lireActivite`** :
+  - première page d'une liaison active : `codes`, comme les noms en v5 ;
+  - entrée `codes` (1 à 20, code ou numéro d'une SIM, correction B) : seules
+    les lignes et les non terminées de ces SIM reviennent. Une ligne dont le
+    code n'est celui d'aucune SIM de la fiche est comptée à la principale.
+    Filtré après lecture : la réponse s'allège, pas les lectures, tant que les
+    écritures du code ne sont pas mesurées (voir l'historique de la SIM). La
+    liste des non terminées est complète pour ces codes seulement
+    (correction C) ;
+  - entrée `depuis` (ms), sans curseur seulement, sinon 400 (correction D) :
+    le premier remplissage part du plus tardif du début des périodes et de
+    `depuis`. Les non terminées n'en dépendent pas ;
+  - une ligne née d'une demande rend `pointDeVente?` et `demandeur?` ; chaque
+    tranche de `reglements`, `demandeur?`.
+- **`liaison_remplacee`** : une liaison fermée qui porte `remplaceePar`, quand
+  la liaison qui la remplace est au même compte, répond
+  `{ ok: false, raison: 'liaison_remplacee', remplaceePar }` en 200, dans
+  toutes les actions qui reçoivent une liaison. Seule la fusion (plan 3) pose
+  `remplaceePar` : avant elle, aucune liaison n'est remplacée.
 - **`rechercher`** : trouve la fiche par n'importe quel code ou numéro (une
-  requête de plus) ; rend toujours seulement trouvé + distributeur, jamais les
-  autres codes.
-- **`demander`** : champ `code`, l'une des SIM de la fiche, obligatoire quand
-  la fiche en a plusieurs, sinon refus `code_inconnu`. La demande garde ce
-  code ; l'acceptation le revérifie sur la fiche et crée l'opération avec lui.
-  `rembourser` n'en a pas besoin : la ligne visée porte déjà son code.
+  requête de plus, sur `identifiantsAgent`) ; rend toujours seulement trouvé +
+  distributeur, jamais les autres codes. `relier` cherche de même.
+- **`demander`, `rembourser`, `rembourserSiege`** gagnent en entrée :
+  - `code` : code ou numéro d'une SIM de la fiche, en chiffres (correction B),
+    sinon `code_inconnu`. Obligatoire quand la fiche porte plusieurs SIM ;
+    absent, la SIM principale. Pour `rembourser`, la SIM de la ligne visée ;
+  - `pointDeVente` : 1 à 40 caractères, facultatif. Gardé, rendu, jamais
+    affiché à la caisse (décision de l'utilisateur, 2026-12-05) ;
+  - `demandeur: { compte, personne, nom, titre }`, facultatif : `compte` et
+    `personne` au format des comptes, `nom` de 1 à 80 caractères, `titre`
+    parmi 'Gérante', 'Gérant', 'Patron'. Affichage seulement : il n'autorise
+    rien, ne va dans aucun journal.
+  La demande rendue gagne `code?`, `pointDeVente?` et `demandeur?`, tels
+  qu'ils sont arrivés.
+- **À l'acceptation**, dans la même transaction : la SIM est revérifiée sur la
+  fiche (sinon refus, la caissière rejette) ; l'opération prend le code de
+  cette SIM et recopie `pointDeVente` et `demandeur` ; une tranche de
+  remboursement recopie `demandeur`. Une ligne rouverte les garde, comme
+  `demandeId`.
+- **À la caisse** (décision de l'utilisateur, 2026-12-05) : à côté du nom de
+  l'agent, une étiquette « Patron », ou « Awa Ouédraogo · Gérante » pour une
+  gérante ou un gérant. Pas de point de vente. La colonne Code montre la SIM
+  de la demande. Une demande sans ces champs s'affiche comme aujourd'hui.
 - **`genererCodeLiaison`** : un code par fiche.
-- **Ordre** : le CRM d'abord (`code` facultatif tant qu'une fiche n'a qu'une
-  SIM), Oxygen ensuite.
-
-Encore ouvert avec Oxygen :
-- un nom de point de vente facultatif sur la demande (`pointDeVente`, affiché à
-  la caisse, jamais vérifié), que j'ai proposé ;
-- `remplaceePar`, noté par Oxygen. Il n'est plus nécessaire si la fusion ferme
-  les liaisons des fiches supprimées (étape 5) : le patron de l'agent se relie.
+- **Ordre** : le CRM d'abord (plan 1 déployé, puis cette part), postes
+  rechargés, puis Oxygen sur le « publie » de l'utilisateur. Un champ d'entrée
+  inconnu reste refusé : Oxygen n'envoie les nouveaux champs qu'une fois cette
+  part en service.
 
 ---
 
