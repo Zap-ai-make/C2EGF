@@ -11,6 +11,8 @@
  */
 
 import { champsAgentFiche, enMs } from './liaison.js'
+import { estMultiSim } from '../clients/simsFiche.js'
+import { codeDeSim } from './simsOxygen.js'
 import { STORE_NETWORKS, STORE_PAYMENT_METHODS } from '../config/storeProfile.js'
 import { mapPaymentMethodToNetwork } from '../settlements/financialUtils.js'
 
@@ -100,17 +102,32 @@ export function codeReseauDeFiche(fiche, reseau) {
   return codeAgent || numeroAgent
 }
 
+/**
+ * Le code d'une SIM sur un réseau (contrat v11 §12.2) : le sien sur Orange —
+ * ce que porte `orange` —, celui de la fiche ailleurs.
+ */
+export const codeReseauDeSim = (fiche, sim, reseau) =>
+  (String(reseau).toLowerCase() === 'orange' ? codeDeSim(sim) : codeReseauDeFiche(fiche, reseau))
+
 const CHAMPS_CLIENT = Object.freeze(['nom', 'prenom', 'orange', 'codeAgent', 'numeroAgent'])
 
 /**
  * Le client d'une opération née d'une demande, tiré de la fiche. Liste
  * blanche : la fiche porte aussi des champs que l'opération n'a pas à
  * recopier (téléphone, notes).
+ *
+ * Avec la SIM de la demande (v11), ses identifiants remplacent ceux du haut
+ * de la fiche, qui sont ceux de la principale ; sur une fiche à plusieurs
+ * SIM, `simId` dit laquelle, comme une ligne saisie à la caisse.
  */
-export function clientDeFiche(clientId, fiche) {
+export function clientDeFiche(clientId, fiche, sim = null) {
   const client = { id: clientId }
   for (const champ of CHAMPS_CLIENT) {
     if (fiche && Object.hasOwn(fiche, champ)) client[champ] = fiche[champ]
+  }
+  if (sim) {
+    Object.assign(client, { codeAgent: sim.codeAgent, numeroAgent: sim.numeroAgent, orange: codeDeSim(sim) })
+    if (estMultiSim(fiche)) client.simId = sim.id
   }
   // Le compte Orange, dérivé s'il manque : le formulaire le relit quand la
   // caissière modifie l'opération, et refuserait un client sans lui.
@@ -130,6 +147,19 @@ export function demandeurRendu(demandeur) {
   if (!demandeur || typeof demandeur !== 'object' || Array.isArray(demandeur)) return null
   const { compte, personne, nom, titre } = demandeur
   return { compte, personne, nom, titre }
+}
+
+/**
+ * Le point de vente et qui demande, tels qu'une demande, puis l'opération qui
+ * en naît, les portent (v11 §12.2) ; rien pour une demande ou une ligne qui
+ * n'en a pas. Jamais dans un journal.
+ */
+export function traceDeLaDemande(donnees) {
+  const demandeur = demandeurRendu(donnees?.demandeur)
+  return {
+    ...(typeof donnees?.pointDeVente === 'string' && donnees.pointDeVente ? { pointDeVente: donnees.pointDeVente } : {}),
+    ...(demandeur ? { demandeur } : {}),
+  }
 }
 
 /**
@@ -153,7 +183,6 @@ export function demandeRendue(id, donnees) {
     ...(donnees.mode ? { mode: donnees.mode } : {}),
     // Contrat v11 §12.2 : tels qu'ils sont arrivés, quand ils sont venus.
     ...(donnees.code ? { code: donnees.code } : {}),
-    ...(donnees.pointDeVente ? { pointDeVente: donnees.pointDeVente } : {}),
-    ...(demandeurRendu(donnees.demandeur) ? { demandeur: demandeurRendu(donnees.demandeur) } : {}),
+    ...traceDeLaDemande(donnees),
   }
 }

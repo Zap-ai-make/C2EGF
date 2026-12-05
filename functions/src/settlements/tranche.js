@@ -78,8 +78,10 @@ export const historyRefDe = (db, storeId, draftId) => db.doc(`clients/${storeId}
  *   en attente sur la ligne lirait cette tranche comme un encaissement au
  *   comptoir (« Encaissé à … ? », `encaisseApres`). Oxygen ne la lit pas
  *   (`lireActivite` ne rend que montant, mode et instant).
+ * @param {object|null} [p.demandeur] qui a fait cette demande (contrat v11
+ *   §12.2) : `lireActivite` le rend sur la tranche. Affichage seulement.
  */
-export function calculerTranche({ draft, amount, paymentMethod, agentCode = null, balances, le, demandeId = null }) {
+export function calculerTranche({ draft, amount, paymentMethod, agentCode = null, balances, le, demandeId = null, demandeur = null }) {
   // ── Type métier ÉPINGLÉ (défense en profondeur, cf. C1) ────────────────
   // Le signe de l'impact réseau dépend du type (Retrait ⇒ débit). Les règles
   // Firestore figent déjà draft.type dès qu'un règlement est engagé, mais on
@@ -134,7 +136,10 @@ export function calculerTranche({ draft, amount, paymentMethod, agentCode = null
     nextBalances,
     newSummary: updateSummaryForPayment(prevSummary, affectedNetwork, amount, codesAgent, codesParReseau),
     codesAgent,
-    reglements: [...deja, { montant: amount, mode: paymentMethod, le, ...(demandeId ? { demandeId } : {}) }].slice(-REGLEMENTS_MAX),
+    reglements: [
+      ...deja,
+      { montant: amount, mode: paymentMethod, le, ...(demandeId ? { demandeId } : {}), ...(demandeur ? { demandeur } : {}) },
+    ].slice(-REGLEMENTS_MAX),
   }
 }
 

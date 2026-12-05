@@ -43,10 +43,12 @@ import {
   RETENUE_DEMANDES_MS,
   TYPE_DU_SENS,
   codeReseauDeFiche,
+  codeReseauDeSim,
   demandeRendue,
   demandeurRendu,
   modeDeReserve,
   plafondRemboursement,
+  traceDeLaDemande,
 } from './demande.js'
 import {
   COLLECTION_CODES,
@@ -56,7 +58,7 @@ import {
 } from './genererCodeLiaison.js'
 import { chiffres, cleVerrou, dansLesPeriodes, enMs, hacherCode, nomsAgentFiche, verifierCode } from './liaison.js'
 import { simsDe } from '../clients/simsFiche.js'
-import { clesVerrouDe, codeDeSim, codesDeFiche, refusDeNom, simDeCode, simDeLigne } from './simsOxygen.js'
+import { clesVerrouDe, codesDeFiche, refusDeNom, simDeCode, simDeLigne } from './simsOxygen.js'
 
 /** Le compte de service qui appelle, créé dans CE projet (docs/deployer-les-functions.md §8). */
 export const COMPTE_APPELANT = 'oxygen-appel'
@@ -518,18 +520,6 @@ function traceDuReglement(donnees) {
 }
 
 /**
- * Le point de vente et la personne d'une ligne née d'une demande (contrat
- * v11 §12.2), recopiés à l'acceptation. Une ligne saisie à la caisse n'en a pas.
- */
-function traceDeLaDemande(donnees) {
-  const demandeur = demandeurRendu(donnees.demandeur)
-  return {
-    ...(typeof donnees.pointDeVente === 'string' && donnees.pointDeVente ? { pointDeVente: donnees.pointDeVente } : {}),
-    ...(demandeur ? { demandeur } : {}),
-  }
-}
-
-/**
  * Un « Remb. siège » tel que l'agent le lit (§11.4) : réglé dès qu'il existe.
  * Ce qui se passe entre la boutique et le siège ne le concerne pas (règle 7) :
  * liste blanche, sans reste, ni envoi, ni date d'envoi, ni caissière ; le
@@ -698,10 +688,6 @@ function validerV11(corps) {
   if (corps.demandeur !== undefined) v11.demandeur = validerDemandeur(corps.demandeur)
   return v11
 }
-
-/** Le code de réseau d'une SIM : le sien sur Orange (ce que porte `orange`), celui de la fiche ailleurs. */
-const codeReseauDeSim = (fiche, sim, reseau) =>
-  (String(reseau).toLowerCase() === 'orange' ? codeDeSim(sim) : codeReseauDeFiche(fiche, reseau))
 
 /**
  * Le code de réseau d'une demande (v11 §12.2) : celui de la SIM désignée.

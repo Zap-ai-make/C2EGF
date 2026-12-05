@@ -52,8 +52,12 @@ import {
   TYPE_DU_SENS,
   clientDeFiche,
   codeReseauDeFiche,
+  codeReseauDeSim,
+  demandeurRendu,
   reserveDuMode,
+  traceDeLaDemande,
 } from '../oxygen/demande.js'
+import { simDeCode } from '../oxygen/simsOxygen.js'
 import { calculerTranche, ecrireTranche, historyRefDe } from '../settlements/tranche.js'
 import { buildSettlementAuditBase } from '../settlements/settlementShared.js'
 import { dealerDe, flotteDe, numerosSaisis } from '../boutiques/numeros.js'
@@ -371,8 +375,10 @@ function brouillonDeLigneRouverte(history, { historyId, storeId, store, profile,
     date: history.date,
     createdAt: history.createdAt || now,
     ...(Array.isArray(history.modifications) ? { modifications: history.modifications } : {}),
-    // Née d'une demande d'agent, elle le reste une fois corrigée.
+    // Née d'une demande d'agent, elle le reste une fois corrigée, avec son
+    // point de vente et qui l'a demandée (v11).
     ...(typeof history.demandeId === 'string' ? { demandeId: history.demandeId } : {}),
+    ...traceDeLaDemande(history),
     reopenedFromHistoryId: historyId,
     // Le mode de règlement d'origine, mis de côté sous un AUTRE nom.
     //
@@ -448,6 +454,22 @@ function donneesRembSiege({ remb, storeId, store, profile, uid, now, datation, f
   }
 }
 
+/**
+ * La SIM d'une demande v11 (contrat §12.2), revérifiée sur la fiche au moment
+ * où l'argent bouge ; `null` pour une demande d'avant la v11, qui reste sur la
+ * fiche entière, comme avant.
+ *
+ * ⚠ UNE SIM PARTIE DE LA FICHE ENTRE LA DEMANDE ET LA RÉPONSE : refus. Les
+ *   unités iraient à une SIM qui n'est plus celle de l'agent ; la demande
+ *   reste en attente, et la caissière la rejette.
+ */
+function simDeLaDemande(fiche, demande) {
+  if (!demande.code) return null
+  const sim = simDeCode(fiche, demande.code)
+  if (!sim) fail('STORE_TRANSACTION_INVALID', 'Cette SIM n’est plus sur la fiche : rejetez la demande.')
+  return sim
+}
+
 /** Accents et casse retirés : l'historique porte des « Dépôt » et des « Depot ». */
 const plierType = (valeur) => String(valeur ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
 
@@ -474,7 +496,10 @@ async function accepterRemboursement(t, { db, storeId, uid, profile, demande, de
   }
 
   // Jamais par la file : l'instant de la caisse est celui du serveur.
-  const calcul = calculerTranche({ draft, amount: demande.montant, paymentMethod: demande.mode, balances, le: new Date(), demandeId })
+  const calcul = calculerTranche({
+    draft, amount: demande.montant, paymentMethod: demande.mode, balances, le: new Date(), demandeId,
+    demandeur: demandeurRendu(demande.demandeur),
+  })
   // Lu AVANT la première écriture, et seulement quand la ligne part (TC-357).
   if (calcul.fullySettled && (await t.get(historyRefDe(db, storeId, draftId))).exists) {
     fail('IDEMPOTENCY_CONFLICT', 'Ce numéro de transaction est déjà pris par une autre ligne.')
@@ -522,10 +547,11 @@ async function accepterRembSiege(t, { db, storeId, store, uid, profile, demande,
 
   // Comme une demande d'opération : sans code, la ligne partirait au siège sans
   // ce qui identifie l'agent. La caissière lit pourquoi, et rejette.
-  const code = codeReseauDeFiche(fiche, STORE_NETWORKS[0])
+  const sim = simDeLaDemande(fiche, demande)
+  const code = sim ? codeReseauDeSim(fiche, sim, STORE_NETWORKS[0]) : codeReseauDeFiche(fiche, STORE_NETWORKS[0])
   if (!code) fail('STORE_TRANSACTION_INVALID', `La fiche de cet agent n’a pas de code ${STORE_NETWORKS[0]}.`)
   const remb = cleanRembSiege({
-    client: clientDeFiche(demande.clientId, fiche),
+    client: clientDeFiche(demande.clientId, fiche, sim),
     clientId: demande.clientId,
     code,
     montant: demande.montant,
@@ -536,6 +562,7 @@ async function accepterRembSiege(t, { db, storeId, store, uid, profile, demande,
   t.set(ref, {
     ...donneesRembSiege({ remb, storeId, store, profile, uid, now, datation: { date: dateFr(), createdAt: now }, faitLe: null }),
     demandeId,
+    ...traceDeLaDemande(demande),
   })
   t.update(demandeRef, { etat: ETATS_DEMANDE.VALIDEE, operationId: demandeId, ...fermeture })
   t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
@@ -1539,11 +1566,12 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
       const ficheSnap = await t.get(db.doc(`globalClients/${demande.clientId}`))
       if (!ficheSnap.exists) fail('STORE_TRANSACTION_NOT_FOUND', 'Fiche de l’agent introuvable.')
       const fiche = ficheSnap.data()
-      const code = codeReseauDeFiche(fiche, demande.reseau)
+      const sim = simDeLaDemande(fiche, demande)
+      const code = sim ? codeReseauDeSim(fiche, sim, demande.reseau) : codeReseauDeFiche(fiche, demande.reseau)
       if (!code) fail('STORE_TRANSACTION_INVALID', `La fiche de cet agent n’a pas de code ${demande.reseau}.`)
 
       const transaction = cleanTransaction({
-        client: clientDeFiche(demande.clientId, fiche),
+        client: clientDeFiche(demande.clientId, fiche, sim),
         clientId: demande.clientId,
         type: TYPE_DU_SENS[demande.sens],
         reseau: demande.reseau,
@@ -1575,6 +1603,8 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
         // une Non terminée, une fois validée ou réglée, part dans l'historique
         // sous un autre identifiant. Ce champ, lui, suit la ligne partout.
         demandeId,
+        // Le point de vente et qui l'a demandée (v11), pour l'historique de l'agent.
+        ...traceDeLaDemande(demande),
       }
       t.set(ref, data)
       t.update(demandeRef, { etat: ETATS_DEMANDE.VALIDEE, operationId: demandeId, statutInitial: statut, ...fermeture })
