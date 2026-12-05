@@ -122,6 +122,17 @@ export function clientDeFiche(clientId, fiche) {
 }
 
 /**
+ * Qui a fait une demande (contrat v11 §12.2), tel qu'il sort du CRM : les
+ * quatre champs, rien d'autre ; `null` sans lui. Affichage seulement : il
+ * n'autorise rien.
+ */
+export function demandeurRendu(demandeur) {
+  if (!demandeur || typeof demandeur !== 'object' || Array.isArray(demandeur)) return null
+  const { compte, personne, nom, titre } = demandeur
+  return { compte, personne, nom, titre }
+}
+
+/**
  * La demande telle qu'Oxygen la reçoit, partout. Ni compte, ni liaison, ni
  * fiche : l'app n'a besoin que de ce qu'elle montre.
  */

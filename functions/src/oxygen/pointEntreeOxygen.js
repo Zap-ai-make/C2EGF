@@ -44,6 +44,7 @@ import {
   TYPE_DU_SENS,
   codeReseauDeFiche,
   demandeRendue,
+  demandeurRendu,
   modeDeReserve,
   plafondRemboursement,
 } from './demande.js'
@@ -54,7 +55,7 @@ import {
   OXYGEN_DU_PROFIL,
 } from './genererCodeLiaison.js'
 import { cleVerrou, dansLesPeriodes, enMs, hacherCode, nomsAgentFiche, verifierCode } from './liaison.js'
-import { clesVerrouDe, codesDeFiche, refusDeNom } from './simsOxygen.js'
+import { clesVerrouDe, codesDeFiche, refusDeNom, simDeCode, simDeLigne } from './simsOxygen.js'
 
 /** Le compte de service qui appelle, créé dans CE projet (docs/deployer-les-functions.md §8). */
 export const COMPTE_APPELANT = 'oxygen-appel'
@@ -153,9 +154,15 @@ function validerCurseurActivite(curseur) {
   if (curseur === undefined || curseur === null) return null
   if (!estObjetSimple(curseur)) invalide('Curseur invalide.')
   if (curseur.mode === 'creation') {
-    validerCles(curseur, ['mode', 'synchroDepuisMs', 'apres'])
+    validerCles(curseur, ['mode', 'synchroDepuisMs', 'apres', 'debutMs'])
     if (!estInstant(curseur.synchroDepuisMs)) invalide('Curseur invalide.')
-    return { mode: 'creation', synchroDepuisMs: curseur.synchroDepuisMs, apres: validerPosition(curseur.apres) }
+    if (curseur.debutMs !== undefined && !estInstant(curseur.debutMs)) invalide('Curseur invalide.')
+    return {
+      mode: 'creation',
+      synchroDepuisMs: curseur.synchroDepuisMs,
+      apres: validerPosition(curseur.apres),
+      ...(curseur.debutMs !== undefined ? { debutMs: curseur.debutMs } : {}),
+    }
   }
   if (curseur.mode === 'modification') {
     validerCles(curseur, ['mode', 'depuisMs', 'apres'])
@@ -167,6 +174,32 @@ function validerCurseurActivite(curseur) {
     }
   }
   return invalide('Curseur invalide.')
+}
+
+/** Au plus, les SIM qu'un appel de `lireActivite` peut viser (contrat v6 §10.3). */
+const MAX_CODES_LUS = 20
+
+/**
+ * Les SIM que l'appelant veut lire (v6 §10.3) : de 1 à 20 identifiants, code
+ * ou numéro agent (correction B) ; `null` sans filtre.
+ */
+function validerCodes(codes) {
+  if (codes === undefined) return null
+  if (!Array.isArray(codes) || codes.length < 1 || codes.length > MAX_CODES_LUS) invalide('Codes invalides.')
+  return codes.map((code) => valider(code, FORMAT_IDENTIFIANT, 'Codes invalides.'))
+}
+
+/**
+ * Le moment d'où part le premier remplissage (v6 §10.3) ; `null` sans lui.
+ *
+ * ⚠ SANS CURSEUR SEULEMENT (correction D). La page suivante d'un premier
+ *   remplissage en garde la borne dans son curseur (`debutMs`) : sans elle,
+ *   elle redescendrait jusqu'au début des périodes.
+ */
+function validerDepuis(depuis, curseur) {
+  if (depuis === undefined) return null
+  if (curseur || !estInstant(depuis)) invalide('Depuis invalide.')
+  return depuis
 }
 
 // ─── Les fiches et les codes ──────────────────────────────────────────────────
@@ -408,13 +441,13 @@ const position = (doc, champ) => {
  * création, une non terminée validée après coup serait manquée : sa ligne
  * d'historique garde la date du brouillon.
  */
-async function lirePage({ db, Timestamp }, clientId, curseur, debutMin, debutAppelMs) {
+async function lirePage({ db, Timestamp }, clientId, curseur, debutMin, debutAppelMs, debutMs = null) {
   const base = db.collectionGroup('history').where('clientId', '==', clientId)
 
   if (curseur?.mode !== 'modification') {
     const synchroDepuisMs = curseur?.synchroDepuisMs ?? debutAppelMs - MARGE_SYNCHRO_MS
     let requete = base
-      .where('createdAt', '>=', Timestamp.fromMillis(debutMin))
+      .where('createdAt', '>=', Timestamp.fromMillis(Math.max(debutMin, debutMs ?? 0)))
       .orderBy('createdAt', 'desc')
       .orderBy('__name__', 'desc')
     if (curseur?.apres) {
@@ -427,7 +460,7 @@ async function lirePage({ db, Timestamp }, clientId, curseur, debutMin, debutApp
       docs,
       encore,
       curseur: encore
-        ? { mode: 'creation', synchroDepuisMs, apres: position(docs.at(-1), 'createdAt') }
+        ? { mode: 'creation', synchroDepuisMs, apres: position(docs.at(-1), 'createdAt'), ...(debutMs !== null ? { debutMs } : {}) }
         : { mode: 'modification', depuisMs: synchroDepuisMs },
     }
   }
@@ -473,8 +506,25 @@ function traceDuReglement(donnees) {
     ...(donnees.paymentMethod ? { mode: donnees.paymentMethod } : {}),
     ...(donnees.demandeId ? { demandeId: donnees.demandeId } : {}),
     ...(Array.isArray(donnees.reglements)
-      ? { reglements: donnees.reglements.map((r) => ({ montant: r.montant, mode: r.mode, le: enMs(r.le) || null })) }
+      ? {
+        reglements: donnees.reglements.map((r) => {
+          const demandeur = demandeurRendu(r.demandeur)
+          return { montant: r.montant, mode: r.mode, le: enMs(r.le) || null, ...(demandeur ? { demandeur } : {}) }
+        }),
+      }
       : {}),
+  }
+}
+
+/**
+ * Le point de vente et la personne d'une ligne née d'une demande (contrat
+ * v11 §12.2), recopiés à l'acceptation. Une ligne saisie à la caisse n'en a pas.
+ */
+function traceDeLaDemande(donnees) {
+  const demandeur = demandeurRendu(donnees.demandeur)
+  return {
+    ...(typeof donnees.pointDeVente === 'string' && donnees.pointDeVente ? { pointDeVente: donnees.pointDeVente } : {}),
+    ...(demandeur ? { demandeur } : {}),
   }
 }
 
@@ -502,15 +552,18 @@ function rembSiegeRendu(ligne, donnees) {
     updatedAt: enMs(donnees.updatedAt) || null,
     deletedAt: ligne.deletedAt,
     ...(donnees.demandeId ? { demandeId: donnees.demandeId } : {}),
+    ...traceDeLaDemande(donnees),
   }
 }
 
 async function lireActivite(corps, { db, Timestamp, maintenant, oxygen }) {
-  validerCles(corps, ['action', 'distributeurId', 'compteOxygen', 'liaison', 'curseur'])
+  validerCles(corps, ['action', 'distributeurId', 'compteOxygen', 'liaison', 'curseur', 'codes', 'depuis'])
   validerDistributeur(corps, oxygen)
   const compteOxygen = valider(corps.compteOxygen, FORMAT_COMPTE, 'Compte invalide.')
   const liaisonId = valider(corps.liaison, FORMAT_LIAISON, 'Liaison invalide.')
   const curseur = validerCurseurActivite(corps.curseur)
+  const codes = validerCodes(corps.codes)
+  const depuis = validerDepuis(corps.depuis, curseur)
   if (!oxygen.actif) return fermee()
 
   const debutAppelMs = maintenant()
@@ -519,6 +572,8 @@ async function lireActivite(corps, { db, Timestamp, maintenant, oxygen }) {
   if (!liaison || liaison.compteOxygen !== compteOxygen || liaison.distributeurId !== oxygen.distributeurId) {
     return repondre({ ok: false, raison: 'liaison_inconnue' })
   }
+  const remplacee = await remplacementDe(db, db, liaison, compteOxygen)
+  if (remplacee) return repondre(remplacee)
 
   // Toutes les périodes de CE compte sur CETTE fiche — pas celles d'un autre
   // titulaire entre deux, qui restent fermées (règle 5).
@@ -536,18 +591,27 @@ async function lireActivite(corps, { db, Timestamp, maintenant, oxygen }) {
   //   mais le nom ACTUEL de la fiche n'est plus à elle : la fiche a pu changer
   //   de main (relecture de sécurité du 2026-12-03, TC-377-47).
   const avecNom = !curseur && !liaison.finLe
+  // La borne d'un premier remplissage parti de `depuis`, reprise du curseur
+  // sur les pages suivantes.
+  const debutMs = depuis ?? curseur?.debutMs ?? null
   const [brouillons, page, fiche] = await Promise.all([
     db.collectionGroup('drafts').where('clientId', '==', liaison.clientId).get(),
-    lirePage({ db, Timestamp }, liaison.clientId, curseur, debutMin, debutAppelMs),
-    avecNom ? db.doc(`globalClients/${liaison.clientId}`).get() : null,
+    lirePage({ db, Timestamp }, liaison.clientId, curseur, debutMin, debutAppelMs, debutMs),
+    avecNom || codes ? db.doc(`globalClients/${liaison.clientId}`).get() : null,
   ])
+
+  // Les SIM visées (v6 §10.3). Une ligne au code d'aucune SIM de la fiche est
+  // comptée à la principale ; un code qui n'est pas sur la fiche ne vise rien.
+  const ficheLue = fiche?.exists ? fiche.data() : null
+  const visees = codes ? new Set(codes.map((code) => simDeCode(ficheLue, code)?.id).filter(Boolean)) : null
+  const estVisee = (ligne) => !visees || visees.has(simDeLigne(ficheLue, ligne.code)?.id)
 
   const enLigne = (doc, source) => {
     const donnees = doc.data() ?? {}
     // Le transfert d'argent n'entre pas dans le flux : son client n'est pas un agent (TC-377-TA).
     if (estTransfertArgent(donnees)) return null
     const ligne = ligneDeDocument({ id: doc.id, chemin: doc.ref.path, donnees, source, nomsDeBoutique: new Map() })
-    if (!ligne || !dansLesPeriodes(ligne.createdAt, periodes)) return null
+    if (!ligne || !dansLesPeriodes(ligne.createdAt, periodes) || !estVisee(ligne)) return null
     if (estRembSiege(donnees)) return rembSiegeRendu(ligne, donnees)
     // Les boutiques partagent un compte : le nom de la caissière ne sort pas (§11.1, règle 8).
     const { operatorName: _caissiere, ...rendue } = ligne
@@ -556,6 +620,7 @@ async function lireActivite(corps, { db, Timestamp, maintenant, oxygen }) {
       updatedAt: enMs(donnees.updatedAt) || null,
       ...(source === 'draft' ? { reopenedFromHistoryId: donnees.reopenedFromHistoryId ?? null } : {}),
       ...traceDuReglement(donnees),
+      ...traceDeLaDemande(donnees),
     }
   }
 
@@ -565,9 +630,11 @@ async function lireActivite(corps, { db, Timestamp, maintenant, oxygen }) {
     .sort((a, b) => b.createdAt - a.createdAt)
   const lignes = page.docs.map((d) => enLigne(d, 'history')).filter(Boolean)
 
+  // Le nom (v5) et les SIM (v6) de la fiche : première page d'une liaison
+  // active seulement, et fiche existante.
   return repondre({
     ok: true, nonTerminees, lignes, curseur: page.curseur, encore: page.encore,
-    ...(fiche?.exists ? nomsAgentFiche(fiche.data()) : {}),
+    ...(avecNom && ficheLue ? { ...nomsAgentFiche(ficheLue), codes: codesDeFiche(ficheLue) } : {}),
   })
 }
 
@@ -613,6 +680,24 @@ function liaisonDuCompte(snap, { compteOxygen }, oxygen) {
   return liaison && liaison.compteOxygen === compteOxygen && liaison.distributeurId === oxygen.distributeurId
     ? liaison
     : null
+}
+
+/**
+ * Une liaison réunie dans une autre (contrat v6 §10.3) : le refus qui dit
+ * laquelle la remplace, ou `null`. Seule la fusion des fiches pose
+ * `remplaceePar` ; avant elle, aucune liaison n'est remplacée.
+ *
+ * ⚠ AU MÊME COMPTE SEULEMENT. Une liaison qui passe à un autre compte n'est
+ *   pas une réunion : la réponse reste celle d'une liaison fermée.
+ *
+ * @param {object} lecteur  la transaction, ou `db` hors transaction (les deux ont `getAll`)
+ */
+async function remplacementDe(lecteur, db, liaison, compteOxygen) {
+  const remplaceePar = liaison?.finLe ? liaison.remplaceePar : null
+  if (typeof remplaceePar !== 'string' || !FORMAT_LIAISON.test(remplaceePar)) return null
+  const [cible] = await lecteur.getAll(db.doc(`${COLLECTION_LIAISONS}/${remplaceePar}`))
+  const memeCompte = cible.exists && cible.get('compteOxygen') === compteOxygen && cible.get('distributeurId') === liaison.distributeurId
+  return memeCompte ? { ok: false, raison: 'liaison_remplacee', remplaceePar } : null
 }
 
 /** Une demande que ce compte peut voir : la sienne, et seulement elle. */
@@ -687,6 +772,8 @@ async function demander(corps, { db, Timestamp, maintenant, oxygen }) {
 
     const liaison = liaisonDuCompte(await t.get(db.doc(`${COLLECTION_LIAISONS}/${ids.liaisonId}`)), ids, oxygen)
     if (!liaison) return refus('liaison_inconnue')
+    const remplacee = await remplacementDe(t, db, liaison, ids.compteOxygen)
+    if (remplacee) return remplacee
     if (liaison.finLe) return refus('liaison_fermee')
 
     const [boutique, fiche] = await t.getAll(db.doc(`stores/${boutiqueId}`), db.doc(`globalClients/${liaison.clientId}`))
@@ -785,6 +872,8 @@ async function rejeuDe(t, ref, ids) {
 async function contexteDuRemboursement(t, db, ids, boutiqueId, oxygen, lecturesEnPlus = []) {
   const liaison = liaisonDuCompte(await t.get(db.doc(`${COLLECTION_LIAISONS}/${ids.liaisonId}`)), ids, oxygen)
   if (!liaison) return { refus: refus('liaison_inconnue') }
+  const remplacee = await remplacementDe(t, db, liaison, ids.compteOxygen)
+  if (remplacee) return { refus: remplacee }
   if (liaison.finLe) return { refus: refus('liaison_fermee') }
   const [boutique, fiche, ...autres] = await t.getAll(
     db.doc(`stores/${boutiqueId}`), db.doc(`globalClients/${liaison.clientId}`), ...lecturesEnPlus,
@@ -896,7 +985,10 @@ async function etatDemande(corps, { db, oxygen }) {
   if (!oxygen.actif) return fermee()
 
   const [liaisonSnap, demandeSnap] = await db.getAll(db.doc(`${COLLECTION_LIAISONS}/${ids.liaisonId}`), refDemande(db, boutiqueId, demandeId))
-  if (!liaisonDuCompte(liaisonSnap, ids, oxygen)) return repondre(refus('liaison_inconnue'))
+  const liaison = liaisonDuCompte(liaisonSnap, ids, oxygen)
+  if (!liaison) return repondre(refus('liaison_inconnue'))
+  const remplacee = await remplacementDe(db, db, liaison, ids.compteOxygen)
+  if (remplacee) return repondre(remplacee)
   const donnees = demandeDuCompte(demandeSnap, ids)
   if (!donnees) return repondre(refus('demande_inconnue'))
   return repondre({ ok: true, demande: demandeRendue(demandeId, donnees) })
@@ -915,7 +1007,10 @@ async function annuler(corps, { db, Timestamp, maintenant, oxygen }) {
 
   return repondre(await db.runTransaction(async (t) => {
     const [liaisonSnap, demandeSnap] = await t.getAll(db.doc(`${COLLECTION_LIAISONS}/${ids.liaisonId}`), ref)
-    if (!liaisonDuCompte(liaisonSnap, ids, oxygen)) return refus('liaison_inconnue')
+    const liaison = liaisonDuCompte(liaisonSnap, ids, oxygen)
+    if (!liaison) return refus('liaison_inconnue')
+    const remplacee = await remplacementDe(t, db, liaison, ids.compteOxygen)
+    if (remplacee) return remplacee
     const donnees = demandeDuCompte(demandeSnap, ids)
     if (!donnees) return refus('demande_inconnue')
     if (donnees.etat !== ETATS_DEMANDE.EN_ATTENTE) return { ok: true, demande: demandeRendue(demandeId, donnees) }
@@ -948,6 +1043,8 @@ async function listerBoutiques(corps, { db, oxygen }) {
 
   const liaison = liaisonDuCompte(await db.doc(`${COLLECTION_LIAISONS}/${ids.liaisonId}`).get(), ids, oxygen)
   if (!liaison) return repondre(refus('liaison_inconnue'))
+  const remplacee = await remplacementDe(db, db, liaison, ids.compteOxygen)
+  if (remplacee) return repondre(remplacee)
   if (liaison.finLe) return repondre(refus('liaison_fermee'))
 
   // La requête de `lireActivite`, et son index : au plus 50 lectures.
@@ -990,9 +1087,10 @@ async function lireDemandes(corps, { db, Timestamp, maintenant, oxygen }) {
   const seulementEnAttente = validerDrapeau(corps.enAttente, 'enAttente invalide.')
   if (!oxygen.actif) return fermee()
 
-  if (!liaisonDuCompte(await db.doc(`${COLLECTION_LIAISONS}/${ids.liaisonId}`).get(), ids, oxygen)) {
-    return repondre(refus('liaison_inconnue'))
-  }
+  const liaison = liaisonDuCompte(await db.doc(`${COLLECTION_LIAISONS}/${ids.liaisonId}`).get(), ids, oxygen)
+  if (!liaison) return repondre(refus('liaison_inconnue'))
+  const remplacee = await remplacementDe(db, db, liaison, ids.compteOxygen)
+  if (remplacee) return repondre(remplacee)
 
   const duCompte = db.collectionGroup(COLLECTION_DEMANDES).where('compteOxygen', '==', ids.compteOxygen)
   const [enAttente, fermees] = await Promise.all([
