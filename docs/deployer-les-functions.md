@@ -379,6 +379,51 @@ déclencheur range chaque fiche modifiée.
 
 ---
 
+## 10. Les contrats Oxygen v6 et v11 : une liaison pour toutes les SIM (plan 4)
+
+Spec : `docs/superpowers/specs/2026-12-04-fiche-multi-sim-design.md`, « La part CRM
+du contrat liaison-agent v6 ». `relier` rend toutes les SIM de la fiche et refuse
+`autre_nom` / `fiche_double` ; `lireActivite` lit par SIM et depuis un moment ;
+chaque demande dit pour quelle SIM elle est faite, et qui la fait ; la caisse
+affiche « Patron » ou « Awa Ouédraogo · Gérante ».
+
+**Prérequis : le §9 fait** (règles, `commandeSim`, front, postes rechargés).
+
+**Dans cet ordre, un soir, quand personne ne saisit :**
+
+1. **L'index du verrou d'abord** : `relier` cherche `clesVerrou` (array-contains-any)
+   avec `finLe == null`.
+   ```powershell
+   npx firebase deploy --only firestore:indexes --project production
+   ```
+   Si la commande propose de supprimer des index absents du fichier : répondre
+   **non**. Attendre que l'index `liaisonsOxygen` (`clesVerrou`, `finLe`) soit
+   « Activé » dans la console Firestore, onglet Index : sans lui, `relier` échoue
+   (FAILED_PRECONDITION), et Oxygen lit « distributeur injoignable ».
+2. **`storeTransactionCommand` seule** (guillemets autour de `--only`, §1 ;
+   découverte à 120 s, §2) : l'acceptation qui prend la SIM de la demande.
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:storeTransactionCommand" --project production
+   ```
+3. **Puis `pointEntreeOxygen`, dans une commande à part.**
+   ```powershell
+   npx firebase deploy --only "functions:pointEntreeOxygen" --project production
+   ```
+   ⚠ JAMAIS LES DEUX D'UN COUP : `firebase deploy` les publie en parallèle. Une
+   demande portant la SIM n°2, acceptée par l'ancien `storeTransactionCommand`,
+   enverrait les unités à la SIM principale.
+4. **Sonder sans jeton** : la commande `curl` de `pointEntreeOxygen` (§8, étape 4)
+   doit répondre `403`.
+5. **Le front**, s'il n'est pas déjà parti avec le §9, puis **recharger tous les
+   postes caisse**. Un poste non rechargé accepte quand même les demandes ; il
+   n'affiche seulement pas qui les a faites.
+6. **Prévenir Oxygen** (session Oxygen). Il lève son drapeau `fiche_unique` sur le
+   « publie » de l'utilisateur : jusque-là, il n'envoie ni `codes`, ni `depuis`, ni
+   `code`, ni `pointDeVente`, ni `demandeur`, et tout marche comme avant.
+
+---
+
 ## Ce qu'il n'y a PAS à déployer
 
 - `firestore.rules` et `firestore.indexes.json` ne changent que si on les a

@@ -3,9 +3,10 @@
 ```
 Statut     : conception validée par l'utilisateur sur maquette (2026-12-04) ;
              plan 1 (modèle, gestes, écrans) fusionné en local dans
-             feat/espace-patron le 2026-12-05, non déployé ; plan 4 (v6,
-             contrats relus le 2026-12-05) en cours ; plans 2 (historiques)
-             et 3 (fusion) à venir
+             feat/espace-patron le 2026-12-05, non déployé ; plan 4 (v6 et
+             v11, contrats relus et repris par Oxygen le 2026-12-05) construit
+             sur feat/oxygen-v6, non déployé ; plans 2 (historiques) et 3
+             (fusion) à venir
 Maquette   : https://claude.ai/artifact/NXixrB11ChCbxt3ZveDZxz (six écrans)
 Périmètre  : CRM C2EGF (fiches, liste, saisie, historiques, statistiques,
              export, règles, functions), script de fusion, et la part CRM du
