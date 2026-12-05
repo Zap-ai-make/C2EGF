@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import PageHeader from '../ui/PageHeader'
 import { useClients } from '../../hooks/useClients'
-import { MAX_SIMS, porteurDe, simsDe } from '../../utils/simsFiche.js'
+import { MAX_SIMS, appliquerGeste, porteurDe, simsDe } from '../../utils/simsFiche.js'
 
 /**
  * Modifier ouvre la fiche entière : la personne, puis ses SIM (spec 2026-12-04,
@@ -102,8 +102,40 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
     if (message) doublons.set(nouvelle.cle, message)
   }
 
+  /** Les champs d'une SIM changés depuis l'ouverture, et eux seuls. */
+  const changesDe = (sim) => {
+    const avant = simsDepart.find((s) => s.id === sim.id) ?? {}
+    return Object.fromEntries(CHAMPS_SIM.filter((c) => sim[c] !== (avant[c] ?? '')).map((c) => [c, sim[c]]))
+  }
+
+  // ⚠ CHAQUE GESTE EST ESSAYÉ ICI AVEC LA JUMELLE DU SERVEUR (revue finale,
+  //   I3) : ce qu'il refuserait est dit sous le groupe, et bloque Enregistrer,
+  //   au lieu de partir en file pour être refusé une fois le formulaire fermé.
+  //   Une SIM n'est essayée que sur ce qui a changé : un vieux code écrit
+  //   autrement, qu'on ne touche pas, ne bloque rien.
+  const erreurDe = (geste) => {
+    try {
+      appliquerGeste(fiche, geste, { boutique: {} })
+      return null
+    } catch (err) {
+      return err?.message || 'SIM invalide.'
+    }
+  }
+  const erreursSaisie = new Map()
+  for (const sim of sims) {
+    const changes = changesDe(sim)
+    if (Object.keys(changes).length === 0) continue
+    const message = erreurDe({ action: 'modifier', simId: sim.id, sim: changes })
+    if (message) erreursSaisie.set(sim.id, message)
+  }
+  for (const nouvelle of nouvelles) {
+    if (CHAMPS_SIM.every((c) => !nouvelle[c].trim())) continue
+    const message = erreurDe({ action: 'ajouter', simId: `essai-${nouvelle.cle}`, sim: champsDeSim(nouvelle), dateAjout: '' })
+    if (message) erreursSaisie.set(nouvelle.cle, message)
+  }
+
   const numerosInvalides = personne.numeros.map((n) => n.trim() !== '' && !NUMERO_VALIDE.test(n.trim()))
-  const bloque = enCours || doublons.size > 0 || numerosInvalides.some(Boolean)
+  const bloque = enCours || doublons.size > 0 || erreursSaisie.size > 0 || numerosInvalides.some(Boolean)
   const pleine = sims.length + nouvelles.length >= MAX_SIMS
 
   const changerPersonne = (cle, valeur) => setPersonne((p) => ({ ...p, [cle]: valeur }))
@@ -126,14 +158,13 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
       const changes = personneChangee(personne, depart)
       if (Object.keys(changes).length > 0) await editClient(fiche.id, changes)
       for (const sim of sims) {
-        const avant = simsDepart.find((s) => s.id === sim.id) ?? {}
-        const changes = Object.fromEntries(CHAMPS_SIM.filter((c) => sim[c] !== (avant[c] ?? '')).map((c) => [c, sim[c]]))
+        const changes = changesDe(sim)
         if (Object.keys(changes).length > 0) {
           await commandeSim({ action: 'modifier', clientId: fiche.id, simId: sim.id, sim: changes })
         }
       }
       for (const nouvelle of nouvelles) {
-        if (!nouvelle.codeAgent.trim() && !nouvelle.numeroAgent.trim()) continue
+        if (CHAMPS_SIM.every((c) => !nouvelle[c].trim())) continue
         await commandeSim({ action: 'ajouter', clientId: fiche.id, sim: champsDeSim(nouvelle) })
       }
       onFermer()
@@ -144,12 +175,14 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
     }
   }
 
-  const groupe = ({ cle, titre, valeurs, onChange }) => (
+  const groupe = ({ cle, titre, valeurs, onChange }) => {
+    const alerte = erreursSaisie.get(cle) ?? doublons.get(cle)
+    return (
     <fieldset
       key={cle}
       ref={(el) => { if (el) groupesRef.current.set(cle, el); else groupesRef.current.delete(cle) }}
       data-testid="groupe-sim"
-      className={`rounded-lg border p-4 ${doublons.has(cle) ? 'border-outflow' : 'border-line'}`}
+      className={`rounded-lg border p-4 ${alerte ? 'border-outflow' : 'border-line'}`}
     >
       <legend className="px-1 text-sm font-semibold text-ink">{titre}</legend>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -162,14 +195,15 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
               inputMode={c === 'codeAgent' || c === 'numeroAgent' ? 'numeric' : undefined}
               value={valeurs[c]}
               onChange={(e) => onChange(c, e.target.value)}
-              className={doublons.has(cle) && (c === 'codeAgent' || c === 'numeroAgent') ? champEnDoublon : champ}
+              className={alerte && (c === 'codeAgent' || c === 'numeroAgent') ? champEnDoublon : champ}
             />
           </div>
         ))}
       </div>
-      {doublons.has(cle) && <p role="alert" className="mt-2 text-sm font-medium text-outflow">{doublons.get(cle)}</p>}
+      {alerte && <p role="alert" className="mt-2 text-sm font-medium text-outflow">{alerte}</p>}
     </fieldset>
-  )
+    )
+  }
 
   return (
     <div className="w-full rounded-lg bg-white p-6 shadow-md">

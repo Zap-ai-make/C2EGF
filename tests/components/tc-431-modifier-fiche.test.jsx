@@ -124,6 +124,36 @@ describe('TC-431 — Modifier la fiche', () => {
     await waitFor(() => expect(editClient).toHaveBeenCalledWith('f1', expect.objectContaining({ autresNumerosPersonnels: ['76445566', '65000000'] })))
   })
 
+  it('[TC-431-13] un code mal formé ou une SIM sans identifiant est signalé sous le groupe et bloque Enregistrer', () => {
+    // Revue finale, I3 : le serveur les refuserait, après la fermeture du formulaire.
+    monter()
+    taper(groupes()[1], 'Code agent', 'AG-1')
+    expect(within(groupes()[1]).getByRole('alert').textContent).toBe('Code et numéro agent : des chiffres seulement.')
+    expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
+    taper(groupes()[1], 'Code agent', '4082311')
+
+    taper(groupes()[0], 'Code agent', '')
+    taper(groupes()[0], 'Numéro agent', '')
+    expect(within(groupes()[0]).getByRole('alert').textContent).toBe('Une SIM a besoin d’un code ou d’un numéro agent.')
+    taper(groupes()[0], 'Code agent', '4082157')
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une SIM' }))
+    taper(groupes()[2], 'Localité', 'Pissy')
+    expect(within(groupes()[2]).getByRole('alert').textContent).toBe('Une SIM a besoin d’un code ou d’un numéro agent.')
+    expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
+  })
+
+  it('[TC-431-14] un vieux code mal formé qu\'on ne touche pas ne bloque rien', async () => {
+    const vieille = { id: 'f9', ...MOUSSA, codeAgent: 'AG-4082157', orange: 'AG-4082157' }
+    FICHES = [vieille]
+    const onFermer = vi.fn()
+    monter({ fiche: vieille, onFermer })
+    taper(groupes()[0], 'Localité', 'Kossodo')
+    expect(within(groupes()[0]).queryByRole('alert')).toBeNull()
+    enregistrer()
+    await waitFor(() => expect(commandeSim).toHaveBeenCalledWith({ action: 'modifier', clientId: 'f9', simId: 'principale', sim: { localite: 'Kossodo' } }))
+  })
+
   it('[TC-431-08] focus="nouvelle" ouvre directement un groupe vide', () => {
     monter({ focus: 'nouvelle' })
     expect(groupes()).toHaveLength(3)

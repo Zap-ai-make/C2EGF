@@ -133,6 +133,23 @@ describe('TC-427 — le contexte des clients', () => {
     expect(soumettre).not.toHaveBeenCalled()
   })
 
+  it('[TC-427-25] un geste que le serveur refuserait est refusé sur l\'appareil, avant la file', async () => {
+    // Revue finale, I3 : parti en file, il serait refusé plus tard, après que
+    // la caissière a cru l'enregistrer.
+    const soumettre = vi.fn()
+    const lire = monter({ disponible: true, operations: [], soumettre })
+    await waitFor(() => expect(lire().clients).toHaveLength(2))
+    await expect(lire().commandeSim({ action: 'ajouter', clientId: 'f1', sim: { codeAgent: 'AG-1', numeroAgent: '', localite: '', agentCommercial: '' } }))
+      .rejects.toMatchObject({ code: 'SIM_INVALIDE', message: 'Code et numéro agent : des chiffres seulement.' })
+    await expect(lire().commandeSim({ action: 'modifier', clientId: 'f1', simId: 'principale', sim: { codeAgent: '', numeroAgent: '' } }))
+      .rejects.toMatchObject({ code: 'SIM_SANS_IDENTIFIANT' })
+    await expect(lire().commandeSim({ action: 'retirer', clientId: 'f1', simId: 'nulle-part' }))
+      .rejects.toMatchObject({ code: 'SIM_INCONNUE' })
+    await expect(lire().commandeSim({ action: 'retirer', clientId: 'f-disparue', simId: 'principale' }))
+      .rejects.toMatchObject({ code: 'CLIENT_NOT_FOUND' })
+    expect(soumettre).not.toHaveBeenCalled()
+  })
+
   it('[TC-427-22] un ajout valide part par la file, avec un identifiant de SIM tiré sur l\'appareil', async () => {
     const soumettre = vi.fn(async () => {})
     const lire = monter({ disponible: true, operations: [], soumettre })

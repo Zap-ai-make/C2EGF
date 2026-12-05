@@ -8,7 +8,7 @@ import { executerCommandeSim } from '../services/simService.js'
 import { AuthContext } from './AuthContext'
 import { EnvoisContext } from './envoisContexte.js'
 import { appliquerSimsEnAttente, clientsEnAttente } from '../utils/envoisEnAttente.js'
-import { lignesSim, nouvelIdSim, porteurDe, simsDe } from '../utils/simsFiche.js'
+import { appliquerGeste, lignesSim, nouvelIdSim, porteurDe, simsDe } from '../utils/simsFiche.js'
 
 export const ClientsContext = createContext()
 
@@ -226,6 +226,16 @@ export function ClientsProvider({ children }) {
     if (action !== 'retirer') commande.sim = sim
     if (action === 'ajouter') commande.dateAjout = dateAjout || new Date().toLocaleDateString('fr-FR')
 
+    const fiche = clientsAffiches.find((c) => c.id === clientId)
+    if (!fiche) throw Object.assign(new Error('Fiche introuvable.'), { code: 'CLIENT_NOT_FOUND' })
+    const boutique = { storeId: userProfile?.storeId, storeName: activeStore?.name || userProfile?.storeName }
+
+    // ⚠ LE GESTE EST ESSAYÉ ICI, AVEC LA JUMELLE DU SERVEUR (revue finale, I3).
+    //   Un code mal formé, une SIM vidée ou déjà retirée lèvent le même refus
+    //   qu'au serveur, avec le même message court — avant la file, pas après
+    //   que la caissière a cru l'enregistrer.
+    appliquerGeste(fiche, commande, { boutique })
+
     if (action !== 'retirer') {
       for (const valeur of [sim?.codeAgent, sim?.numeroAgent]) {
         const porteur = porteurDe(clientsAffiches, valeur, { ficheId: clientId, simId: commande.simId })
@@ -235,13 +245,12 @@ export function ClientsProvider({ children }) {
       }
     }
 
-    const fiche = clientsAffiches.find((c) => c.id === clientId)
     const visee = action === 'retirer' ? simsDe(fiche).find((s) => s.id === simId) : sim
     const charge = {
       commande,
-      boutique: { storeId: userProfile?.storeId, storeName: activeStore?.name || userProfile?.storeName },
+      boutique,
       // De quoi décrire le geste dans la liste des envois, refusé compris.
-      nomClient: fiche ? `${fiche.nom ?? ''} ${fiche.prenom ?? ''}`.trim() : '',
+      nomClient: `${fiche.nom ?? ''} ${fiche.prenom ?? ''}`.trim(),
       code: visee?.codeAgent || visee?.numeroAgent || '',
     }
 
