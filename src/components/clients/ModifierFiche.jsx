@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import PageHeader from '../ui/PageHeader'
 import { useClients } from '../../hooks/useClients'
 import { MAX_SIMS, porteurDe, simsDe } from '../../utils/simsFiche.js'
@@ -13,8 +13,10 @@ import { MAX_SIMS, porteurDe, simsDe } from '../../utils/simsFiche.js'
  *   la liste des SIM (les règles refusent tout le reste). L'écriture de la
  *   personne ne porte donc AUCUN champ de SIM.
  *
- * ⚠ SEULS LES CHAMPS CHANGÉS D'UNE SIM PARTENT. Réécrire une SIM entière
- *   ferait passer pour une modification ce qu'une autre caisse a changé entre-temps.
+ * ⚠ SEULS LES CHAMPS CHANGÉS PARTENT, SIM COMME PERSONNE, ET LA RÉFÉRENCE EST
+ *   FIGÉE À L'OUVERTURE. La fiche suit l'annuaire en direct ; comparer à elle
+ *   ferait renvoyer, comme une modification d'ici, l'ancienne valeur d'un champ
+ *   qu'une autre caisse vient de corriger — et la défaire (revue finale, I1).
  *
  * ⚠ LE DOUBLON SE VOIT PENDANT LA SAISIE, comme dans le formulaire de
  *   création : la liste est en mémoire, la caissière apprend tout de suite que
@@ -39,8 +41,21 @@ const personneDe = (fiche) => {
   }
 }
 
-const memePersonne = (a, b) => a.nom === b.nom && a.prenom === b.prenom && a.numeroIdentite === b.numeroIdentite
-  && a.numeros.every((n, i) => n.trim() === b.numeros[i].trim())
+/** Les champs de la personne qui ont changé depuis l'ouverture, et eux seuls. */
+function personneChangee(personne, depart) {
+  const changes = {}
+  for (const cle of ['nom', 'prenom', 'numeroIdentite']) {
+    if (personne[cle] !== depart[cle]) changes[cle] = personne[cle]
+  }
+  // Les trois numéros vont ensemble : un numéro déplacé d'une case à l'autre
+  // est une seule modification.
+  if (personne.numeros.some((n, i) => n.trim() !== depart.numeros[i].trim())) {
+    const [premier, ...autres] = personne.numeros.map((n) => n.trim())
+    changes.numeroPersonnel = premier
+    changes.autresNumerosPersonnels = autres.filter(Boolean)
+  }
+  return changes
+}
 
 const champsDeSim = (sim) => Object.fromEntries(CHAMPS_SIM.map((c) => [c, sim[c] ?? '']))
 
@@ -49,8 +64,9 @@ let numeroGroupe = 0
 function ModifierFiche({ fiche, focus = null, onFermer }) {
   const { clients, editClient, commandeSim } = useClients()
 
-  const depart = useMemo(() => personneDe(fiche), [fiche])
-  const simsDepart = useMemo(() => simsDe(fiche), [fiche])
+  // Figées à l'ouverture : voir l'en-tête.
+  const [depart] = useState(() => personneDe(fiche))
+  const [simsDepart] = useState(() => simsDe(fiche))
 
   const [personne, setPersonne] = useState(depart)
   const [sims, setSims] = useState(() => simsDepart.map((sim) => ({ id: sim.id, ...champsDeSim(sim) })))
@@ -107,16 +123,8 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
     setEnCours(true)
     setErreur(null)
     try {
-      if (!memePersonne(personne, depart)) {
-        const [premier, ...autres] = personne.numeros.map((n) => n.trim())
-        await editClient(fiche.id, {
-          nom: personne.nom,
-          prenom: personne.prenom,
-          numeroIdentite: personne.numeroIdentite,
-          numeroPersonnel: premier,
-          autresNumerosPersonnels: autres.filter(Boolean),
-        })
-      }
+      const changes = personneChangee(personne, depart)
+      if (Object.keys(changes).length > 0) await editClient(fiche.id, changes)
       for (const sim of sims) {
         const avant = simsDepart.find((s) => s.id === sim.id) ?? {}
         const changes = Object.fromEntries(CHAMPS_SIM.filter((c) => sim[c] !== (avant[c] ?? '')).map((c) => [c, sim[c]]))

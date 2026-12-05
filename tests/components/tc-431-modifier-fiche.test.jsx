@@ -48,9 +48,24 @@ describe('TC-431 — Modifier la fiche', () => {
     fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'TRAORE' } })
     enregistrer()
     await waitFor(() => expect(onFermer).toHaveBeenCalled())
-    expect(editClient).toHaveBeenCalledWith('f1', {
-      nom: 'TRAORE', prenom: 'Moussa', numeroIdentite: 'B12345678', numeroPersonnel: '70112233', autresNumerosPersonnels: [],
-    })
+    // Seul le champ changé part : réécrire les autres défairait ce qu'une autre
+    // caisse y a corrigé entre-temps (revue finale, I1).
+    expect(editClient).toHaveBeenCalledWith('f1', { nom: 'TRAORE' })
+    expect(commandeSim).not.toHaveBeenCalled()
+  })
+
+  it('[TC-431-12] une correction faite ailleurs pendant l\'édition n\'est pas défaite', async () => {
+    const onFermer = vi.fn()
+    const { rerender } = monter({ onFermer })
+    // Une autre caisse change la localité de la SIM 2 et le numéro d'identité ;
+    // l'annuaire livre la fiche à jour pendant que le formulaire est ouvert.
+    const changee = { ...FICHE, numeroIdentite: 'B99999999', sims: FICHE.sims.map((s) => (s.id === 's2' ? { ...s, localite: 'Kossodo' } : s)) }
+    FICHES = [changee, ALI]
+    rerender(<ModifierFiche fiche={changee} focus={null} onFermer={onFermer} />)
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'TRAORE' } })
+    enregistrer()
+    await waitFor(() => expect(onFermer).toHaveBeenCalled())
+    expect(editClient).toHaveBeenCalledWith('f1', { nom: 'TRAORE' })
     expect(commandeSim).not.toHaveBeenCalled()
   })
 
