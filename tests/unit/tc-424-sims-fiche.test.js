@@ -228,6 +228,18 @@ describe('TC-424 — lignes et porteur', () => {
     expect(l2).not.toHaveProperty('identifiantsAgent')
   })
 
+  it('chaque ligne porte la boutique de sa fiche ; la dernière SIM se retire par elle', () => {
+    const deux = appliquer(nav, UNE_SIM, AJOUT_S2).fiche
+    const lignes = nav.lignesSim([{ id: 'f1', ...deux }])
+    expect(lignes.map((l) => l.ficheStoreId)).toEqual(['store-a', 'store-a'])
+    expect(lignes.map(nav.boutiqueQuiRetire)).toEqual(['store-a', 'store-b'])
+
+    const seuleS2 = appliquer(nav, deux, { action: 'retirer', simId: 'principale' }).fiche
+    const [derniere] = nav.lignesSim([{ id: 'f1', ...seuleS2 }])
+    expect(derniere.registeredStoreId).toBe('store-b')
+    expect(nav.boutiqueQuiRetire(derniere)).toBe('store-a')
+  })
+
   it('une fiche sans sims donne une ligne qui garde son orange d\'origine', () => {
     const [ligne] = nav.lignesSim([{ id: 'f9', nom: 'ZONGO', prenom: 'Awa', orange: '07 33 21 09' }])
     expect(ligne).toMatchObject({ id: 'f9', simId: 'principale', nbSims: 1, cle: 'f9:principale', orange: '07 33 21 09', numeroAgent: '07 33 21 09' })

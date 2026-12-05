@@ -125,6 +125,14 @@ describe('TC-429 — la liste de la caisse', () => {
     expect(dialogue.textContent).toContain('Supprimer la SIM 4082311 de TRAORÉ Moussa ?')
   })
 
+  it('[TC-429-08] la dernière SIM se supprime par la boutique de la FICHE, même ajoutée par une autre', () => {
+    const seuleS2 = { id: 'f3', ...appliquerGeste(appliquerGeste(MOUSSA, ajout('s2', '4082311', 'Tanghin'), { boutique: B }).fiche, { action: 'retirer', simId: 'principale' }).fiche }
+    const [ligne] = lignesSim([seuleS2])
+    expect(ligne.registeredStoreName).toBe('C2EGF 10YAAR')
+    monterCaisse({ clients: [ligne], fiches: [seuleS2] })
+    expect(within(lignesDuCorps()[0]).getByRole('button', { name: 'Supprimer' })).toBeDisabled()
+  })
+
   it('[TC-429-06] chercher un code n\'affiche que la ligne de cette SIM', async () => {
     monterCaisse()
     fireEvent.change(screen.getByRole('textbox', { name: 'Rechercher un client' }), { target: { value: '4090012' } })

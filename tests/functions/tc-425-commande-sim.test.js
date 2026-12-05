@@ -194,6 +194,18 @@ describe('TC-425 — retirer', () => {
     expect(f.codeAgent).toBe('4082311')
   })
 
+  it('[TC-425-23] la dernière SIM ne se retire que par la boutique d\'origine de la fiche, ou le patron', async () => {
+    // Revue finale, I2 : retirer la dernière SIM SUPPRIME la fiche, et la spec
+    // réserve la suppression d'une fiche à sa boutique d'origine.
+    await ajouter('u-b', { codeAgent: '4082311' })
+    await appel('u-a', { commandeId: nouvelleCommande(), action: 'retirer', clientId: 'f1', simId: 'principale' })
+    await expect(appel('u-b', { commandeId: nouvelleCommande(), action: 'retirer', clientId: 'f1', simId: 's2' }))
+      .rejects.toMatchObject({ code: 'RETRAIT_INTERDIT', message: expect.stringContaining('créé cette fiche') })
+    expect((await db.doc('globalClients/f1').get()).exists).toBe(true)
+    await appel('u-a', { commandeId: nouvelleCommande(), action: 'retirer', clientId: 'f1', simId: 's2' })
+    expect((await db.doc('globalClients/f1').get()).exists).toBe(false)
+  })
+
   it('[TC-425-22] retirer la dernière SIM supprime la fiche et le journalise', async () => {
     const r = await appel('u-a', { commandeId: 'c-fin', action: 'retirer', clientId: 'f1', simId: 'principale' })
     expect(r).toEqual({ success: true, clientId: 'f1', simId: 'principale', supprimee: true })

@@ -273,6 +273,9 @@ export function lignesSim(fiches = []) {
         simId: sim.id,
         nbSims: sims.length,
         cle: `${fiche.id}:${sim.id}`,
+        // La boutique d'origine de la FICHE : c'est elle qui supprime la fiche
+        // en retirant sa dernière SIM (`boutiqueQuiRetire`).
+        ficheStoreId: String(personne.registeredStoreId ?? '').trim(),
       }
       if (multi) ligne.orange = sim.codeAgent || sim.numeroAgent
       lignes.push(ligne)
@@ -316,6 +319,20 @@ export function porteurDe(fiches, valeur, exclu = null) {
   }
   return null
 }
+
+/**
+ * La boutique qui peut retirer la SIM d'une ligne.
+ *
+ * ⚠ LA DERNIÈRE SIM SUIT LA FICHE, PAS ELLE-MÊME. La retirer supprime la fiche,
+ *   et la suppression d'une fiche reste à sa boutique d'origine (spec
+ *   2026-12-04, « Les gestes ») — même quand cette dernière SIM a été ajoutée
+ *   par une autre boutique. `commandeSim` applique la même règle.
+ *
+ * @param {{nbSims: number, registeredStoreId: string, ficheStoreId?: string}} ligne
+ */
+export const boutiqueQuiRetire = ({ nbSims, registeredStoreId, ficheStoreId }) => (
+  nbSims > 1 ? registeredStoreId : (ficheStoreId ?? registeredStoreId)
+)
 
 /** L'identifiant d'une SIM ajoutée, tiré sur l'appareil, réseau ou pas. */
 export const nouvelIdSim = () => globalThis.crypto.randomUUID()

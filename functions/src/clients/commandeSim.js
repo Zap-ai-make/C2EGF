@@ -157,9 +157,18 @@ export async function commandeSimHandler(request, { db, Timestamp, maintenant = 
     if (!ficheSnap.exists) throw new DealerRequestError('CLIENT_NOT_FOUND', 'Fiche introuvable.')
     const fiche = ficheSnap.data()
 
+    // ⚠ LA DERNIÈRE SIM SUIT LA FICHE. La retirer supprime la fiche, et la
+    //   spec réserve la suppression d'une fiche à sa boutique d'origine — même
+    //   si cette dernière SIM a été ajoutée par une autre boutique (revue
+    //   finale, I2). Les autres SIM se retirent par la boutique qui les a
+    //   enregistrées. Même règle à l'écran : `boutiqueQuiRetire`.
     if (commande.action === 'retirer' && profile.role !== PATRON) {
-      const visee = simsDe(fiche).find((sim) => sim.id === commande.simId)
-      if (visee && visee.registeredStoreId !== boutique.storeId) {
+      const sims = simsDe(fiche)
+      const visee = sims.find((sim) => sim.id === commande.simId)
+      if (visee && sims.length === 1 && texte(fiche.registeredStoreId) !== boutique.storeId) {
+        throw new DealerRequestError('RETRAIT_INTERDIT', 'Seule la boutique qui a créé cette fiche peut la supprimer.')
+      }
+      if (visee && sims.length > 1 && visee.registeredStoreId !== boutique.storeId) {
         throw new DealerRequestError('RETRAIT_INTERDIT', 'Seule la boutique qui a enregistré cette SIM peut la retirer.')
       }
     }

@@ -13,6 +13,7 @@ import PageHeader from './ui/PageHeader'
 import EmptyState from './ui/EmptyState'
 import HistoriqueClientPanel from './clients/HistoriqueClientPanel'
 import RetirerSimDialog from './clients/RetirerSimDialog'
+import { boutiqueQuiRetire, simsDe } from '../utils/simsFiche.js'
 import DetailsFichePanel from './clients/DetailsFichePanel'
 import { Download, Plus, Users, SearchX } from 'lucide-react'
 
@@ -172,7 +173,7 @@ function ClientsTable({ clients, fiches = [], onEdit, onRetirer, onImportClients
                 onHistorique={setClientHistorique}
                 onDetails={(ligne) => setFicheDetailsId(ligne.id)}
                 onRetirer={onRetirer ? setLigneARetirer : undefined}
-                peutRetirer={Boolean(activeStore?.id) && client.registeredStoreId === activeStore.id}
+                peutRetirer={Boolean(activeStore?.id) && boutiqueQuiRetire(client) === activeStore.id}
               />
             ))}
           </tbody>
@@ -205,7 +206,11 @@ function ClientsTable({ clients, fiches = [], onEdit, onRetirer, onImportClients
         onRetirer={onRetirer
           ? (sim) => setLigneARetirer(clients.find((l) => l.id === ficheDetails.id && l.simId === sim.id) ?? null)
           : undefined}
-        peutRetirer={(sim) => Boolean(activeStore?.id) && sim.registeredStoreId === activeStore.id}
+        peutRetirer={(sim) => Boolean(activeStore?.id) && boutiqueQuiRetire({
+          nbSims: simsDe(ficheDetails).length,
+          registeredStoreId: sim.registeredStoreId,
+          ficheStoreId: ficheDetails.registeredStoreId,
+        }) === activeStore.id}
       />
 
       <RetirerSimDialog
