@@ -54,8 +54,9 @@ import {
   COLLECTION_LIAISONS,
   OXYGEN_DU_PROFIL,
 } from './genererCodeLiaison.js'
-import { cleVerrou, dansLesPeriodes, enMs, hacherCode, nomsAgentFiche, verifierCode } from './liaison.js'
-import { clesVerrouDe, codesDeFiche, refusDeNom, simDeCode, simDeLigne } from './simsOxygen.js'
+import { chiffres, cleVerrou, dansLesPeriodes, enMs, hacherCode, nomsAgentFiche, verifierCode } from './liaison.js'
+import { simsDe } from '../clients/simsFiche.js'
+import { clesVerrouDe, codeDeSim, codesDeFiche, refusDeNom, simDeCode, simDeLigne } from './simsOxygen.js'
 
 /** Le compte de service qui appelle, créé dans CE projet (docs/deployer-les-functions.md §8). */
 export const COMPTE_APPELANT = 'oxygen-appel'
@@ -655,6 +656,83 @@ const CLES_COMMUNES = Object.freeze(['action', 'distributeurId', 'compteOxygen',
 const refDemande = (db, boutiqueId, demandeId) => db.doc(`clients/${boutiqueId}/${COLLECTION_DEMANDES}/${demandeId}`)
 const refus = (raison) => ({ ok: false, raison })
 
+// ─── La SIM, le point de vente et qui demande (contrat v11 §12.2) ─────────────
+
+/** Les trois champs de la v11, en entrée de `demander`, `rembourser`, `rembourserSiege`. */
+const CHAMPS_V11 = Object.freeze(['code', 'pointDeVente', 'demandeur'])
+const TITRES_DEMANDEUR = Object.freeze(['Gérante', 'Gérant', 'Patron'])
+const POINT_DE_VENTE_MAX = 40
+const NOM_DEMANDEUR_MAX = 80
+
+const textePropre = (valeur) => (typeof valeur === 'string' ? valeur.replace(/\s+/g, ' ').trim() : '')
+
+/** Qui demande : les quatre clés, toutes ; affichage seulement, il n'autorise rien. */
+function validerDemandeur(demandeur) {
+  if (!estObjetSimple(demandeur)) invalide('Demandeur invalide.')
+  validerCles(demandeur, ['compte', 'personne', 'nom', 'titre'])
+  const nom = textePropre(demandeur.nom)
+  if (!nom || nom.length > NOM_DEMANDEUR_MAX || !TITRES_DEMANDEUR.includes(demandeur.titre)) invalide('Demandeur invalide.')
+  return {
+    compte: valider(demandeur.compte, FORMAT_COMPTE, 'Demandeur invalide.'),
+    personne: valider(demandeur.personne, FORMAT_COMPTE, 'Demandeur invalide.'),
+    nom,
+    titre: demandeur.titre,
+  }
+}
+
+/**
+ * Les champs v11 reçus, dans leur forme ; une forme fausse est une panne de
+ * l'appelant (400). Chacun est facultatif : sans eux, une demande se fait
+ * comme avant.
+ *
+ * @returns {{ code?: string, pointDeVente?: string, demandeur?: object }}
+ */
+function validerV11(corps) {
+  const v11 = {}
+  if (corps.code !== undefined) v11.code = valider(corps.code, FORMAT_IDENTIFIANT, 'Code invalide.')
+  if (corps.pointDeVente !== undefined) {
+    const pointDeVente = textePropre(corps.pointDeVente)
+    if (!pointDeVente || pointDeVente.length > POINT_DE_VENTE_MAX) invalide('Point de vente invalide.')
+    v11.pointDeVente = pointDeVente
+  }
+  if (corps.demandeur !== undefined) v11.demandeur = validerDemandeur(corps.demandeur)
+  return v11
+}
+
+/** Le code de réseau d'une SIM : le sien sur Orange (ce que porte `orange`), celui de la fiche ailleurs. */
+const codeReseauDeSim = (fiche, sim, reseau) =>
+  (String(reseau).toLowerCase() === 'orange' ? codeDeSim(sim) : codeReseauDeFiche(fiche, reseau))
+
+/**
+ * Le code de réseau d'une demande (v11 §12.2) : celui de la SIM désignée.
+ *
+ * ⚠ SANS `code`, COMME AVANT, MAIS SUR UNE FICHE À UNE SIM SEULEMENT. Sur une
+ *   fiche qui en porte plusieurs, la caisse enverrait les unités à la
+ *   principale : `code_inconnu`.
+ *
+ * @returns {{ code: string } | { refus: 'code_inconnu' }}
+ */
+function codeDeLaDemande(fiche, reseau, code) {
+  if (code === undefined) {
+    return simsDe(fiche).length > 1 ? { refus: 'code_inconnu' } : { code: codeReseauDeFiche(fiche, reseau) }
+  }
+  const sim = simDeCode(fiche, code)
+  return sim ? { code: codeReseauDeSim(fiche, sim, reseau) } : { refus: 'code_inconnu' }
+}
+
+/**
+ * Le code d'un remboursement : la SIM de la ligne visée (v11 §12.2). Le code
+ * de la ligne elle-même, ou de la SIM à laquelle elle est comptée — un code
+ * corrigé depuis compte à la principale (`simDeLigne`).
+ */
+function codeDuRemboursement(fiche, ligne, reseau, code) {
+  if (code === undefined) return codeDeLaDemande(fiche, reseau, undefined)
+  const simLigne = simDeLigne(fiche, ligne.code)
+  const deLaLigne = chiffres(code) === chiffres(ligne.code) || (simLigne !== null && simDeCode(fiche, code)?.id === simLigne.id)
+  if (!deLaLigne) return { refus: 'code_inconnu' }
+  return { code: simLigne ? codeReseauDeSim(fiche, simLigne, reseau) : codeReseauDeFiche(fiche, reseau) }
+}
+
 /** Les champs communs à toute action sur les demandes, plus ceux de l'action. */
 function validerCommun(corps, cles, oxygen) {
   validerCles(corps, [...CLES_COMMUNES, ...cles])
@@ -746,11 +824,12 @@ function boutiqueListee(snap, enPlus = {}, { avecDealer = false } = {}) {
 }
 
 async function demander(corps, { db, Timestamp, maintenant, oxygen }) {
-  const ids = validerCommun(corps, ['boutiqueId', 'sens', 'reseau', 'montant', 'saisieLe', 'cle'], oxygen)
+  const ids = validerCommun(corps, ['boutiqueId', 'sens', 'reseau', 'montant', 'saisieLe', 'cle', ...CHAMPS_V11], oxygen)
   const boutiqueId = valider(corps.boutiqueId, FORMAT_ID, 'Boutique invalide.')
   const cle = valider(corps.cle, FORMAT_ID, 'Clé invalide.')
   if (!SENS.includes(corps.sens)) invalide('Sens invalide.')
   if (!estInstant(corps.saisieLe)) invalide('Moment de saisie invalide.')
+  const v11 = validerV11(corps)
   if (!oxygen.actif) return fermee()
   if (!Number.isSafeInteger(corps.montant) || corps.montant <= 0) return repondre(refus('montant_invalide'))
   if (!STORE_NETWORKS.includes(corps.reseau)) return repondre(refus('reseau_invalide'))
@@ -778,14 +857,15 @@ async function demander(corps, { db, Timestamp, maintenant, oxygen }) {
 
     const [boutique, fiche] = await t.getAll(db.doc(`stores/${boutiqueId}`), db.doc(`globalClients/${liaison.clientId}`))
     if (!boutique.exists || boutique.get('active') !== true) return refus('boutique_indisponible')
+    const designee = codeDeLaDemande(fiche.exists ? fiche.data() : null, corps.reseau, v11.code)
+    if (designee.refus) return refus(designee.refus)
     // Sans code sur ce réseau, la caissière ne pourrait jamais la valider : la
     // demande attendrait sans fin. Mieux vaut le dire à l'agent maintenant.
-    const code = codeReseauDeFiche(fiche.exists ? fiche.data() : null, corps.reseau)
-    if (!code) return refus('reseau_invalide')
+    if (!designee.code) return refus('reseau_invalide')
 
     const donnees = nouvelleDemande({
-      oxygen, ids, liaison, fiche, code, boutiqueId, boutique, heure, Timestamp,
-      sens: corps.sens, reseau: corps.reseau, montant: corps.montant, saisieLe: corps.saisieLe,
+      oxygen, ids, liaison, fiche, code: designee.code, boutiqueId, boutique, heure, Timestamp,
+      sens: corps.sens, reseau: corps.reseau, montant: corps.montant, saisieLe: corps.saisieLe, v11,
     })
     t.set(ref, donnees)
     return { ok: true, demande: avecDealer(demandeRendue(ref.id, donnees), boutique.data()) }
@@ -796,7 +876,7 @@ async function demander(corps, { db, Timestamp, maintenant, oxygen }) {
  * Le document d'une demande, en attente : celle d'une opération comme celle
  * d'un remboursement (`enPlus` : nature, cible, mode).
  */
-function nouvelleDemande({ oxygen, ids, liaison, fiche, code, boutiqueId, boutique, heure, Timestamp, sens, reseau, montant, saisieLe, ...enPlus }) {
+function nouvelleDemande({ oxygen, ids, liaison, fiche, code, boutiqueId, boutique, heure, Timestamp, sens, reseau, montant, saisieLe, v11 = {}, ...enPlus }) {
   return {
     distributeurId: oxygen.distributeurId,
     compteOxygen: ids.compteOxygen,
@@ -819,6 +899,9 @@ function nouvelleDemande({ oxygen, ids, liaison, fiche, code, boutiqueId, boutiq
     reponduPar: null,
     operationId: null,
     ...enPlus,
+    // La SIM (telle qu'Oxygen l'a désignée), le point de vente et qui demande
+    // (v11), quand ils sont venus : rendus tels qu'arrivés.
+    ...v11,
   }
 }
 
@@ -846,11 +929,11 @@ const resteDe = (ligne) => ligne.remainingAmount
 
 /** La forme commune aux deux actions ; une forme fausse est une panne de l'appelant. */
 function validerRemboursement(corps, cles, oxygen) {
-  const ids = validerCommun(corps, ['boutiqueId', 'montant', 'mode', 'saisieLe', 'cle', ...cles], oxygen)
+  const ids = validerCommun(corps, ['boutiqueId', 'montant', 'mode', 'saisieLe', 'cle', ...CHAMPS_V11, ...cles], oxygen)
   const boutiqueId = valider(corps.boutiqueId, FORMAT_ID, 'Boutique invalide.')
   const cle = valider(corps.cle, FORMAT_ID, 'Clé invalide.')
   if (!estInstant(corps.saisieLe)) invalide('Moment de saisie invalide.')
-  return { ids, boutiqueId, cle }
+  return { ids, boutiqueId, cle, v11: validerV11(corps) }
 }
 
 /** Le montant et le mode : des refus métier, en 200. `null` s'ils conviennent. */
@@ -891,7 +974,7 @@ async function contexteDuRemboursement(t, db, ids, boutiqueId, oxygen, lecturesE
  *   `lireActivite` lui rend ; sinon `operation_inconnue`.
  */
 async function rembourser(corps, { db, Timestamp, maintenant, oxygen }) {
-  const { ids, boutiqueId, cle } = validerRemboursement(corps, ['operationId'], oxygen)
+  const { ids, boutiqueId, cle, v11 } = validerRemboursement(corps, ['operationId'], oxygen)
   const operationId = valider(corps.operationId, FORMAT_ID, 'Opération invalide.')
   if (!oxygen.actif) return fermee()
   const saisie = refusDeSaisie(corps)
@@ -931,11 +1014,13 @@ async function rembourser(corps, { db, Timestamp, maintenant, oxygen }) {
     }
 
     const reseau = ligne.reseau || STORE_NETWORKS[0]
+    const designee = codeDuRemboursement(fiche.exists ? fiche.data() : null, ligne, reseau, v11.code)
+    if (designee.refus) return refus(designee.refus)
     const donnees = nouvelleDemande({
       oxygen, ids, liaison, fiche, boutiqueId, boutique, heure, Timestamp,
-      code: codeReseauDeFiche(fiche.exists ? fiche.data() : null, reseau),
+      code: designee.code,
       sens: 'depot', reseau, montant: corps.montant, saisieLe: corps.saisieLe,
-      nature: NATURES_DEMANDE.REMBOURSEMENT, cibleId: operationId, mode: corps.mode,
+      nature: NATURES_DEMANDE.REMBOURSEMENT, cibleId: operationId, mode: corps.mode, v11,
     })
     t.set(ref, donnees)
     return { ok: true, demande: demandeRendue(ref.id, donnees) }
@@ -949,7 +1034,7 @@ async function rembourser(corps, { db, Timestamp, maintenant, oxygen }) {
  * plutôt qu'à l'acceptation.
  */
 async function rembourserSiege(corps, { db, Timestamp, maintenant, oxygen }) {
-  const { ids, boutiqueId, cle } = validerRemboursement(corps, [], oxygen)
+  const { ids, boutiqueId, cle, v11 } = validerRemboursement(corps, [], oxygen)
   if (!oxygen.actif) return fermee()
   const saisie = refusDeSaisie(corps)
   if (saisie) return repondre(saisie)
@@ -967,11 +1052,13 @@ async function rembourserSiege(corps, { db, Timestamp, maintenant, oxygen }) {
     const { liaison, boutique, fiche } = contexte
 
     const reseau = STORE_NETWORKS[0]
+    const designee = codeDeLaDemande(fiche.exists ? fiche.data() : null, reseau, v11.code)
+    if (designee.refus) return refus(designee.refus)
     const donnees = nouvelleDemande({
       oxygen, ids, liaison, fiche, boutiqueId, boutique, heure, Timestamp,
-      code: codeReseauDeFiche(fiche.exists ? fiche.data() : null, reseau),
+      code: designee.code,
       sens: 'depot', reseau, montant: corps.montant, saisieLe: corps.saisieLe,
-      nature: NATURES_DEMANDE.REMB_SIEGE, mode: corps.mode,
+      nature: NATURES_DEMANDE.REMB_SIEGE, mode: corps.mode, v11,
     })
     t.set(ref, donnees)
     return { ok: true, demande: demandeRendue(ref.id, donnees) }

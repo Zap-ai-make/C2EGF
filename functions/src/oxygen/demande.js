@@ -151,5 +151,9 @@ export function demandeRendue(id, donnees) {
     nature: donnees.nature ?? NATURES_DEMANDE.OPERATION,
     ...(donnees.cibleId ? { cibleId: donnees.cibleId } : {}),
     ...(donnees.mode ? { mode: donnees.mode } : {}),
+    // Contrat v11 §12.2 : tels qu'ils sont arrivés, quand ils sont venus.
+    ...(donnees.code ? { code: donnees.code } : {}),
+    ...(donnees.pointDeVente ? { pointDeVente: donnees.pointDeVente } : {}),
+    ...(demandeurRendu(donnees.demandeur) ? { demandeur: demandeurRendu(donnees.demandeur) } : {}),
   }
 }
