@@ -29,6 +29,9 @@ const EMPTY_CLIENT_FORM = {
 
 const LEGACY_CLIENT_FORM_DRAFT_KEY = getStorageKey('client_form_draft')
 
+/** Le format de `numeroPersonnel` dans `validClient` (firestore.rules). */
+const NUMERO_PERSONNEL_VALIDE = /^[0-9+\-\s()/]{8,120}$/
+
 /**
  * @param {object} [valeursDeDepart] — champs pré-remplis d'une CRÉATION (le code
  *   tapé dans la transaction). À ne pas confondre avec `initialData`, qui fait
@@ -155,6 +158,15 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
     }
     if (formData.prenom.length > 50) {
       showToast('Le prénom ne peut pas dépasser 50 caractères', 'error')
+      return
+    }
+
+    // Les autres numéros, au format de `numeroPersonnel` (règle `validAutresNumeros`) :
+    // refusés ici, pas après l'envoi par les règles (revue finale, I4).
+    const malForme = formData.autresNumerosPersonnels
+      .findIndex((numero) => numero.trim() !== '' && !NUMERO_PERSONNEL_VALIDE.test(numero.trim()))
+    if (malForme >= 0) {
+      showToast(`Numéro personnel ${malForme + 2} invalide.`, 'error')
       return
     }
 

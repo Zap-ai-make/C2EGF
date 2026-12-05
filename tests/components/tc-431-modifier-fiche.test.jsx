@@ -171,6 +171,19 @@ describe('TC-431 — Modifier la fiche', () => {
   })
 })
 
+describe('TC-431 — la création, numéros mal formés', () => {
+  it('[TC-431-11] un 2e numéro mal formé est refusé avant l\'envoi (revue finale, I4)', async () => {
+    const onSubmit = vi.fn(async () => {})
+    render(<ClientForm onSubmit={onSubmit} embedded />)
+    fireEvent.change(screen.getByLabelText(/^Nom\s*\*/), { target: { value: 'SANOU' } })
+    fireEvent.change(screen.getByLabelText(/^Prénom/), { target: { value: 'Issa' } })
+    fireEvent.change(screen.getByLabelText('Numéro personnel 2'), { target: { value: '7644556' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
+    expect(await screen.findByText('Numéro personnel 2 invalide.')).toBeInTheDocument()
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+})
+
 describe('TC-431 — la création', () => {
   it('[TC-431-10] le 2e numéro part dans autresNumerosPersonnels ; vide, la clé est absente', async () => {
     const onSubmit = vi.fn(async () => {})

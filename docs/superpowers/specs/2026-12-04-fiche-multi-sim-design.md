@@ -184,8 +184,9 @@ Les valeurs d'aujourd'hui qui contiennent déjà plusieurs numéros séparés pa
   titulaire à l'autre dans l'historique de la SIM.
 - **Les règles Firestore** refusent qu'un client touche à ces champs. Effet
   voulu : un poste resté sur l'ancienne version qui tente de modifier le code
-  d'une fiche à plusieurs SIM voit sa modification refusée (la file d'envoi le
-  montre), au lieu de désaccorder la fiche en silence.
+  d'une fiche à plusieurs SIM voit sa modification refusée, au lieu de
+  désaccorder la fiche en silence. Sa modification est une écriture directe,
+  hors file d'envoi : le refus se voit en ligne, par l'erreur du formulaire.
 - Créer une fiche reste une écriture directe, à une seule SIM, sans `sims`.
 
 ---

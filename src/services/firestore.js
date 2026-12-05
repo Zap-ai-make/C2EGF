@@ -263,6 +263,18 @@ export class FirestoreService {
       }
     }
 
+    // --- autresNumerosPersonnels (optionnel, deux au plus) ---
+    // Aligné sur validAutresNumeros() de firestore.rules (spec 2026-12-04). Sans
+    // ce contrôle, une fiche partait en file et les règles la refusaient plus
+    // tard, sous un « Missing or insufficient permissions » illisible.
+    const autres = data.autresNumerosPersonnels
+    if (autres !== undefined) {
+      if (!Array.isArray(autres) || autres.length > 2
+        || autres.some((numero) => typeof numero !== 'string' || !rules.PHONE_REGEX.test(numero))) {
+        errors.push('Les autres numéros personnels : deux au plus, de 8 à 120 caractères (chiffres, +, -, espaces, /, ())')
+      }
+    }
+
     // --- registeredStoreId ---
     if (
       !data.registeredStoreId ||

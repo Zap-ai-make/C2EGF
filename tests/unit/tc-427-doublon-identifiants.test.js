@@ -51,6 +51,15 @@ describe('TC-427 — le doublon d\'une SIM non principale', () => {
     )
   })
 
+  it('[TC-427-32] validateClientData refuse un autre numéro personnel mal formé, ou plus de deux', () => {
+    // Revue finale, I4 : sans ce contrôle, la fiche partait en file et les
+    // règles la refusaient plus tard (« Missing or insufficient permissions »).
+    const base = { nom: 'SANOU', prenom: 'Issa', registeredStoreId: 'store-a', registeredStoreName: 'C2EGF A' }
+    expect(svc.validateData('globalClients', { ...base, autresNumerosPersonnels: ['76445566'] }).isValid).toBe(true)
+    expect(svc.validateData('globalClients', { ...base, autresNumerosPersonnels: ['7644556'] }).isValid).toBe(false)
+    expect(svc.validateData('globalClients', { ...base, autresNumerosPersonnels: ['76445566', '65000000', '70000000'] }).isValid).toBe(false)
+  })
+
   it('[TC-427-31] la fiche elle-même n\'est pas son propre doublon', async () => {
     svc.getCollection = base()
     await expect(svc._refuserDoublonAgent({ codeAgent: '4082311', numeroAgent: '' }, 'store-a', 'f1')).resolves.toBeUndefined()
