@@ -71,6 +71,9 @@ const fiche = (over = {}) => ({
   nom: 'OUEDRAOGO', prenom: 'Awa', registeredStoreId: 'store-a', registeredStoreName: 'C2EGF OUAGA', ...over,
 })
 
+/** Les SIM de f-awa telles que `relier` les rend depuis la v6 (TC-434). */
+const CODES_AWA = [{ code: '1234567', numero: '70112233' }]
+
 beforeEach(async () => {
   maintenantMs = T0
   await Promise.all(COLLECTIONS.map(effacer))
@@ -209,7 +212,7 @@ describe('TC-377 — relier', () => {
   it('[TC-377-14] relie le compte à la fiche du code, et consomme le code', async () => {
     const { code } = await generer('u-b', 'f-awa')
     const reponse = await relier('1234567', code)
-    expect(reponse).toEqual({ ok: true, liaison: expect.any(String), nom: 'C2EGF', prenomAgent: 'Awa', nomAgent: 'OUEDRAOGO' })
+    expect(reponse).toEqual({ ok: true, liaison: expect.any(String), nom: 'C2EGF', prenomAgent: 'Awa', nomAgent: 'OUEDRAOGO', codes: CODES_AWA })
 
     const liaison = (await db.doc(`liaisonsOxygen/${reponse.liaison}`).get()).data()
     expect(liaison).toMatchObject({
@@ -281,7 +284,7 @@ describe('TC-377 — relier', () => {
     // mais dans les deux minutes qui suivent l'usage.
     maintenantMs = T0 + DUREE_CODE_MS - 30_000
     const premiere = await relier('1234567', code)
-    expect(premiere).toMatchObject({ prenomAgent: 'Awa', nomAgent: 'OUEDRAOGO' })
+    expect(premiere).toMatchObject({ prenomAgent: 'Awa', nomAgent: 'OUEDRAOGO', codes: CODES_AWA })
     maintenantMs = T0 + DUREE_CODE_MS + 1
     expect(await relier('1234567', code)).toEqual(premiere)
     expect(await actives()).toHaveLength(1)
@@ -309,7 +312,7 @@ describe('TC-377 — relier', () => {
     maintenantMs = T0 + 3_600_000
     const deux = await generer('u-a', 'f-awa')
     expect(await relier('1234567', deux.code, 'cpt-2'))
-      .toEqual({ ok: true, liaison: expect.any(String), nom: 'C2EGF', ancienCompte: 'cpt-1', prenomAgent: 'Awa', nomAgent: 'OUEDRAOGO' })
+      .toEqual({ ok: true, liaison: expect.any(String), nom: 'C2EGF', ancienCompte: 'cpt-1', prenomAgent: 'Awa', nomAgent: 'OUEDRAOGO', codes: CODES_AWA })
     const fermee = (await db.doc(`liaisonsOxygen/${premiere.liaison}`).get()).data()
     expect(fermee.finLe).toEqual(Timestamp.fromMillis(T0 + 3_600_000))
     expect((await actives()).map((l) => l.compteOxygen)).toEqual(['cpt-2'])
@@ -338,7 +341,7 @@ describe('TC-377 — relier', () => {
     await relier('1234567', un.code, 'cpt-1')
     const deux = await generer('u-a', 'f-awa')
     expect(await relier('1234567', deux.code, 'cpt-1'))
-      .toEqual({ ok: true, liaison: expect.any(String), nom: 'C2EGF', prenomAgent: 'Awa', nomAgent: 'OUEDRAOGO' })
+      .toEqual({ ok: true, liaison: expect.any(String), nom: 'C2EGF', prenomAgent: 'Awa', nomAgent: 'OUEDRAOGO', codes: CODES_AWA })
   })
 
   it('[TC-377-28] un autre distributeur, ou un compte mal formé, est une panne de l’appelant', async () => {

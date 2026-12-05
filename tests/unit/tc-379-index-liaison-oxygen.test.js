@@ -54,8 +54,24 @@ describe('TC-379 — une requête Oxygen, un index', () => {
       ['liaisonsOxygen', 'cleVerrou'], ['liaisonsOxygen', 'clientId'],
       ['liaisonsOxygen', 'compteOxygen'], ['liaisonsOxygen', 'finLe'],
       ['globalClients', 'codeAgent'], ['globalClients', 'numeroAgent'], ['globalClients', 'orange'],
+      ['globalClients', 'identifiantsAgent'],
     ]) {
       expect(override(collectionGroup, champ), `${collectionGroup}.${champ}`).toBeUndefined()
     }
+  })
+
+  /**
+   * Le verrou v6 (`relier`) : `clesVerrou` array-contains-any ET `finLe ==
+   * null`. Un `array-contains-any` joint à une égalité : déclaré, plutôt que
+   * de parier sur la fusion d'index en production.
+   */
+  it('[TC-379-05] verrou v6 : liaisonsOxygen.where(clesVerrou array-contains-any).where(finLe == null)', () => {
+    expect(index.indexes.some((i) =>
+      i.collectionGroup === 'liaisonsOxygen'
+      && i.queryScope === 'COLLECTION'
+      && JSON.stringify(i.fields) === JSON.stringify([
+        { fieldPath: 'clesVerrou', arrayConfig: 'CONTAINS' },
+        { fieldPath: 'finLe', order: 'ASCENDING' },
+      ]))).toBe(true)
   })
 })

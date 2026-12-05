@@ -1,7 +1,9 @@
 /**
  * pointEntreeOxygen.js — le point d'entrée privé, appelé par le serveur Oxygen.
  *
- * Contrat : C:\dev\oxygen\docs\contrats\liaison-agent.md, version 5, §5.2.
+ * Contrat : C:\dev\oxygen\docs\contrats\liaison-agent.md, version 5, §5.2 ;
+ * version 6, §10 (fiche unique, SIM partagées), avec les corrections du CRM du
+ * 2026-12-05 (docs/superpowers/specs/2026-12-04-fiche-multi-sim-design.md).
  *
  * QUI L'APPELLE
  * ─────────────
@@ -52,6 +54,7 @@ import {
   OXYGEN_DU_PROFIL,
 } from './genererCodeLiaison.js'
 import { cleVerrou, dansLesPeriodes, enMs, hacherCode, nomsAgentFiche, verifierCode } from './liaison.js'
+import { clesVerrouDe, codesDeFiche, refusDeNom } from './simsOxygen.js'
 
 /** Le compte de service qui appelle, créé dans CE projet (docs/deployer-les-functions.md §8). */
 export const COMPTE_APPELANT = 'oxygen-appel'
@@ -168,10 +171,16 @@ function validerCurseurActivite(curseur) {
 
 // ─── Les fiches et les codes ──────────────────────────────────────────────────
 
-/** Les fiches qui portent cet identifiant, dans l'un des trois champs. */
+/**
+ * Les fiches qui portent cet identifiant, dans l'un des trois champs, ou sur
+ * une SIM qui n'est pas la principale (`identifiantsAgent`, en chiffres seuls).
+ */
 async function fichesPortant(t, db, identifiant) {
-  const snaps = await Promise.all(CHAMPS_IDENTIFIANT.map((champ) =>
-    t.get(db.collection('globalClients').where(champ, '==', identifiant).limit(MAX_FICHES))))
+  const fiches = db.collection('globalClients')
+  const snaps = await Promise.all([
+    ...CHAMPS_IDENTIFIANT.map((champ) => t.get(fiches.where(champ, '==', identifiant).limit(MAX_FICHES))),
+    t.get(fiches.where('identifiantsAgent', 'array-contains', identifiant).limit(MAX_FICHES)),
+  ])
   const parId = new Map()
   for (const snap of snaps) for (const doc of snap.docs) parId.set(doc.id, doc)
   return [...parId.values()]
@@ -225,11 +234,36 @@ async function rechercher(corps, { db, oxygen }) {
 
   // Une requête après l'autre, et non les trois ensemble : la plupart des agents
   // sont trouvés par leur code agent, et chaque requête coûte au moins une lecture.
-  for (const champ of CHAMPS_IDENTIFIANT) {
-    const snap = await db.collection('globalClients').where(champ, '==', identifiant).limit(1).get()
+  // Une SIM qui n'est pas la principale en dernier (v6) : les autres SIM ne
+  // sont que sur les fiches qui en ont plusieurs.
+  const fiches = db.collection('globalClients')
+  const requetes = [
+    ...CHAMPS_IDENTIFIANT.map((champ) => fiches.where(champ, '==', identifiant)),
+    fiches.where('identifiantsAgent', 'array-contains', identifiant),
+  ]
+  for (const requete of requetes) {
+    const snap = await requete.limit(1).get()
     if (!snap.empty) return repondre({ trouve: true, distributeurId: oxygen.distributeurId, nom: oxygen.nom })
   }
   return repondre({ trouve: false })
+}
+
+/**
+ * Le refus de nom de `relier` (contrat v6 §10.2) : le compte tient-il déjà,
+ * par une liaison active, une AUTRE fiche ? Celles qui n'existent plus ne
+ * comptent pas.
+ *
+ * ⚠ SEULEMENT UNE FOIS LE CODE RECONNU BON. Avant, n'importe qui apprendrait
+ *   à quel nom est une fiche ; et le refus ne consomme pas le code.
+ */
+async function refusDuCompte(t, db, liaisons, compteOxygen, fiche) {
+  const tenues = await t.get(liaisons.where('compteOxygen', '==', compteOxygen).where('finLe', '==', null).limit(MAX_FICHES))
+  const autresIds = [...new Set(tenues.docs.map((d) => d.get('clientId')).filter((id) => id && id !== fiche.id))]
+  if (autresIds.length === 0) return null
+  const autres = (await t.getAll(...autresIds.map((id) => db.doc(`globalClients/${id}`))))
+    .filter((snap) => snap.exists)
+    .map((snap) => snap.data())
+  return refusDeNom(fiche.data(), autres)
 }
 
 /**
@@ -268,12 +302,19 @@ async function relier(corps, { db, Timestamp, maintenant, oxygen }) {
     }
 
     const fiche = fiches.find((f) => f.id === gagnante.clientId)
+    const refusNom = await refusDuCompte(t, db, liaisons, compteOxygen, fiche)
+    if (refusNom) return { ok: false, raison: refusNom }
+
+    // Le verrou v6 : la fiche et toutes ses SIM (`clesVerrou`). Les liaisons
+    // d'avant n'ont que `cleVerrou` : ses deux requêtes restent.
     const cle = cleVerrou(fiche.data())
-    const [parCle, parFiche] = await Promise.all([
+    const cles = clesVerrouDe(fiche.id, fiche.data())
+    const [parCle, parFiche, parSim] = await Promise.all([
       t.get(liaisons.where('cleVerrou', '==', cle).where('finLe', '==', null)),
       t.get(liaisons.where('clientId', '==', fiche.id).where('finLe', '==', null)),
+      t.get(liaisons.where('clesVerrou', 'array-contains-any', cles).where('finLe', '==', null)),
     ])
-    const actives = new Map([...parCle.docs, ...parFiche.docs].map((d) => [d.id, d]))
+    const actives = new Map([...parCle.docs, ...parFiche.docs, ...parSim.docs].map((d) => [d.id, d]))
 
     const nouvelle = liaisons.doc()
     for (const ancienne of actives.values()) t.update(ancienne.ref, { finLe: heure, fermeePar: nouvelle.id })
@@ -290,15 +331,22 @@ async function relier(corps, { db, Timestamp, maintenant, oxygen }) {
       distributeurId: oxygen.distributeurId,
       clientId: fiche.id,
       cleVerrou: cle,
+      clesVerrou: cles,
       identifiant,
       compteOxygen,
       debutLe: heure,
       finLe: null,
       codeGenerePar: auteur,
     })
-    // Le nom de la fiche du code est gardé dans `resultat` : le rejeu le rend aussi.
+    // Le nom et les SIM de la fiche du code sont gardés dans `resultat` : le
+    // rejeu les rend aussi.
     const resultat = {
-      ok: true, liaison: nouvelle.id, nom: oxygen.nom, ...(ancienCompte ? { ancienCompte } : {}), ...nomsAgentFiche(fiche.data()),
+      ok: true,
+      liaison: nouvelle.id,
+      nom: oxygen.nom,
+      ...(ancienCompte ? { ancienCompte } : {}),
+      ...nomsAgentFiche(fiche.data()),
+      codes: codesDeFiche(fiche.data()),
     }
     t.update(gagnante.ref, { utiliseLe: heure, utilisePar: compteOxygen, objet: 'liaison', liaisonId: nouvelle.id, resultat })
     t.set(db.collection(COLLECTION_JOURNAL).doc(), {
