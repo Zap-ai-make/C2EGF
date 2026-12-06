@@ -1,6 +1,8 @@
 # Fiche à plusieurs SIM : améliorations après la mise en service
 
-Statut : design court, approuvé par l'utilisateur le 2026-12-06 (« vas y »).
+Statut : design court, approuvé par l'utilisateur le 2026-12-06 (« vas y ») ;
+construit le 2026-12-06 sur `feat/sim-ameliorations` (plan 5), non déployé
+(docs/deployer-les-functions.md §11).
 Suite de `docs/superpowers/specs/2026-12-04-fiche-multi-sim-design.md` (plan 1, en ligne le 2026-12-06).
 
 ## Pourquoi

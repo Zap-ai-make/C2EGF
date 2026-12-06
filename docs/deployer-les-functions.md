@@ -424,6 +424,37 @@ affiche « Patron » ou « Awa Ouédraogo · Gérante ».
 
 ---
 
+## 11. Déplacer une SIM d'une fiche à l'autre : `commandeSim` (plan 5)
+
+Spec : `docs/superpowers/specs/2026-12-06-fiche-multi-sim-ameliorations-design.md`.
+`commandeSim` gagne l'action `deplacer` : toute caissière fait passer une SIM
+de la fiche d'une autre personne à la fiche ouverte, en une transaction. La
+fenêtre « Ajouter une SIM », le bouton « Déplacer vers cette fiche », et le
+retrait de « Modifier » du tableau et du code de liaison de l'historique sont
+dans le front.
+
+**Prérequis : le §9 fait** (règles, `commandeSim`, front du plan 1). Les règles,
+les index et Oxygen ne changent pas.
+
+**Dans cet ordre, un soir, quand personne ne saisit :**
+
+1. **`commandeSim` seule** (guillemets autour de `--only`, §1 ; découverte à
+   120 s, §2) :
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:commandeSim" --project production
+   ```
+2. **La sonde** du §9, étape 3 : `204`.
+3. **Le front**, puis **recharger tous les postes caisse**. Un poste non
+   rechargé ne propose pas de déplacer et garde « Modifier » dans le tableau ;
+   il ne casse rien. Un front parti AVANT la function verrait ses
+   déplacements refusés (« Geste inconnu. ») : la function d'abord.
+4. **Prévenir Oxygen** : une SIM peut désormais changer de fiche ; ses
+   opérations suivantes vont à la nouvelle, et une fiche qui perd sa dernière
+   SIM disparaît. Rien ne change au contrat.
+
+---
+
 ## Ce qu'il n'y a PAS à déployer
 
 - `firestore.rules` et `firestore.indexes.json` ne changent que si on les a
