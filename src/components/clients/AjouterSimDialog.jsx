@@ -129,7 +129,10 @@ function AjouterSimDialog({ fiche, onFermer }) {
             ))}
           </div>
           {(doublon || erreurSaisie) && <p role="alert" className="text-sm font-medium text-outflow">{doublon || erreurSaisie}</p>}
-          {ailleurs && <DeplacerSim porteur={ailleurs} ficheId={fiche.id} sim={valeurs} onDeplacee={setDeplacee} />}
+          {ailleurs && (
+            // `key` : un autre porteur, un autre bouton — le refus du premier ne reste pas sous le second.
+            <DeplacerSim key={`${ailleurs.fiche.id}:${ailleurs.sim.id}`} porteur={ailleurs} ficheId={fiche.id} sim={valeurs} onDeplacee={setDeplacee} />
+          )}
           {erreur && <p role="alert" className="text-sm font-medium text-outflow">{erreur}</p>}
         </div>
       )}

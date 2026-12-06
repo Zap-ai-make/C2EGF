@@ -9,7 +9,8 @@ import Dialog from '../components/ui/Dialog'
 function Clients() {
   const { clients, lignes, addClient, commandeSim } = useClients()
   // La fiche en modification, par son identifiant, et la SIM à montrer
-  // d'abord (`simId`, `'nouvelle'` ou `null`). Relue dans `clients` à chaque
+  // d'abord (`simId` ou `null` ; `'nouvelle'` reste compris par ModifierFiche,
+  // mais Détails ouvre désormais la fenêtre « Ajouter une SIM »). Relue dans `clients` à chaque
   // rendu : une fiche supprimée entre-temps ramène à la liste.
   const [edition, setEdition] = useState(null)
   const [isAddingClient, setIsAddingClient] = useState(false)

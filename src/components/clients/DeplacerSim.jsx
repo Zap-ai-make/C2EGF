@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { useClients } from '../../hooks/useClients'
 
@@ -65,12 +65,22 @@ function DeplacerSim({ porteur, ficheId, sim, onDeplacee }) {
 /**
  * La SIM qui vient d'arriver : elle glisse depuis la fiche qu'elle quitte.
  * Sans mouvement (réglage du système), elle apparaît simplement.
+ *
+ * ⚠ ELLE PREND LE FOCUS. Le bouton cliqué a disparu avec le porteur : sans
+ *   cela, le focus tomberait sur la page. `role="status"` l'annonce aux
+ *   lecteurs d'écran.
  */
 export function SimDeplacee({ code, nom }) {
+  const ref = useRef(null)
+  // Au rendu même (layout), pas après : le focus ne passe jamais par la page.
+  useLayoutEffect(() => { ref.current?.focus() }, [])
   return (
     <p
+      ref={ref}
+      role="status"
+      tabIndex={-1}
       data-testid="sim-deplacee"
-      className="inline-flex items-center gap-2 rounded-lg border border-success bg-success-soft px-3 py-2 text-sm font-medium text-success motion-safe:animate-migration-sim"
+      className="inline-flex items-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 rounded-lg border border-success bg-success-soft px-3 py-2 text-sm font-medium text-success motion-safe:animate-migration-sim"
     >
       <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
       SIM {code} déplacée depuis la fiche de {nom}.

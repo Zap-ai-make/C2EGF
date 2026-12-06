@@ -93,6 +93,14 @@ describe('TC-439 — deplacerSim', () => {
   })
 })
 
+describe('TC-439 — les vieilles valeurs', () => {
+  it('[TC-439-07] une vieille SIM écrite avec des tirets part en chiffres seuls, au lieu d’un refus', () => {
+    const r = deplacerSim({ nom: 'SANOU', prenom: 'Issa', orange: '70-12-34-56' }, ALI, geste({ sourceSimId: 'principale' }), { boutique: BOUTIQUE })
+    expect(r.source).toBeNull()
+    expect(`${r.apres.codeAgent}${r.apres.numeroAgent}`).toBe('70123456')
+  })
+})
+
 describe('TC-439 — porteurAilleurs', () => {
   it('[TC-439-06] le porteur d’une autre fiche, derniere selon son nombre de SIM ; null pour une SIM sœur de la fiche ouverte', () => {
     const moussa = { id: 'moussa', ...troisSim() }

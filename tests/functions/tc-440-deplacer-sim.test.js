@@ -141,6 +141,7 @@ describe('TC-440 — déplacer une SIM', () => {
       code: 'SIM_INCONNUE', message: 'Cette SIM n’est plus sur la fiche.',
     })
     expect((await lire('f3')).sims).toBeUndefined()
+    expect((await lire('f2')).sims.map((s) => s.id)).toEqual(['principale', 'n1'])
   })
 
   it('[TC-440-06] le même commandeId renvoyé rend le même résultat, sans rien réécrire', async () => {
@@ -156,5 +157,13 @@ describe('TC-440 — déplacer une SIM', () => {
     await expect(deplacer('u-b')).rejects.toMatchObject({ code: 'SIM_DEJA_PRISE', message: expect.stringContaining('SANOU') })
     expect(await journaux()).toEqual([])
     expect((await lire('f2')).sims).toBeUndefined()
+  })
+
+  it('[TC-440-08] un déplacement qui a supprimé la source, renvoyé : le même résultat, pas un refus', async () => {
+    const premier = await deplacer('u-a', { clientId: 'f1', sourceId: 'f2', sourceSimId: 'principale' })
+    const second = await deplacer('u-a', { clientId: 'f1', sourceId: 'f2', sourceSimId: 'principale' })
+    expect(second).toEqual(premier)
+    expect((await lire('f1')).sims).toHaveLength(3)
+    expect(await journaux()).toHaveLength(1)
   })
 })

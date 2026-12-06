@@ -123,4 +123,26 @@ describe('TC-442 — Ajouter une SIM, Déplacer vers cette fiche', () => {
     expect(screen.getByTestId('ajouter-sim-dialog')).toBeInTheDocument()
     expect(within(fenetre).getByRole('button', { name: 'Déplacer vers cette fiche' })).toBeEnabled()
   })
+
+  it('[TC-442-07] un refus du premier porteur ne reste pas sous le bouton du second', async () => {
+    commandeSim = vi.fn(async () => { throw Object.assign(new Error('Refus pour TRAORÉ.'), { code: 'SIM_DEJA_PRISE' }) })
+    monter()
+    const fenetre = ouvrirAjout('ZONGO')
+    taper(fenetre, 'Code agent', '4082311')
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Déplacer vers cette fiche' }))
+    expect(await within(fenetre).findByText('Refus pour TRAORÉ.')).toBeInTheDocument()
+    taper(fenetre, 'Code agent', '3981120')
+    expect(within(fenetre).getByRole('alert')).toHaveTextContent('Cette SIM est déjà sur la fiche de KONÉ Ali.')
+    expect(within(fenetre).queryByText('Refus pour TRAORÉ.')).toBeNull()
+  })
+
+  it('[TC-442-08] la SIM déplacée s’annonce (role status) et prend le focus, le bouton cliqué ayant disparu', async () => {
+    monter()
+    const fenetre = ouvrirAjout('ZONGO')
+    taper(fenetre, 'Code agent', '4082311')
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Déplacer vers cette fiche' }))
+    const statut = await within(fenetre).findByRole('status')
+    expect(statut).toHaveTextContent('SIM 4082311 déplacée depuis la fiche de TRAORÉ Moussa.')
+    expect(document.activeElement).toBe(statut)
+  })
 })

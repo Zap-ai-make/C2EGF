@@ -322,6 +322,8 @@ const DEPLACEMENTS = [
   ['déplacer la SIM 2 vers une fiche simple', troisSim, () => ALI, { simId: 'n1', sourceSimId: 's2', sim: {}, dateAjout: '06/12/2026' }],
   ['déplacer la seule SIM d’une fiche d’avant la séparation', () => ({ nom: 'X', prenom: 'Y', orange: '07123456' }), () => ALI, { simId: 'n1', sourceSimId: 'principale', sim: { localite: 'Pissy' }, dateAjout: '06/12/2026' }],
   ['déplacer vers une fiche pleine', troisSim, dixSim, { simId: 'n1', sourceSimId: 's2', sim: {}, dateAjout: '06/12/2026' }],
+  ['déplacer une SIM absente de la source', troisSim, () => ALI, { simId: 'n1', sourceSimId: 'x', sim: {}, dateAjout: '06/12/2026' }],
+  ['déplacer une vieille SIM écrite avec des tirets', () => ({ nom: 'X', prenom: 'Y', orange: '70-12-34-56' }), () => ALI, { simId: 'n1', sourceSimId: 'principale', sim: {}, dateAjout: '06/12/2026' }],
 ]
 
 describe('TC-424 — deplacerSim : le serveur et le navigateur rendent la même chose', () => {

@@ -145,7 +145,8 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
 
   const numerosInvalides = personne.numeros.map((n) => n.trim() !== '' && !NUMERO_VALIDE.test(n.trim()))
   const bloque = enCours || doublons.size > 0 || erreursSaisie.size > 0 || numerosInvalides.some(Boolean)
-  const pleine = sims.length + nouvelles.length >= MAX_SIMS
+  // Les SIM déplacées ici comptent : elles sont déjà sur la fiche.
+  const pleine = sims.length + nouvelles.length + deplacees.length >= MAX_SIMS
 
   const changerPersonne = (cle, valeur) => setPersonne((p) => ({ ...p, [cle]: valeur }))
   const changerNumero = (index, valeur) => setPersonne((p) => ({ ...p, numeros: p.numeros.map((n, i) => (i === index ? valeur : n)) }))
@@ -216,7 +217,7 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
         ))}
       </div>
       {alerte && <p role="alert" className="mt-2 text-sm font-medium text-outflow">{alerte}</p>}
-      {ailleurs && <DeplacerSim porteur={ailleurs} ficheId={fiche.id} sim={valeurs} onDeplacee={deplacee(cle)} />}
+      {ailleurs && <DeplacerSim key={`${ailleurs.fiche.id}:${ailleurs.sim.id}`} porteur={ailleurs} ficheId={fiche.id} sim={valeurs} onDeplacee={deplacee(cle)} />}
     </fieldset>
     )
   }

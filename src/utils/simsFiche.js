@@ -253,8 +253,10 @@ export function deplacerSim(source, cible, { simId, sourceSimId, sim = {}, dateA
   const retrait = appliquerGeste(source, { action: 'retirer', simId: sourceSimId })
   const tape = (cle) => texte(sim?.[cle])
   const champs = {
-    codeAgent: texte(retrait.avant.codeAgent),
-    numeroAgent: texte(retrait.avant.numeroAgent),
+    // En chiffres seuls : une vieille fiche écrite « 70-12-34-56 » se déplace
+    // aussi, au lieu d'un refus pour un code que la caissière n'a pas tapé.
+    codeAgent: chiffres(retrait.avant.codeAgent),
+    numeroAgent: chiffres(retrait.avant.numeroAgent),
     localite: tape('localite') || texte(retrait.avant.localite),
     agentCommercial: tape('agentCommercial') || texte(retrait.avant.agentCommercial),
   }

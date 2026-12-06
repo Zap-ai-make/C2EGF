@@ -58,4 +58,19 @@ describe('TC-443 — déplacer depuis Modifier la fiche', () => {
     expect(within(groupes()[1]).getByRole('alert')).toHaveTextContent('Cette SIM est déjà sur la fiche de KONÉ Ali.')
     expect(screen.queryByRole('button', { name: 'Déplacer vers cette fiche' })).toBeNull()
   })
+
+  it('[TC-443-03] une fiche à neuf SIM qui en reçoit une par déplacement est pleine : « + Ajouter une SIM » reste grisé', async () => {
+    let neuf = FICHE
+    for (let n = 3; n <= 9; n += 1) {
+      neuf = appliquerGeste(neuf, { action: 'ajouter', simId: `s${n}`, dateAjout: '01/12/2026', sim: { codeAgent: `50900${n}` } }, { boutique: { storeId: 'store-b', storeName: 'B' } }).fiche
+    }
+    const fiche = { id: 'f1', ...neuf }
+    FICHES = [fiche, ALI]
+    render(<ModifierFiche fiche={fiche} focus={null} onFermer={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une SIM' }))
+    taper(groupes().at(-1), 'Code agent', '3981120')
+    fireEvent.click(screen.getByRole('button', { name: 'Déplacer vers cette fiche' }))
+    await screen.findByText('SIM 3981120 déplacée depuis la fiche de KONÉ Ali.')
+    expect(screen.getByRole('button', { name: '+ Ajouter une SIM' })).toBeDisabled()
+  })
 })

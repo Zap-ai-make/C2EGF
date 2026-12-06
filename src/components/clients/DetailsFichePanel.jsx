@@ -16,8 +16,10 @@ import { MAX_SIMS, numerosPersonnelsDe, simsDe } from '../../utils/simsFiche.js'
  * @param {object} props
  * @param {object|null} props.fiche
  * @param {() => void} props.onClose
- * @param {(focus: string|null) => void} [props.onModifier]  `simId`, `'nouvelle'` ou `null` (la fiche) ;
- *   absent : écran en lecture (patron), ni Modifier ni Ajouter
+ * @param {(focus: string|null) => void} [props.onModifier]  `simId` ou `null` (la fiche) ;
+ *   absent : écran en lecture (patron), ni « Modifier » ni « Modifier la fiche »
+ * @param {() => void} [props.onAjouterSim]  ouvre la fenêtre « Ajouter une SIM »
+ *   (spec 2026-12-06) ; absent : pas de bouton « + Ajouter une SIM »
  * @param {(sim: object) => void} [props.onRetirer]
  * @param {(sim: object) => boolean} [props.peutRetirer]
  */
