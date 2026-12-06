@@ -26,13 +26,13 @@
 import { DealerRequestError, HTTP_CODES } from '../errors.js'
 import { readValidatedProfile, validateAuthUid, validateInputPayload } from '../dealerRequests/shared.js'
 import { validerClientId } from './listClientHistory.js'
-import { appliquerGeste, identifiantsAgentDe, simsDe } from './simsFiche.js'
+import { appliquerGeste, deplacerSim, identifiantsAgentDe, simsDe } from './simsFiche.js'
 
 export const COLLECTION_JOURNAL_SIMS = 'journalSims'
 
-const CLES = Object.freeze(['commandeId', 'action', 'clientId', 'simId', 'sim', 'dateAjout', 'ageMs'])
+const CLES = Object.freeze(['commandeId', 'action', 'clientId', 'simId', 'sim', 'dateAjout', 'ageMs', 'sourceId', 'sourceSimId'])
 const CHAMPS_SIM = Object.freeze(['codeAgent', 'numeroAgent', 'localite', 'agentCommercial'])
-const ACTIONS = Object.freeze(['ajouter', 'modifier', 'retirer'])
+const ACTIONS = Object.freeze(['ajouter', 'modifier', 'retirer', 'deplacer'])
 
 /** Ajouter et modifier : les comptes de boutique. Liste blanche (voir `listClientHistory.js`). */
 const ROLES_BOUTIQUE = Object.freeze(['store_admin', 'member'])
@@ -72,7 +72,16 @@ function validerCommande(data) {
     sim = { ...brute }
   }
 
-  return { commandeId: data.commandeId, action: data.action, clientId, simId: data.simId, sim, dateAjout: data.dateAjout }
+  const commande = { commandeId: data.commandeId, action: data.action, clientId, simId: data.simId, sim, dateAjout: data.dateAjout }
+  if (data.action !== 'deplacer') return commande
+
+  // Déplacer : la fiche qui porte la SIM, et la SIM sur elle.
+  if (typeof data.sourceId !== 'string') throw commandeInvalide('Fiche de départ invalide.')
+  const sourceId = validerClientId(data.sourceId)
+  if (sourceId.includes('/')) throw new DealerRequestError('INVALID_CLIENT_ID', 'Identifiant client invalide.')
+  if (sourceId === clientId) throw commandeInvalide('Une SIM ne se déplace pas vers sa propre fiche.')
+  if (!identifiantSimple(data.sourceSimId)) throw commandeInvalide('Identifiant de SIM invalide.')
+  return { ...commande, sourceId, sourceSimId: data.sourceSimId }
 }
 
 const validerProfil = (action) => (profile) => {
@@ -90,14 +99,16 @@ const validerProfil = (action) => (profile) => {
 const dateDuJour = (ms) => new Date(ms).toLocaleDateString('fr-FR', { timeZone: 'UTC' })
 
 /** Les refus du module pur deviennent des refus métier, de même code. */
-function gesteApplique(fiche, geste, boutique) {
+function enRefusMetier(calcul) {
   try {
-    return appliquerGeste(fiche, geste, { boutique })
+    return calcul()
   } catch (erreur) {
     if (erreur?.code && HTTP_CODES[erreur.code]) throw new DealerRequestError(erreur.code, erreur.message)
     throw erreur
   }
 }
+
+const gesteApplique = (fiche, geste, boutique) => enRefusMetier(() => appliquerGeste(fiche, geste, { boutique }))
 
 const dejaPrise = (message) => new DealerRequestError('SIM_DEJA_PRISE', message)
 
@@ -120,7 +131,7 @@ function messagePorteur(donnees) {
  *   du haut valent ceux de la principale : sans cette distinction, modifier la
  *   principale sans changer son code se refuserait à elle-même.
  */
-async function refuserDoublons(t, db, clientId, nouvelle, avant, apres) {
+async function refuserDoublons(t, db, clientId, nouvelle, avant, apres, ignores = []) {
   const fiches = db.collection('globalClients')
   for (const champ of ['codeAgent', 'numeroAgent']) {
     const valeur = apres[champ]
@@ -131,7 +142,7 @@ async function refuserDoublons(t, db, clientId, nouvelle, avant, apres) {
     if (enChiffres) requetes.push(fiches.where('identifiantsAgent', 'array-contains', enChiffres).limit(3))
     const resultats = await Promise.all(requetes.map((requete) => t.get(requete)))
 
-    const autre = resultats.flatMap((r) => r.docs).find((doc) => doc.id !== clientId)
+    const autre = resultats.flatMap((r) => r.docs).find((doc) => doc.id !== clientId && !ignores.includes(doc.id))
     if (autre) throw dejaPrise(messagePorteur(autre.data()))
 
     const soeur = simsDe(nouvelle).find((sim) => sim.id !== apres.id && (
@@ -142,6 +153,61 @@ async function refuserDoublons(t, db, clientId, nouvelle, avant, apres) {
   }
 }
 
+/**
+ * Déplacer une SIM (spec 2026-12-06) : les deux fiches dans la même transaction.
+ *
+ * ⚠ TOUTE CAISSIÈRE, QUELLE QUE SOIT LA BOUTIQUE DE LA SIM OU DE LA FICHE
+ *   (décision de l'utilisateur du 2026-12-06). Pas de RETRAIT_INTERDIT ici :
+ *   le journal garde qui a déplacé, d'où et vers où.
+ *
+ * ⚠ LA SOURCE PORTE ENCORE LA SIM EN BASE pendant le contrôle de doublon : elle
+ *   n'est pas un doublon d'elle-même (`ignores`). Une troisième fiche, si.
+ */
+async function deplacerDansLaTransaction(t, { db, Timestamp, maintenant, commande, ficheRef, journalRef, boutique, uid, profile }) {
+  const sourceRef = db.doc(`globalClients/${commande.sourceId}`)
+  const [deja, cibleSnap, sourceSnap] = await Promise.all([t.get(journalRef), t.get(ficheRef), t.get(sourceRef)])
+  if (deja.exists) return deja.data().resultat
+  if (!cibleSnap.exists) throw new DealerRequestError('CLIENT_NOT_FOUND', 'Fiche introuvable.')
+  if (!sourceSnap.exists) throw new DealerRequestError('SIM_INCONNUE', 'Cette SIM n’est plus sur la fiche.')
+
+  const ms = maintenant()
+  const dateAjout = DATE_FR.test(texte(commande.dateAjout)) ? texte(commande.dateAjout) : dateDuJour(ms)
+  const { source, cible, avant, apres } = enRefusMetier(() => deplacerSim(
+    sourceSnap.data(),
+    cibleSnap.data(),
+    { simId: commande.simId, sourceSimId: commande.sourceSimId, sim: commande.sim, dateAjout },
+    { boutique },
+  ))
+  await refuserDoublons(t, db, commande.clientId, cible, null, apres, [commande.sourceId])
+
+  const heure = Timestamp.fromMillis(ms)
+  const resultat = {
+    success: true, clientId: commande.clientId, simId: commande.simId, sourceId: commande.sourceId, sourceSupprimee: source === null,
+  }
+
+  if (source === null) t.delete(sourceRef)
+  else t.set(sourceRef, { ...source, updatedAt: heure })
+  t.set(ficheRef, { ...cible, updatedAt: heure })
+  t.set(journalRef, {
+    commandeId: commande.commandeId,
+    action: commande.action,
+    clientId: commande.clientId,
+    sourceId: commande.sourceId,
+    simId: commande.simId,
+    sourceSimId: commande.sourceSimId,
+    avant,
+    apres,
+    identifiants: identifiantsAgentDe([avant, apres]),
+    storeId: boutique.storeId,
+    storeName: boutique.storeName,
+    uid,
+    role: profile.role,
+    heure,
+    resultat,
+  })
+  return resultat
+}
+
 export async function commandeSimHandler(request, { db, Timestamp, maintenant = Date.now }) {
   const uid = validateAuthUid(request.auth?.uid)
   const commande = validerCommande(request.data ?? {})
@@ -150,6 +216,12 @@ export async function commandeSimHandler(request, { db, Timestamp, maintenant = 
   const ficheRef = db.doc(`globalClients/${commande.clientId}`)
   const journalRef = db.collection(COLLECTION_JOURNAL_SIMS).doc(commande.commandeId)
   const boutique = { storeId: texte(profile.storeId), storeName: texte(profile.storeName || profile.name) }
+
+  if (commande.action === 'deplacer') {
+    return db.runTransaction((t) => deplacerDansLaTransaction(t, {
+      db, Timestamp, maintenant, commande, ficheRef, journalRef, boutique, uid, profile,
+    }))
+  }
 
   return db.runTransaction(async (t) => {
     const [deja, ficheSnap] = await Promise.all([t.get(journalRef), t.get(ficheRef)])

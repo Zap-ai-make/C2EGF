@@ -229,7 +229,7 @@ describe('TC-425 — droits et charge', () => {
   it('[TC-425-32] refuse une clé inconnue, une action inconnue, un identifiant qui serait un chemin', async () => {
     await expect(appel('u-b', { commandeId: 'c', action: 'ajouter', clientId: 'f1', simId: 's2', sim: {}, storeId: 'store-z' }))
       .rejects.toMatchObject({ code: 'INVALID_REQUEST_ID' })
-    await expect(appel('u-b', { commandeId: 'c', action: 'deplacer', clientId: 'f1', simId: 's2' }))
+    await expect(appel('u-b', { commandeId: 'c', action: 'fusionner', clientId: 'f1', simId: 's2' }))
       .rejects.toMatchObject({ code: 'INVALID_COMMANDE' })
     await expect(appel('u-b', { commandeId: 'c', action: 'retirer', clientId: 'f1/x/y', simId: 's2' }))
       .rejects.toMatchObject({ code: 'INVALID_CLIENT_ID' })
