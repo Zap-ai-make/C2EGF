@@ -55,6 +55,7 @@ import {
   codeReseauDeSim,
   demandeurRendu,
   reserveDuMode,
+  sansTraceDeLaDemande,
   traceDeLaDemande,
 } from '../oxygen/demande.js'
 import { simDeCode } from '../oxygen/simsOxygen.js'
@@ -807,7 +808,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
         ...(commandeId ? { derniereCommande: commandeId } : {}),
       })
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
-      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, uid, before: old, after: transaction, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, uid, before: sansTraceDeLaDemande(old), after: transaction, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
       return { id: draftId, ...transaction }
     }
 
@@ -823,7 +824,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
       const nextBalances = reverseInitialTransactionImpact(balances, old)
       t.delete(ref)
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
-      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, uid, before: old, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, uid, before: sansTraceDeLaDemande(old), beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
       return { deleted: true }
     }
 
@@ -949,7 +950,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
       })
       t.delete(ref)
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
-      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, historyId: corbeilleRef.id, uid, before: old, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, historyId: corbeilleRef.id, uid, before: sansTraceDeLaDemande(old), beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
       return { trashed: true, historyId: corbeilleRef.id }
     }
 
@@ -992,7 +993,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
       t.set(draftRef, draft)
       t.delete(ref)
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
-      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, historyId, transactionId: draftRef.id, uid, before: history, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, historyId, transactionId: draftRef.id, uid, before: sansTraceDeLaDemande(history), beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
       // On ne renvoie que l'identifiant et le drapeau : le document porte des
       // sentinelles `serverTimestamp()` qui ne traversent pas la frontière du
       // callable. `direct` voyage avec, pour que le navigateur n'ait pas à
@@ -1059,7 +1060,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
       t.set(nouvelleRef, { ...ligne, ...recu })
       t.delete(ref)
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
-      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, historyId, newHistoryId: nouvelleRef.id, uid, before: history, after: transaction, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, historyId, newHistoryId: nouvelleRef.id, uid, before: sansTraceDeLaDemande(history), after: transaction, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
       return { corrected: true, historyId: nouvelleRef.id, direct }
     }
 
@@ -1294,7 +1295,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
         ...(commandeId ? { derniereCommande: commandeId } : {}),
       })
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
-      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, uid, before: old, after: apres, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, uid, before: sansTraceDeLaDemande(old), after: apres, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
       return { id: draftId }
     }
 
@@ -1321,7 +1322,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
         t.set(corbeilleRef, { ...old, ...corbeille, origin: 'draft' })
         t.delete(ref)
         t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
-        t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, historyId: corbeilleRef.id, uid, before: old, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+        t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, historyId: corbeilleRef.id, uid, before: sansTraceDeLaDemande(old), beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
         return { trashed: true, historyId: corbeilleRef.id }
       }
 
@@ -1466,7 +1467,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
         ...(commandeId ? { derniereCommande: commandeId } : {}),
       })
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
-      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, uid, before: old, after: apres, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, uid, before: sansTraceDeLaDemande(old), after: apres, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
       return { id: draftId }
     }
 
@@ -1493,7 +1494,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
         t.set(corbeilleRef, { ...old, ...corbeille, origin: 'draft' })
         t.delete(ref)
         t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
-        t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, historyId: corbeilleRef.id, uid, before: old, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+        t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, historyId: corbeilleRef.id, uid, before: sansTraceDeLaDemande(old), beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
         return { trashed: true, historyId: corbeilleRef.id }
       }
 

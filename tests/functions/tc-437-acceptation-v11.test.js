@@ -122,6 +122,40 @@ describe('TC-437 — accepter une demande v11', () => {
     expect(journal).not.toContain('ox-g1')
   })
 
+  it('[TC-437-08] les gestes suivants de la caissière ne le recopient pas non plus dans le journal', async () => {
+    // Une Non terminée née d'une demande : modifiée, validée, corrigée, rouverte, mise à la corbeille.
+    await accepter('d-op', 'Non Terminées')
+    await call({ action: 'updateDraft', draftId: 'd-op', updates: { montant: 25_000 } })
+    const { historyId } = await call({ action: 'validateDraft', draftId: 'd-op', direct: true })
+    const { historyId: corrigee } = await call({ action: 'correctHistory', historyId, updates: { montant: 24_000 } })
+    const { draftId } = await call({ action: 'reopenHistory', historyId: corrigee })
+    await call({ action: 'trashDraft', draftId })
+    // Une autre, supprimée tout de suite.
+    await db.doc(`clients/${STORE}/demandesAgent/d-op2`).set(demande())
+    await accepter('d-op2', 'Non Terminées')
+    await call({ action: 'deleteDraft', draftId: 'd-op2' })
+    // Un remboursement au siège : modifié, puis annulé.
+    await accepter('s-1')
+    await call({ action: 'updateSiegeRepayment', draftId: 's-1', updates: { montant: 2_500 } })
+    await call({ action: 'trashSiegeRepayment', draftId: 's-1' })
+    // Une ligne soldée par le remboursement d'un agent : sa tranche garde qui l'a demandé.
+    // (Une vraie ligne porte sa date de saisie ; la réouverture la recopie.)
+    await db.doc(`clients/${STORE}/drafts/op-1`).update({ date: '04/12/2026' })
+    await db.doc(`clients/${STORE}/demandesAgent/r-tout`).set(demande({ montant: 20_000, nature: 'remboursement', cibleId: 'op-1', mode: 'Cash' }))
+    await accepter('r-tout')
+    await call({ action: 'reopenHistory', historyId: 'op-1' })
+
+    const faits = (await audits()).map((a) => a.action)
+    for (const geste of ['updateDraft', 'correctHistory', 'reopenHistory', 'trashDraft', 'deleteDraft', 'updateSiegeRepayment', 'trashSiegeRepayment']) {
+      expect(faits).toContain(geste)
+    }
+    const journal = JSON.stringify(await audits())
+    expect(journal).not.toContain('Tanghin')
+    expect(journal).not.toContain('Ouédraogo')
+    expect(journal).not.toContain('Gérante')
+    expect(journal).not.toContain('ox-g1')
+  })
+
   it('[TC-437-07] une demande d’avant la v11, sans code, s’accepte comme avant : la SIM principale', async () => {
     const { code: _code, pointDeVente: _pointDeVente, demandeur: _demandeur, ...ancienne } = demande({
       agent: { nom: 'OUEDRAOGO', prenom: 'Issa', code: '1234567' },

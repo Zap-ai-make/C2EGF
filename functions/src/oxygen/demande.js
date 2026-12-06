@@ -163,6 +163,25 @@ export function traceDeLaDemande(donnees) {
 }
 
 /**
+ * La ligne telle qu'un journal la garde : sans le point de vente ni qui a
+ * demandé, ni sur elle ni sur ses tranches (v11 §12.2 : les journaux du
+ * distributeur ne gardent ni le nom ni le titre).
+ */
+export function sansTraceDeLaDemande(ligne) {
+  if (!ligne || typeof ligne !== 'object') return ligne
+  const { pointDeVente: _pointDeVente, demandeur: _demandeur, ...reste } = ligne
+  if (!Array.isArray(reste.reglements)) return reste
+  return {
+    ...reste,
+    reglements: reste.reglements.map((tranche) => {
+      if (!tranche || typeof tranche !== 'object') return tranche
+      const { demandeur: _qui, ...sans } = tranche
+      return sans
+    }),
+  }
+}
+
+/**
  * La demande telle qu'Oxygen la reçoit, partout. Ni compte, ni liaison, ni
  * fiche : l'app n'a besoin que de ce qu'elle montre.
  */
