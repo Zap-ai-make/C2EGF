@@ -1,0 +1,127 @@
+# Fiche à plusieurs SIM : améliorations après la mise en service
+
+Statut : design court, approuvé par l'utilisateur le 2026-12-06 (« vas y »).
+Suite de `docs/superpowers/specs/2026-12-04-fiche-multi-sim-design.md` (plan 1, en ligne le 2026-12-06).
+
+## Pourquoi
+
+Après avoir parcouru le back-office en production, l'utilisateur veut moins
+d'écrans et des gestes plus directs :
+
+- ajouter une SIM ne doit pas ouvrir tout le formulaire de la fiche ;
+- une SIM qui change de mains se déplace d'un geste, au lieu de « retirer chez
+  l'un, puis ajouter chez l'autre », que la règle de retrait rend souvent
+  impossible au comptoir ;
+- ce qui est déjà dans Détails n'a pas à être répété ailleurs.
+
+## Ce que l'utilisateur a décidé
+
+1. **Détails › « + Ajouter une SIM »** ouvre une petite fenêtre qui ne demande
+   que cette SIM (code, numéro, localité, commercial), au lieu du formulaire
+   « Modifier la fiche ».
+2. **Déplacer une SIM** : quand le code ou le numéro tapé est déjà sur la fiche
+   d'une autre personne, l'alerte (« Cette SIM est sur la fiche de KONÉ Ali. »)
+   propose un bouton qui déplace la SIM vers la fiche ouverte, avec une petite
+   animation de migration.
+3. **Toute caissière** peut déplacer une SIM, quelle que soit la boutique qui
+   l'a enregistrée (réponse du 2026-12-06 ; « comme Retirer » était proposé).
+4. **« Modifier » disparaît du tableau des clients** : on passe par Détails ›
+   Modifier la fiche.
+5. **Le code de liaison Oxygen disparaît de l'historique** : il reste dans
+   Détails.
+
+## Approches considérées
+
+- **Une action « déplacer » dans `commandeSim` (retenue).** Une seule commande,
+  une seule transaction : retirer la SIM de la fiche A et l'ajouter à la fiche
+  B, anti-doublon compris, une entrée de journal. Elle part par la file d'envoi
+  comme les autres gestes, donc sans connexion.
+- **Enchaîner « retirer » puis « ajouter » depuis la caisse (écartée).** Deux
+  commandes dans la file : hors connexion, si la première passe et pas la
+  seconde, la SIM n'est plus sur aucune fiche. Et « retirer » reste réservé à
+  la boutique qui a enregistré la SIM, ce qui contredit la décision 3.
+
+## Le design
+
+### La fenêtre « Ajouter une SIM »
+
+```
+Ajouter une SIM — OUEDRAOGO Issa
+Code agent  [76445566      ]   N° agent [        ]
+Localité    [Tanghin       ]   Commercial [ B    ]
+⚠ Cette SIM est sur la fiche de KONÉ Ali.
+  La fiche de KONÉ Ali sera supprimée.      ← seulement si c'est sa dernière SIM
+  [ Déplacer vers cette fiche ]
+                                   [Annuler] [Ajouter]
+```
+
+- Ouverte depuis Détails (le bouton « + Ajouter une SIM » existant), côté
+  caisse. Grisée à `MAX_SIMS` comme aujourd'hui.
+- « Ajouter » envoie le geste `ajouter` existant, puis ferme la fenêtre ; la
+  nouvelle carte apparaît dans Détails.
+- Même validation et même alerte de doublon (`porteurDe`) que « Modifier la
+  fiche ». « Ajouter » est bloqué tant qu'un doublon est affiché.
+
+### Déplacer une SIM
+
+- **Où** : sous l'alerte de doublon, dans la fenêtre « Ajouter une SIM » et
+  dans « Modifier la fiche » (groupe d'une SIM ajoutée ou modifiée). Jamais
+  quand le porteur est la fiche ouverte elle-même. Pas à la création d'une
+  fiche (`ClientForm`), qui garde son refus de doublon.
+- **Un clic, tout de suite** : le bouton envoie le geste, sans attendre
+  « Enregistrer » ; la file d'envoi l'applique d'abord sur l'appareil (les
+  deux fiches), puis au serveur.
+- **Ce qui part** : la SIM entière (code et numéro ensemble), quel que soit
+  l'identifiant tapé. Elle garde sa localité et son commercial, sauf les
+  champs que la caissière a remplis dans le groupe. Elle est réenregistrée
+  par la boutique de la caissière, à la date du jour (c'est elle qui pourra la
+  retirer ensuite).
+- **La dernière SIM de l'autre fiche** : elle part quand même, et l'ancienne
+  fiche est supprimée, **même si une autre boutique l'a créée** (conséquence
+  de la décision 3). L'alerte l'annonce avant le clic : « La fiche de KONÉ Ali
+  sera supprimée. »
+- **La principale de l'autre fiche** : si elle part, la SIM suivante devient
+  la principale, et les champs miroirs suivent (comme un retrait).
+- **Côté serveur** (`commandeSim`, action `deplacer`) : lit les deux fiches
+  dans la transaction, retire la SIM de la source, l'ajoute à la cible
+  (`MAX_SIMS` de la cible, anti-doublon sur toutes les autres fiches), écrit
+  les deux fiches (ou supprime la source) et une entrée `journalSims` (action
+  `deplacer`, fiche source, fiche cible, SIM avant et après, boutique, auteur,
+  heure). Refus clairs : la SIM n'est plus sur la fiche source (déjà
+  déplacée), la cible est pleine, la cible n'existe plus.
+- **L'animation** : la carte de la SIM glisse du nom de l'autre personne vers
+  la liste des SIM de cette fiche (environ 400 ms). Sans mouvement (réglage du
+  système), elle apparaît simplement.
+
+### Nettoyage
+
+- `TableRow` : plus de bouton « Modifier » dans le tableau des clients (caisse).
+  Détails et Supprimer restent.
+- `HistoriqueClientPanel` : plus de `CodeLiaisonOxygen`.
+
+## Ce que cela change ailleurs
+
+- **Oxygen** : les opérations suivantes de la SIM vont à la nouvelle fiche ;
+  les passées restent à l'ancienne. Si c'était la dernière SIM, le compte
+  Oxygen de l'ancienne fiche ne voit plus rien. Rien à changer côté contrat.
+- **Règles Firestore** : inchangées (la liste des SIM n'est déjà écrite que
+  par `commandeSim`).
+- **Historique de la SIM (plan 2)** : il lira l'entrée `deplacer` du journal
+  pour dater le passage d'un titulaire à l'autre.
+
+## Non-objectifs
+
+- Déplacer depuis le formulaire de création d'une fiche.
+- Demander une validation du patron avant un déplacement.
+- L'historique de la SIM (plan 2).
+
+## Laissé au constructeur
+
+Les noms (composant de la fenêtre, champs du journal), le détail de
+l'animation, la forme exacte des messages de refus.
+
+## Mise en service
+
+`commandeSim` à redéployer seule (docs/deployer-les-functions.md §1-§2), puis
+le front et le rechargement des postes. Un poste non rechargé ne propose pas
+de déplacer et garde « Modifier » dans le tableau ; il ne casse rien.
