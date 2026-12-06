@@ -15,6 +15,7 @@ import HistoriqueClientPanel from './clients/HistoriqueClientPanel'
 import RetirerSimDialog from './clients/RetirerSimDialog'
 import { boutiqueQuiRetire, simsDe } from '../utils/simsFiche.js'
 import DetailsFichePanel from './clients/DetailsFichePanel'
+import AjouterSimDialog from './clients/AjouterSimDialog'
 import { Download, Plus, Users, SearchX } from 'lucide-react'
 
 /**
@@ -40,6 +41,17 @@ function ClientsTable({ clients, fiches = [], onEdit, onRetirer, onImportClients
     () => (ficheDetailsId ? fiches.find((f) => f.id === ficheDetailsId) ?? null : null),
     [fiches, ficheDetailsId],
   )
+  // La fiche qui reçoit une SIM (fenêtre « Ajouter une SIM ») : Détails se ferme
+  // le temps de la saisie, et se rouvre ensuite sur la nouvelle carte.
+  const [ficheAjoutId, setFicheAjoutId] = useState(null)
+  const ficheAjout = useMemo(
+    () => (ficheAjoutId ? fiches.find((f) => f.id === ficheAjoutId) ?? null : null),
+    [fiches, ficheAjoutId],
+  )
+  const fermerAjout = () => {
+    setFicheDetailsId(ficheAjoutId)
+    setFicheAjoutId(null)
+  }
   // La SIM à supprimer, le temps de la confirmation.
   const [ligneARetirer, setLigneARetirer] = useState(null)
 
@@ -203,6 +215,7 @@ function ClientsTable({ clients, fiches = [], onEdit, onRetirer, onImportClients
         fiche={ficheDetails}
         onClose={() => setFicheDetailsId(null)}
         onModifier={onEdit ? (focus) => { setFicheDetailsId(null); onEdit(ficheDetails, focus) } : undefined}
+        onAjouterSim={onEdit ? () => { setFicheAjoutId(ficheDetails.id); setFicheDetailsId(null) } : undefined}
         onRetirer={onRetirer
           ? (sim) => setLigneARetirer(clients.find((l) => l.id === ficheDetails.id && l.simId === sim.id) ?? null)
           : undefined}
@@ -212,6 +225,8 @@ function ClientsTable({ clients, fiches = [], onEdit, onRetirer, onImportClients
           ficheStoreId: ficheDetails.registeredStoreId,
         }) === activeStore.id}
       />
+
+      {ficheAjout && <AjouterSimDialog fiche={ficheAjout} onFermer={fermerAjout} />}
 
       <RetirerSimDialog
         ligne={ligneARetirer}

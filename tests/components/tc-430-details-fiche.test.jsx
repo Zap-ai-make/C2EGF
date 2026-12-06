@@ -37,7 +37,7 @@ const FICHE = {
 }
 
 const monter = (props = {}) => render(
-  <DetailsFichePanel fiche={FICHE} onClose={vi.fn()} onModifier={vi.fn()} onRetirer={vi.fn()} peutRetirer={(sim) => sim.registeredStoreId === 'store-b'} {...props} />,
+  <DetailsFichePanel fiche={FICHE} onClose={vi.fn()} onModifier={vi.fn()} onAjouterSim={vi.fn()} onRetirer={vi.fn()} peutRetirer={(sim) => sim.registeredStoreId === 'store-b'} {...props} />,
 )
 
 const cartes = () => screen.getAllByTestId('carte-sim')
@@ -84,19 +84,21 @@ describe('TC-430 — Détails', () => {
     expect(onRetirer).toHaveBeenCalledWith(expect.objectContaining({ id: 's2', codeAgent: '4082311' }))
   })
 
-  it('[TC-430-06] Ajouter une SIM, Modifier une SIM et Modifier la fiche ouvrent la fiche entière', () => {
+  it('[TC-430-06] Modifier une SIM et Modifier la fiche ouvrent la fiche entière ; Ajouter une SIM, sa fenêtre (spec 2026-12-06)', () => {
     const onModifier = vi.fn()
-    monter({ onModifier })
+    const onAjouterSim = vi.fn()
+    monter({ onModifier, onAjouterSim })
     fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une SIM' }))
-    expect(onModifier).toHaveBeenLastCalledWith('nouvelle')
+    expect(onAjouterSim).toHaveBeenCalledTimes(1)
+    expect(onModifier).not.toHaveBeenCalled()
     fireEvent.click(within(cartes()[2]).getByRole('button', { name: 'Modifier' }))
     expect(onModifier).toHaveBeenLastCalledWith('s3')
     fireEvent.click(screen.getByRole('button', { name: 'Modifier la fiche' }))
     expect(onModifier).toHaveBeenLastCalledWith(null)
   })
 
-  it('[TC-430-07] sans onModifier (écran patron), ni Modifier ni Ajouter', () => {
-    monter({ onModifier: undefined })
+  it('[TC-430-07] sans onModifier ni onAjouterSim (écran patron), ni Modifier ni Ajouter', () => {
+    monter({ onModifier: undefined, onAjouterSim: undefined })
     expect(screen.queryByRole('button', { name: '+ Ajouter une SIM' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Modifier la fiche' })).toBeNull()
     expect(within(cartes()[0]).queryByRole('button', { name: 'Modifier' })).toBeNull()

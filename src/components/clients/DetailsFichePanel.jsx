@@ -1,7 +1,7 @@
 import Dialog from '../ui/Dialog'
 import CodeLiaisonOxygen from './CodeLiaisonOxygen'
 import { LIAISON_OXYGEN_ACTIVE } from '../../services/liaisonOxygenService.js'
-import { numerosPersonnelsDe, simsDe } from '../../utils/simsFiche.js'
+import { MAX_SIMS, numerosPersonnelsDe, simsDe } from '../../utils/simsFiche.js'
 
 /**
  * Détails : la personne, puis toutes ses SIM (spec 2026-12-04, maquette validée).
@@ -29,7 +29,7 @@ const Champ = ({ libelle, children }) => (
   </div>
 )
 
-function DetailsFichePanel({ fiche, onClose, onModifier, onRetirer, peutRetirer = () => false }) {
+function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer, peutRetirer = () => false }) {
   if (!fiche) return null
 
   const sims = simsDe(fiche)
@@ -82,11 +82,13 @@ function DetailsFichePanel({ fiche, onClose, onModifier, onRetirer, peutRetirer 
       <section className="mt-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">Ses SIM ({sims.length})</h3>
-          {onModifier && (
+          {onAjouterSim && (
             <button
               type="button"
-              onClick={() => onModifier('nouvelle')}
-              className="rounded border border-brand-500 px-4 py-2 text-sm font-medium text-brand-500 hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+              onClick={() => onAjouterSim()}
+              disabled={sims.length >= MAX_SIMS}
+              title={sims.length >= MAX_SIMS ? `${MAX_SIMS} SIM au plus par fiche.` : undefined}
+              className="rounded border border-brand-500 px-4 py-2 text-sm font-medium text-brand-500 hover:bg-brand-50 disabled:cursor-not-allowed disabled:border-line disabled:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
             >
               + Ajouter une SIM
             </button>

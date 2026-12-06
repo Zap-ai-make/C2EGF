@@ -89,6 +89,13 @@
     0%, 100% { outline-color: transparent; }
     50% { outline-color: var(--color-agent); }
   }
+  /* Une SIM déplacée d'une fiche à l'autre (spec 2026-12-06) : elle glisse
+     depuis la fiche qu'elle quitte, une fois. Rien n'attend sa fin. */
+  --animate-migration-sim: migration-sim 400ms ease-out both;
+  @keyframes migration-sim {
+    from { opacity: 0; transform: translateX(-24px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
 
   /* ── Signaux ───────────────────────────────────────────────────────────── */
   /* `success` partage aujourd'hui la teinte de `inflow`, et ce n'est pas un
