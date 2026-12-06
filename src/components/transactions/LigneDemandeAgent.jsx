@@ -173,8 +173,11 @@ export default function LigneDemandeAgent({ demande, styles, maintenant, dejaSai
  * `encaisseLeMs` : une tranche est passée sur la ligne après la demande
  * (`encaisseApres`). Un signal, pas un blocage. `arrivee` : comme plus haut,
  * c'est la demande qui pulse, pas la ligne qu'elle règle.
+ *
+ * `demandeur` : qui l'a faite, quand le bandeau ne peut pas le dire pour
+ * toutes (deux personnes sur la même ligne, `demandeurCommun`).
  */
-export function LigneRemboursementAgent({ demande, maintenant, encaisseLeMs, enCours, onRepondre, arrivee = false }) {
+export function LigneRemboursementAgent({ demande, demandeur, maintenant, encaisseLeMs, enCours, onRepondre, arrivee = false }) {
   const attente = attenteDe(demande, maintenant)
   return (
     <tr className={classesDeLigne(arrivee, true)} data-testid={`remboursement-agent-${demande.id}`}>
@@ -195,6 +198,7 @@ export function LigneRemboursementAgent({ demande, maintenant, encaisseLeMs, enC
           <MarqueAgent arrivee={arrivee} Icone={CornerDownRight} />
           {DEPUIS_OXYGEN}
         </div>
+        <EtiquetteDemandeur demandeur={demandeur} />
         {encaisseLeMs != null && (
           <div className="mt-0.5 text-xs font-semibold text-warn">Encaissé à {heure(encaisseLeMs)} ?</div>
         )}

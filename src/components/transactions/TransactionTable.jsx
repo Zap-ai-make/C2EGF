@@ -40,7 +40,7 @@ import { consequenceAnnulation, estRembSiege, REMB_SIEGE_ACTIF } from '../../uti
 import { libelleVase } from '../../utils/ravitaillement.js'
 import { useDemandesAgent } from '../../hooks/useDemandesAgent.js'
 import { useRegardDeLaCaissiere } from '../../hooks/useRegardDeLaCaissiere.js'
-import { dejaSaisie, encaisseApres, estRemboursement, vientDArriver } from '../../utils/demandesAgent.js'
+import { dejaSaisie, demandeurCommun, encaisseApres, estRemboursement, vientDArriver } from '../../utils/demandesAgent.js'
 import { accepterDemandeAgent, accepterRemboursementAgent, rejeterDemandeAgent } from '../../services/demandesAgentService.js'
 import LigneDemandeAgent, { BandeauRemboursement, LigneRemboursementAgent } from './LigneDemandeAgent.jsx'
 
@@ -866,6 +866,8 @@ const TransactionTable = memo(function TransactionTable() {
   const renderEnTete = (bloc, index) => {
     const { demande, ligne, demandes: siennes } = bloc
     const cle = ligne ? `remboursement-${ligne.id}` : `demande-${demande.id}`
+    // Qui a demandé : au bandeau si c'est la même personne, sinon sur chaque demande.
+    const commun = demande ? demande.demandeur : demandeurCommun(siennes)
     if (!estEncadre(bloc)) {
       // Juste après un cadre, un espace aussi : la rangée ne s'y colle pas.
       return (
@@ -882,7 +884,7 @@ const TransactionTable = memo(function TransactionTable() {
           <BandeauRemboursement
             cle={cle}
             nom={getClientName((ligne ?? demande).client)}
-            demandeur={(demande ?? siennes?.find((d) => d.demandeur))?.demandeur}
+            demandeur={commun}
           />
           {ligne ? (
             <>
@@ -891,6 +893,7 @@ const TransactionTable = memo(function TransactionTable() {
                 <LigneRemboursementAgent
                   key={`remboursement-${d.id}`}
                   demande={d}
+                  demandeur={commun ? undefined : d.demandeur}
                   maintenant={maintenant}
                   encaisseLeMs={encaisseApres(d, ligne)}
                   enCours={reponsesDemandes[d.id] ?? null}

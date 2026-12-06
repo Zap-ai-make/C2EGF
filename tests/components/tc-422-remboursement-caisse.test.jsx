@@ -270,6 +270,28 @@ describe('TC-422 — le remboursement demandé par l’agent', () => {
     expect(espaces[1].nextElementSibling).toContainElement(rangee('o1'))
   })
 
+  // Qui a demandé (contrat v11 §12.3) : au bandeau, à côté du nom de l'agent,
+  // tant que c'est la même personne ; sinon sur chaque demande.
+  const AWA = { compte: 'ox-g1', personne: 'p-1', nom: 'Awa Ouédraogo', titre: 'Gérante' }
+  const PATRON = { compte: 'ox-p', personne: 'p-0', nom: 'Issa Kabore', titre: 'Patron' }
+
+  it('[TC-422-15] deux remboursements demandés par deux personnes : chacun dit qui l’a fait, le bandeau ne choisit pas', () => {
+    demandesMock = [demande('d1', { demandeur: AWA }), demande('d2', { mode: 'Orange Money', montant: 7000, demandeur: PATRON })]
+    render(<TransactionTable />)
+    const bandeau = screen.getByTestId('bandeau-remboursement-op-1')
+    expect(within(bandeau).queryByText('Awa Ouédraogo · Gérante')).toBeNull()
+    expect(within(bandeau).queryByText('Patron')).toBeNull()
+    expect(within(sousLigne('d1')).getByText('Awa Ouédraogo · Gérante')).toBeInTheDocument()
+    expect(within(sousLigne('d2')).getByText('Patron')).toBeInTheDocument()
+  })
+
+  it('[TC-422-16] demandés par la même personne : l’étiquette au bandeau, une seule fois', () => {
+    demandesMock = [demande('d1', { demandeur: AWA }), demande('d2', { mode: 'Orange Money', montant: 7000, demandeur: AWA })]
+    render(<TransactionTable />)
+    expect(within(screen.getByTestId('bandeau-remboursement-op-1')).getByText('Awa Ouédraogo · Gérante')).toBeInTheDocument()
+    expect(screen.getAllByText('Awa Ouédraogo · Gérante')).toHaveLength(1)
+  })
+
   it('[TC-422-06] une demande d’avant ce champ est une opération', () => {
     expect(demande('o2', { nature: undefined }).nature).toBe('operation')
     expect(demande('r9')).toMatchObject({ nature: 'remboursement', cibleId: 'op-1', mode: 'Cash', type: 'Dépôt' })

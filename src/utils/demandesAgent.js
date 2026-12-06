@@ -48,6 +48,17 @@ export function etiquetteDemandeur(demandeur) {
   return nom ? `${nom} · ${titre}` : null
 }
 
+/**
+ * Qui a demandé, pour le bandeau d'un cadre de remboursements : la même
+ * personne pour chaque demande, ou `null`. Deux personnes sur la même ligne
+ * (une par mode) : le bandeau ne choisit pas, chaque demande dit la sienne.
+ */
+export function demandeurCommun(demandes = []) {
+  const etiquettes = new Set(demandes.map((d) => etiquetteDemandeur(d?.demandeur)))
+  if (etiquettes.size !== 1 || etiquettes.has(null)) return null
+  return demandes[0].demandeur
+}
+
 /** Accents et casse retirés : l'historique porte des « Retrait » et des « retrait ». */
 const normaliser = (valeur) => String(valeur || '')
   .normalize('NFD')
