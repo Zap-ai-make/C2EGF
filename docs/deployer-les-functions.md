@@ -447,8 +447,15 @@ les index et Oxygen ne changent pas.
 2. **La sonde** du §9, étape 3 : `204`.
 3. **Le front**, puis **recharger tous les postes caisse**. Un poste non
    rechargé ne propose pas de déplacer et garde « Modifier » dans le tableau ;
-   il ne casse rien. Un front parti AVANT la function verrait ses
-   déplacements refusés (« Geste inconnu. ») : la function d'abord.
+   il ne casse rien.
+
+   ⚠ JAMAIS LE FRONT AVANT LA FUNCTION. L'ancienne `commandeSim` refuse les
+   champs `sourceId`/`sourceSimId` (« champs non autorisés »), et la file
+   d'envoi tient ce refus pour provisoire (`estRefusDefinitif`) : le
+   déplacement reste en attente, retenté toutes les 30 s, et BLOQUE derrière
+   lui toutes les opérations de ce poste — ventes et règlements compris —
+   jusqu'au déploiement de la function. Si le déploiement de `commandeSim`
+   échoue (quota CPU, §5), ne pas promouvoir le front.
 4. **Prévenir Oxygen** : une SIM peut désormais changer de fiche ; ses
    opérations suivantes vont à la nouvelle, et une fiche qui perd sa dernière
    SIM disparaît. Rien ne change au contrat.

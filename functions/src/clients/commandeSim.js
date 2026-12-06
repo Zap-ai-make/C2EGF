@@ -162,6 +162,11 @@ async function refuserDoublons(t, db, clientId, nouvelle, avant, apres, ignores 
  *
  * ⚠ LA SOURCE PORTE ENCORE LA SIM EN BASE pendant le contrôle de doublon : elle
  *   n'est pas un doublon d'elle-même (`ignores`). Une troisième fiche, si.
+ *
+ * ⚠ UNE FICHE EFFACÉE SE RETROUVE DANS LE JOURNAL (relecture finale, I2). Avec
+ *   sa dernière SIM, n'importe quelle boutique efface la fiche d'une autre :
+ *   le journal, réservé au serveur, en garde la copie entière
+ *   (`ficheSupprimee`), de quoi savoir qui c'était et la reconstituer.
  */
 async function deplacerDansLaTransaction(t, { db, Timestamp, maintenant, commande, ficheRef, journalRef, boutique, uid, profile }) {
   const sourceRef = db.doc(`globalClients/${commande.sourceId}`)
@@ -198,6 +203,7 @@ async function deplacerDansLaTransaction(t, { db, Timestamp, maintenant, command
     avant,
     apres,
     identifiants: identifiantsAgentDe([avant, apres]),
+    ...(source === null ? { ficheSupprimee: sourceSnap.data() } : {}),
     storeId: boutique.storeId,
     storeName: boutique.storeName,
     uid,

@@ -104,6 +104,9 @@ describe('TC-440 — déplacer une SIM', () => {
     expect(r).toMatchObject({ sourceId: 'f2', sourceSupprimee: true })
     expect(await lire('f2')).toBeUndefined()
     expect((await lire('f1')).sims.at(-1)).toMatchObject({ id: 'n1', codeAgent: '3981120', registeredStoreId: 'store-a' })
+    // Relecture finale, I2 : la fiche d'une autre boutique, effacée, se retrouve dans le journal.
+    const [journal] = await journaux()
+    expect(journal.ficheSupprimee).toEqual(FICHE_ALI)
   })
 
   it('[TC-440-03] la SIM arrive avec la boutique de la caissière, la date du geste, et la localité tapée', async () => {
