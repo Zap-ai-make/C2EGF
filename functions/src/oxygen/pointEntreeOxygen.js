@@ -58,7 +58,7 @@ import {
 } from './genererCodeLiaison.js'
 import { chiffres, cleVerrou, dansLesPeriodes, enMs, hacherCode, nomsAgentFiche, verifierCode } from './liaison.js'
 import { simsDe } from '../clients/simsFiche.js'
-import { clesVerrouDe, codesDeFiche, refusDeNom, simDeCode, simDeLigne } from './simsOxygen.js'
+import { FORMAT_CODE_SIM, clesVerrouDe, codesDeFiche, refusDeNom, simDeCode, simDeLigne } from './simsOxygen.js'
 
 /** Le compte de service qui appelle, créé dans CE projet (docs/deployer-les-functions.md §8). */
 export const COMPTE_APPELANT = 'oxygen-appel'
@@ -99,6 +99,7 @@ const CHAMPS_IDENTIFIANT = Object.freeze(['codeAgent', 'numeroAgent', 'orange'])
 /** Au-delà, ce n'est plus un doublon mais une donnée à corriger. Une borne de lecture. */
 const MAX_FICHES = 10
 
+// Ce qu'on tape pour se relier. Un code que le CRM a rendu (`codes`) se relit, lui, par FORMAT_CODE_SIM.
 const FORMAT_IDENTIFIANT = /^\d{4,15}$/
 const FORMAT_CODE = /^\d{6}$/
 const FORMAT_COMPTE = /^[A-Za-z0-9_.:-]{1,128}$/
@@ -189,7 +190,7 @@ const MAX_CODES_LUS = 20
 function validerCodes(codes) {
   if (codes === undefined) return null
   if (!Array.isArray(codes) || codes.length < 1 || codes.length > MAX_CODES_LUS) invalide('Codes invalides.')
-  return codes.map((code) => valider(code, FORMAT_IDENTIFIANT, 'Codes invalides.'))
+  return codes.map((code) => valider(code, FORMAT_CODE_SIM, 'Codes invalides.'))
 }
 
 /**
@@ -679,7 +680,7 @@ function validerDemandeur(demandeur) {
  */
 function validerV11(corps) {
   const v11 = {}
-  if (corps.code !== undefined) v11.code = valider(corps.code, FORMAT_IDENTIFIANT, 'Code invalide.')
+  if (corps.code !== undefined) v11.code = valider(corps.code, FORMAT_CODE_SIM, 'Code invalide.')
   if (corps.pointDeVente !== undefined) {
     const pointDeVente = textePropre(corps.pointDeVente)
     if (!pointDeVente || pointDeVente.length > POINT_DE_VENTE_MAX) invalide('Point de vente invalide.')

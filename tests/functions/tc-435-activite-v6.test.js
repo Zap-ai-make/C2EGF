@@ -211,4 +211,19 @@ describe('TC-435 — une liaison remplacée', () => {
     expect((await appel(actions[0])).corps).toMatchObject({ ok: true })
     expect((await appel(actions[2])).corps).toEqual({ ok: false, raison: 'liaison_fermee' })
   })
+
+  it('[TC-435-10] un identifiant que le CRM a rendu dans codes, même court ou long, se relit sans panne', async () => {
+    await db.doc('globalClients/f-multi').update({
+      sims: [...MULTI.sims, { id: 's3', codeAgent: '123', numeroAgent: '2260076445566778' }],
+      identifiantsAgent: [...MULTI.identifiantsAgent, '123', '2260076445566778'],
+    })
+    await db.doc('clients/store-a/history/h-s3').set(ligne({ code: '123' }))
+    const rendus = (await lire('L1')).corps.codes.at(-1)
+    expect(rendus).toEqual({ code: '123', numero: '2260076445566778' })
+    for (const identifiant of [rendus.code, rendus.numero]) {
+      const { statut, corps } = await lire('L1', { codes: [identifiant] })
+      expect(statut, identifiant).toBe(200)
+      expect(ids(corps.lignes)).toEqual(['h-s3'])
+    }
+  })
 })

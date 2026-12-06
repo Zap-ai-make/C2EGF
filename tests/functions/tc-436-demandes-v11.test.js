@@ -146,4 +146,20 @@ describe('TC-436 — demander, rembourser, rembourserSiege en v11', () => {
     expect(seconde.corps).toEqual(premiere.corps)
     expect(await nbDemandes()).toBe(1)
   })
+
+  it('[TC-436-08] un code court ou long que le CRM a rendu dans codes : la demande part', async () => {
+    await db.doc('globalClients/c3').update({
+      sims: [
+        { id: 'principale', codeAgent: '1234567', numeroAgent: '' },
+        { id: 's2', codeAgent: '', numeroAgent: '76445566' },
+        { id: 's3', codeAgent: '123', numeroAgent: '2260076445566778' },
+      ],
+      identifiantsAgent: ['1234567', '76445566', '123', '2260076445566778'],
+    })
+    for (const [cle, code] of [['k-court', '123'], ['k-long', '2260076445566778']]) {
+      const { statut, corps } = await demander(MULTI, { code, cle })
+      expect(statut, code).toBe(200)
+      expect(corps.demande).toMatchObject({ code })
+    }
+  })
 })

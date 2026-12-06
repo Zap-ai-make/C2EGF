@@ -18,6 +18,19 @@ import { simsDe } from '../clients/simsFiche.js'
 import { chiffres } from './liaison.js'
 
 /**
+ * Un code ou un numéro de SIM qu'Oxygen renvoie (`codes`, `code`) : tout ce
+ * que `codesDeFiche` rend, et rien de plus. La longueur n'est pas garantie
+ * (contrat v6) : un code de 3 chiffres saisi tel quel doit se relire, pas
+ * tomber en panne (relecture finale du 2026-12-05).
+ */
+export const FORMAT_CODE_SIM = /^\d{1,128}$/
+
+const enCodeSim = (valeur) => {
+  const brut = chiffres(valeur)
+  return FORMAT_CODE_SIM.test(brut) ? brut : ''
+}
+
+/**
  * Les SIM de la fiche telles qu'Oxygen les reçoit : `[{ code?, numero? }]`,
  * la principale en premier, en chiffres seuls.
  *
@@ -27,8 +40,8 @@ import { chiffres } from './liaison.js'
 export function codesDeFiche(fiche) {
   return simsDe(fiche)
     .map((sim) => {
-      const code = chiffres(sim.codeAgent)
-      const numero = chiffres(sim.numeroAgent)
+      const code = enCodeSim(sim.codeAgent)
+      const numero = enCodeSim(sim.numeroAgent)
       return { ...(code ? { code } : {}), ...(numero ? { numero } : {}) }
     })
     .filter((entree) => entree.code || entree.numero)
