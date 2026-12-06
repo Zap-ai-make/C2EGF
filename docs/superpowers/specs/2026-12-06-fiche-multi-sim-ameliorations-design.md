@@ -49,7 +49,7 @@ d'écrans et des gestes plus directs :
 Ajouter une SIM — OUEDRAOGO Issa
 Code agent  [76445566      ]   N° agent [        ]
 Localité    [Tanghin       ]   Commercial [ B    ]
-⚠ Cette SIM est sur la fiche de KONÉ Ali.
+⚠ Cette SIM est déjà sur la fiche de KONÉ Ali.
   La fiche de KONÉ Ali sera supprimée.      ← seulement si c'est sa dernière SIM
   [ Déplacer vers cette fiche ]
                                    [Annuler] [Ajouter]
@@ -65,8 +65,11 @@ Localité    [Tanghin       ]   Commercial [ B    ]
 ### Déplacer une SIM
 
 - **Où** : sous l'alerte de doublon, dans la fenêtre « Ajouter une SIM » et
-  dans « Modifier la fiche » (groupe d'une SIM ajoutée ou modifiée). Jamais
-  quand le porteur est la fiche ouverte elle-même. Pas à la création d'une
+  dans « Modifier la fiche » (groupe d'une SIM **ajoutée** ; une SIM existante
+  modifiée vers un code pris garde l'alerte seule — y déplacer remplacerait une
+  SIM par une autre, ce que personne n'a demandé ; choix du plan 5). Jamais
+  quand le porteur est la fiche ouverte elle-même. L'alerte garde son texte
+  actuel, déjà testé : « Cette SIM est déjà sur la fiche de KONÉ Ali. » Pas à la création d'une
   fiche (`ClientForm`), qui garde son refus de doublon.
 - **Un clic, tout de suite** : le bouton envoie le geste, sans attendre
   « Enregistrer » ; la file d'envoi l'applique d'abord sur l'appareil (les
