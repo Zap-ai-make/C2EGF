@@ -185,3 +185,32 @@ export function appliquerGeste(fiche, geste, { boutique } = {}) {
 
   throw refus('GESTE_INCONNU', 'Geste inconnu.')
 }
+
+/**
+ * Déplacer une SIM d'une fiche à une autre (spec 2026-12-06) : la retirer de
+ * la source, l'ajouter à la cible sous un identifiant neuf — `principale`
+ * existe déjà sur la cible.
+ *
+ * ⚠ LA SIM ENTIÈRE, QUEL QUE SOIT L'IDENTIFIANT TAPÉ. Le code et le numéro
+ *   viennent toujours de la source ; la localité et le commercial, de ce que
+ *   la caissière a rempli, sinon de la source. La boutique et la date sont
+ *   celles du geste : la SIM change de mains.
+ *
+ * @param {object} source  la fiche qui porte la SIM
+ * @param {object} cible   la fiche qui la reçoit
+ * @param {{simId: string, sourceSimId: string, sim?: object, dateAjout?: string}} geste
+ * @param {{boutique?: {storeId: string, storeName: string}}} contexte  la boutique de la caissière
+ * @returns {{source: object|null, cible: object, avant: object, apres: object}}  `source: null` : à supprimer
+ */
+export function deplacerSim(source, cible, { simId, sourceSimId, sim = {}, dateAjout } = {}, { boutique } = {}) {
+  const retrait = appliquerGeste(source, { action: 'retirer', simId: sourceSimId })
+  const tape = (cle) => texte(sim?.[cle])
+  const champs = {
+    codeAgent: texte(retrait.avant.codeAgent),
+    numeroAgent: texte(retrait.avant.numeroAgent),
+    localite: tape('localite') || texte(retrait.avant.localite),
+    agentCommercial: tape('agentCommercial') || texte(retrait.avant.agentCommercial),
+  }
+  const ajout = appliquerGeste(cible, { action: 'ajouter', simId, sim: champs, dateAjout }, { boutique })
+  return { source: retrait.fiche, cible: ajout.fiche, avant: retrait.avant, apres: ajout.apres }
+}

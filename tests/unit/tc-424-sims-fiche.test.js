@@ -315,3 +315,24 @@ describe('TC-424 — le serveur et le navigateur rendent la même chose', () => 
     expect(serveur.identifiantsAgentDe(nav.simsDe(troisSim()))).toEqual(nav.identifiantsAgentDe(nav.simsDe(troisSim())))
   })
 })
+
+// Le déplacement (spec 2026-12-06) : les deux modules rendent la même chose.
+const ALI = Object.freeze({ nom: 'KONÉ', prenom: 'Ali', codeAgent: '3981120', numeroAgent: '', orange: '3981120', registeredStoreId: 'store-b', registeredStoreName: 'B' })
+const DEPLACEMENTS = [
+  ['déplacer la SIM 2 vers une fiche simple', troisSim, () => ALI, { simId: 'n1', sourceSimId: 's2', sim: {}, dateAjout: '06/12/2026' }],
+  ['déplacer la seule SIM d’une fiche d’avant la séparation', () => ({ nom: 'X', prenom: 'Y', orange: '07123456' }), () => ALI, { simId: 'n1', sourceSimId: 'principale', sim: { localite: 'Pissy' }, dateAjout: '06/12/2026' }],
+  ['déplacer vers une fiche pleine', troisSim, dixSim, { simId: 'n1', sourceSimId: 's2', sim: {}, dateAjout: '06/12/2026' }],
+]
+
+describe('TC-424 — deplacerSim : le serveur et le navigateur rendent la même chose', () => {
+  it.each(DEPLACEMENTS)('%s', (_nom, source, cible, geste) => {
+    const essai = (module) => {
+      try {
+        return module.deplacerSim(source(), cible(), geste, { boutique: BOUTIQUE })
+      } catch (erreur) {
+        return { code: erreur.code }
+      }
+    }
+    expect(essai(serveur)).toEqual(essai(nav))
+  })
+})

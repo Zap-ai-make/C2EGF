@@ -233,6 +233,35 @@ export function appliquerGeste(fiche, geste, { boutique } = {}) {
   throw refus('GESTE_INCONNU', 'Geste inconnu.')
 }
 
+/**
+ * Déplacer une SIM d'une fiche à une autre (spec 2026-12-06) : la retirer de
+ * la source, l'ajouter à la cible sous un identifiant neuf — `principale`
+ * existe déjà sur la cible.
+ *
+ * ⚠ LA SIM ENTIÈRE, QUEL QUE SOIT L'IDENTIFIANT TAPÉ. Le code et le numéro
+ *   viennent toujours de la source ; la localité et le commercial, de ce que
+ *   la caissière a rempli, sinon de la source. La boutique et la date sont
+ *   celles du geste : la SIM change de mains.
+ *
+ * @param {object} source  la fiche qui porte la SIM
+ * @param {object} cible   la fiche qui la reçoit
+ * @param {{simId: string, sourceSimId: string, sim?: object, dateAjout?: string}} geste
+ * @param {{boutique?: {storeId: string, storeName: string}}} contexte  la boutique de la caissière
+ * @returns {{source: object|null, cible: object, avant: object, apres: object}}  `source: null` : à supprimer
+ */
+export function deplacerSim(source, cible, { simId, sourceSimId, sim = {}, dateAjout } = {}, { boutique } = {}) {
+  const retrait = appliquerGeste(source, { action: 'retirer', simId: sourceSimId })
+  const tape = (cle) => texte(sim?.[cle])
+  const champs = {
+    codeAgent: texte(retrait.avant.codeAgent),
+    numeroAgent: texte(retrait.avant.numeroAgent),
+    localite: tape('localite') || texte(retrait.avant.localite),
+    agentCommercial: tape('agentCommercial') || texte(retrait.avant.agentCommercial),
+  }
+  const ajout = appliquerGeste(cible, { action: 'ajouter', simId, sim: champs, dateAjout }, { boutique })
+  return { source: retrait.fiche, cible: ajout.fiche, avant: retrait.avant, apres: ajout.apres }
+}
+
 /** `numeroPersonnel` puis les autres, sans vides. */
 export function numerosPersonnelsDe(fiche) {
   const autres = Array.isArray(fiche?.autresNumerosPersonnels) ? fiche.autresNumerosPersonnels : []
@@ -316,6 +345,26 @@ export function porteurDe(fiches, valeur, exclu = null) {
     if (sim) return { fiche, sim }
 
     if (meme(fiche.orange) && candidates.includes(sims[0])) return { fiche, sim: sims[0] }
+  }
+  return null
+}
+
+/**
+ * Le porteur d'une SIM tapée, quand il est une AUTRE fiche que `ficheId` : de
+ * quoi proposer « Déplacer vers cette fiche » (spec 2026-12-06). Une SIM sœur
+ * de la fiche ouverte ne se déplace pas : `null`, l'alerte reste seule.
+ *
+ * @param {object[]} fiches
+ * @param {{codeAgent?: string, numeroAgent?: string}} valeurs  ce que la caissière a tapé
+ * @param {string} ficheId  la fiche ouverte
+ * @returns {{fiche: object, sim: object, derniere: boolean}|null}  `derniere` : la fiche porteuse part avec elle
+ */
+export function porteurAilleurs(fiches, valeurs, ficheId) {
+  for (const valeur of [valeurs?.codeAgent, valeurs?.numeroAgent]) {
+    const porteur = porteurDe(fiches, valeur)
+    if (!porteur) continue
+    if (porteur.fiche.id === ficheId) return null
+    return { ...porteur, derniere: simsDe(porteur.fiche).length === 1 }
   }
   return null
 }
