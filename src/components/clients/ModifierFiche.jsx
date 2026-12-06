@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import PageHeader from '../ui/PageHeader'
 import { useClients } from '../../hooks/useClients'
-import { MAX_SIMS, appliquerGeste, porteurDe, simsDe } from '../../utils/simsFiche.js'
+import { MAX_SIMS, appliquerGeste, porteurAilleurs, porteurDe, simsDe } from '../../utils/simsFiche.js'
+import DeplacerSim, { SimDeplacee } from './DeplacerSim'
 
 /**
  * Modifier ouvre la fiche entière : la personne, puis ses SIM (spec 2026-12-04,
@@ -21,6 +22,11 @@ import { MAX_SIMS, appliquerGeste, porteurDe, simsDe } from '../../utils/simsFic
  * ⚠ LE DOUBLON SE VOIT PENDANT LA SAISIE, comme dans le formulaire de
  *   création : la liste est en mémoire, la caissière apprend tout de suite que
  *   la SIM est déjà quelque part, et chez qui.
+ *
+ * ⚠ UNE SIM AJOUTÉE QUI EST AILLEURS PEUT S'Y DÉPLACER (spec 2026-12-06) :
+ *   `DeplacerSim` part tout de suite, sans attendre « Enregistrer ». Une SIM
+ *   existante modifiée vers un code pris garde l'alerte seule : y déplacer
+ *   remplacerait une SIM par une autre.
  */
 
 const NUMERO_VALIDE = /^[0-9+\-\s()/]{8,120}$/
@@ -73,6 +79,9 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
   const [nouvelles, setNouvelles] = useState(() => (focus === 'nouvelle' ? [{ cle: `n${++numeroGroupe}`, ...SIM_VIDE }] : []))
   const [erreur, setErreur] = useState(null)
   const [enCours, setEnCours] = useState(false)
+  // Les SIM ajoutées ici puis déplacées depuis une autre fiche : leur groupe
+  // laisse la place à la ligne « SIM … déplacée … ».
+  const [deplacees, setDeplacees] = useState([])
 
   const groupesRef = useRef(new Map())
   useEffect(() => {
@@ -175,8 +184,14 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
     }
   }
 
-  const groupe = ({ cle, titre, valeurs, onChange }) => {
+  const deplacee = (cle) => (d) => {
+    setNouvelles((liste) => liste.filter((n) => n.cle !== cle))
+    setDeplacees((liste) => [...liste, { cle, ...d }])
+  }
+
+  const groupe = ({ cle, titre, valeurs, onChange, nouvelle = false }) => {
     const alerte = erreursSaisie.get(cle) ?? doublons.get(cle)
+    const ailleurs = nouvelle && doublons.has(cle) ? porteurAilleurs(clients ?? [], valeurs, fiche.id) : null
     return (
     <fieldset
       key={cle}
@@ -201,6 +216,7 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
         ))}
       </div>
       {alerte && <p role="alert" className="mt-2 text-sm font-medium text-outflow">{alerte}</p>}
+      {ailleurs && <DeplacerSim porteur={ailleurs} ficheId={fiche.id} sim={valeurs} onDeplacee={deplacee(cle)} />}
     </fieldset>
     )
   }
@@ -259,7 +275,9 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
             titre: 'Nouvelle SIM',
             valeurs: nouvelle,
             onChange: (c, v) => changerNouvelle(nouvelle.cle, c, v),
+            nouvelle: true,
           }))}
+          {deplacees.map((d) => <div key={d.cle}><SimDeplacee code={d.code} nom={d.nom} /></div>)}
           <button
             type="button"
             disabled={pleine}
