@@ -181,7 +181,7 @@ function ClientsTable({ clients, fiches = [], onEdit, onRetirer, onImportClients
                 key={client.cle ?? client.id}
                 client={client}
                 index={index}
-                onEdit={onEdit}
+                // Pas de Modifier dans le tableau : il est dans Détails (spec 2026-12-06).
                 onHistorique={setClientHistorique}
                 onDetails={(ligne) => setFicheDetailsId(ligne.id)}
                 onRetirer={onRetirer ? setLigneARetirer : undefined}

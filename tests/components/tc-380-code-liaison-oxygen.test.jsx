@@ -12,6 +12,7 @@ vi.mock('../../src/hooks/useHistoriqueClient.js', () => ({ useHistoriqueClient }
 
 const { default: CodeLiaisonOxygen } = await import('../../src/components/clients/CodeLiaisonOxygen.jsx')
 const { default: HistoriqueClientPanel } = await import('../../src/components/clients/HistoriqueClientPanel.jsx')
+const { default: DetailsFichePanel } = await import('../../src/components/clients/DetailsFichePanel.jsx')
 
 /**
  * TC-380 — Le code de liaison Oxygen, côté caissière.
@@ -123,24 +124,24 @@ describe('TC-380 — le code', () => {
   })
 })
 
-describe('TC-380 — dans le panneau de l’agent', () => {
-  it('[TC-380-10] le panneau porte la section, sur la fiche ouverte', async () => {
+describe('TC-380 — dans Détails (plus dans l’historique, spec 2026-12-06)', () => {
+  it('[TC-380-10] Détails porte la section, sur la fiche ouverte ; l’historique, non', async () => {
     useHistoriqueClient.mockReturnValue({
       enCours: [], lignes: [], totaux: null, etat: 'pret', erreur: null,
       encore: false, chargerPlus: vi.fn(), reessayer: vi.fn(),
     })
+    const { unmount } = render(<HistoriqueClientPanel client={{ id: 'f-awa', nom: 'OUEDRAOGO', prenom: 'Awa', codeAgent: '1234567' }} onClose={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: /Code de liaison Oxygen/ })).toBeNull()
+    unmount()
+
     genererCodeLiaison.mockResolvedValue({ code: '042517', expireLe: 0, valableMs: QUINZE_MINUTES })
-    render(<HistoriqueClientPanel client={{ id: 'f-awa', nom: 'OUEDRAOGO', prenom: 'Awa', codeAgent: '1234567' }} onClose={vi.fn()} />)
+    render(<DetailsFichePanel fiche={{ id: 'f-awa', nom: 'OUEDRAOGO', prenom: 'Awa', codeAgent: '1234567' }} onClose={vi.fn()} />)
     await act(async () => { fireEvent.click(bouton(/Code de liaison Oxygen/)) })
     expect(genererCodeLiaison).toHaveBeenCalledWith('f-awa')
   })
 
   it('[TC-380-11] une fiche d’avant la séparation (`orange` seul) se relie aussi', () => {
-    useHistoriqueClient.mockReturnValue({
-      enCours: [], lignes: [], totaux: null, etat: 'pret', erreur: null,
-      encore: false, chargerPlus: vi.fn(), reessayer: vi.fn(),
-    })
-    render(<HistoriqueClientPanel client={{ id: 'f-old', nom: 'KABORE', prenom: 'Issa', orange: '7654321' }} onClose={vi.fn()} />)
+    render(<DetailsFichePanel fiche={{ id: 'f-old', nom: 'KABORE', prenom: 'Issa', orange: '7654321' }} onClose={vi.fn()} />)
     expect(bouton(/Code de liaison Oxygen/)).toBeEnabled()
   })
 })
