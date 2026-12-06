@@ -8,7 +8,7 @@ import { executerCommandeSim } from '../services/simService.js'
 import { AuthContext } from './AuthContext'
 import { EnvoisContext } from './envoisContexte.js'
 import { appliquerSimsEnAttente, clientsEnAttente } from '../utils/envoisEnAttente.js'
-import { appliquerGeste, lignesSim, nouvelIdSim, porteurDe, simsDe } from '../utils/simsFiche.js'
+import { appliquerGeste, deplacerSim, lignesSim, nouvelIdSim, porteurDe, simsDe } from '../utils/simsFiche.js'
 
 export const ClientsContext = createContext()
 
@@ -217,35 +217,51 @@ export function ClientsProvider({ children }) {
    *   s'affiche sous cet identifiant avant l'envoi, et le serveur l'écrit sous
    *   le même.
    *
-   * @param {{action: 'ajouter'|'modifier'|'retirer', clientId: string, simId?: string, sim?: object, dateAjout?: string}} geste
+   * DÉPLACER (spec 2026-12-06) : `clientId` est la fiche qui reçoit la SIM,
+   * `sourceId`/`sourceSimId` la SIM là où elle est. Elle arrive sous un
+   * identifiant tiré ici, comme une SIM ajoutée.
+   *
+   * @param {{action: 'ajouter'|'modifier'|'retirer'|'deplacer', clientId: string, simId?: string, sim?: object, dateAjout?: string, sourceId?: string, sourceSimId?: string}} geste
    * @returns {Promise<{simId: string}>}
    */
-  const commandeSim = async ({ action, clientId, simId, sim, dateAjout }) => {
+  const commandeSim = async ({ action, clientId, simId, sim, dateAjout, sourceId, sourceSimId }) => {
     setError(null)
-    const commande = { action, clientId, simId: action === 'ajouter' ? nouvelIdSim() : simId }
-    if (action !== 'retirer') commande.sim = sim
-    if (action === 'ajouter') commande.dateAjout = dateAjout || new Date().toLocaleDateString('fr-FR')
+    const arrive = action === 'ajouter' || action === 'deplacer'
+    const commande = { action, clientId, simId: arrive ? nouvelIdSim() : simId }
+    if (action !== 'retirer') commande.sim = action === 'deplacer' ? (sim ?? {}) : sim
+    if (arrive) commande.dateAjout = dateAjout || new Date().toLocaleDateString('fr-FR')
+    if (action === 'deplacer') Object.assign(commande, { sourceId, sourceSimId })
 
     const fiche = clientsAffiches.find((c) => c.id === clientId)
     if (!fiche) throw Object.assign(new Error('Fiche introuvable.'), { code: 'CLIENT_NOT_FOUND' })
     const boutique = { storeId: userProfile?.storeId, storeName: activeStore?.name || userProfile?.storeName }
 
-    // ⚠ LE GESTE EST ESSAYÉ ICI, AVEC LA JUMELLE DU SERVEUR (revue finale, I3).
-    //   Un code mal formé, une SIM vidée ou déjà retirée lèvent le même refus
-    //   qu'au serveur, avec le même message court — avant la file, pas après
-    //   que la caissière a cru l'enregistrer.
-    appliquerGeste(fiche, commande, { boutique })
-
-    if (action !== 'retirer') {
-      for (const valeur of [sim?.codeAgent, sim?.numeroAgent]) {
-        const porteur = porteurDe(clientsAffiches, valeur, { ficheId: clientId, simId: commande.simId })
+    const refuserSiPortee = (valeurs, exclu) => {
+      for (const valeur of valeurs) {
+        const porteur = porteurDe(clientsAffiches, valeur, exclu)
         if (porteur) {
           throw Object.assign(new Error(messageDoublonAgent(porteur.fiche, userProfile?.storeId)), { code: 'SIM_DEJA_PRISE' })
         }
       }
     }
 
-    const visee = action === 'retirer' ? simsDe(fiche).find((s) => s.id === simId) : sim
+    // ⚠ LE GESTE EST ESSAYÉ ICI, AVEC LA JUMELLE DU SERVEUR (revue finale, I3).
+    //   Un code mal formé, une SIM vidée ou déjà retirée lèvent le même refus
+    //   qu'au serveur, avec le même message court — avant la file, pas après
+    //   que la caissière a cru l'enregistrer.
+    let visee
+    if (action === 'deplacer') {
+      const source = clientsAffiches.find((c) => c.id === sourceId)
+      if (!source) throw Object.assign(new Error('Cette SIM n’est plus sur la fiche.'), { code: 'SIM_INCONNUE' })
+      const { apres } = deplacerSim(source, fiche, commande, { boutique })
+      // La source porte encore la SIM : elle n'est pas un doublon d'elle-même.
+      refuserSiPortee([apres.codeAgent, apres.numeroAgent], { ficheId: sourceId, simId: sourceSimId })
+      visee = apres
+    } else {
+      appliquerGeste(fiche, commande, { boutique })
+      if (action !== 'retirer') refuserSiPortee([sim?.codeAgent, sim?.numeroAgent], { ficheId: clientId, simId: commande.simId })
+      visee = action === 'retirer' ? simsDe(fiche).find((s) => s.id === simId) : sim
+    }
     const charge = {
       commande,
       boutique,

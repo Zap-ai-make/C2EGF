@@ -37,7 +37,7 @@ import {
   SIM,
   TRANSFERT_ARGENT,
 } from '../services/fileEnvoi.js'
-import { appliquerGeste } from './simsFiche.js'
+import { appliquerGeste, deplacerSim } from './simsFiche.js'
 import {
   adjustBalanceValue,
   applyInitialTransactionImpact,
@@ -491,7 +491,9 @@ export function clientsEnAttente(operations = []) {
  *   Un geste que ce calcul refuse est laissé de côté : le serveur le refusera
  *   aussi, et la liste des envois dira pourquoi.
  *
- * L'ordre des fiches est gardé ; celle dont la dernière SIM est retirée sort.
+ * L'ordre des fiches est gardé ; celle dont la dernière SIM est retirée — ou
+ * déplacée — sort. Un déplacement dont une des deux fiches manque ici est
+ * laissé au serveur.
  */
 export function appliquerSimsEnAttente(fiches = [], operations = []) {
   const gestes = operations.filter((op) => op.type === SIM && op.etat === EN_ATTENTE)
@@ -502,6 +504,15 @@ export function appliquerSimsEnAttente(fiches = [], operations = []) {
     const fiche = parId.get(commande?.clientId)
     if (!fiche) continue
     try {
+      if (commande.action === 'deplacer') {
+        const source = parId.get(commande.sourceId)
+        if (!source) continue
+        const { source: restante, cible } = deplacerSim(source, fiche, commande, { boutique })
+        if (restante === null) parId.delete(source.id)
+        else parId.set(source.id, { ...restante, id: source.id })
+        parId.set(fiche.id, { ...cible, id: fiche.id })
+        continue
+      }
       const { fiche: suivante } = appliquerGeste(fiche, commande, { boutique })
       if (suivante === null) parId.delete(fiche.id)
       else parId.set(fiche.id, { ...suivante, id: fiche.id })

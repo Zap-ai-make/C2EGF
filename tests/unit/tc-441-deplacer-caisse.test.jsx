@@ -1,0 +1,123 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, waitFor } from '@testing-library/react'
+import { useContext } from 'react'
+
+/**
+ * TC-441 — Déplacer une SIM depuis la caisse (spec
+ * docs/superpowers/specs/2026-12-06-fiche-multi-sim-ameliorations-design.md).
+ *
+ * Comportement protégé : le geste est essayé sur l'appareil avec la jumelle du
+ * serveur, part par la file avec un identifiant de SIM tiré ici, se voit tout
+ * de suite sur les deux fiches, et se décrit dans la liste des envois. Un
+ * geste en file dont une fiche manque est laissé au serveur.
+ */
+
+const { executerCommandeSim } = vi.hoisted(() => ({ executerCommandeSim: vi.fn() }))
+vi.mock('../../src/services/simService.js', () => ({ executerCommandeSim }))
+vi.mock('../../src/services/storeTransactionCommandService.js', () => ({ runStoreTransactionCommand: vi.fn() }))
+vi.mock('../../src/services/settlementService.js', () => ({ addTransactionPayment: vi.fn(), addTransactionRefund: vi.fn() }))
+
+const service = vi.hoisted(() => ({
+  subscribeToClients: vi.fn(),
+  migrateLocalStorageData: vi.fn(async () => true),
+}))
+vi.mock('../../src/services/firestore.js', () => ({ firestoreService: service, normaliserChampsAgent: () => ({}) }))
+vi.mock('../../src/services/firestore', () => ({ firestoreService: service, normaliserChampsAgent: () => ({}) }))
+
+import { EN_ATTENTE, SIM } from '../../src/services/fileEnvoi.js'
+import { appliquerSimsEnAttente } from '../../src/utils/envoisEnAttente.js'
+import { decrireOperation } from '../../src/components/EnvoisListe.jsx'
+import { ClientsContext, ClientsProvider } from '../../src/context/ClientsContext.jsx'
+import { AuthContext } from '../../src/context/AuthContext.jsx'
+import { EnvoisContext } from '../../src/context/envoisContexte.js'
+
+const BOUTIQUE = { storeId: 'store-b', storeName: 'C2EGF 10YAAR' }
+const MOUSSA = {
+  id: 'f1', nom: 'TRAORÉ', prenom: 'Moussa', codeAgent: '4082157', numeroAgent: '07123456', orange: '4082157',
+  localite: 'Sankaryaré', agentCommercial: 'P', registeredStoreId: 'store-a', registeredStoreName: 'C2EGF SANKARIARE', dateAjout: '14/03/2026',
+}
+const ALI = { id: 'f2', nom: 'KONÉ', prenom: 'Ali', orange: '3981120', registeredStoreId: 'store-b', registeredStoreName: 'C2EGF SIEGE' }
+
+const AUTH = {
+  currentUser: { uid: 'u-b', email: 'caisse@c2egf.test' },
+  userProfile: { storeId: 'store-b', storeName: 'C2EGF 10YAAR' },
+  activeStore: { id: 'store-b', name: 'C2EGF 10YAAR' },
+  loading: false,
+}
+
+const monter = (envois) => {
+  service.subscribeToClients.mockImplementation((cb) => { cb([MOUSSA, ALI]); return () => {} })
+  let valeur
+  function Lecteur() {
+    valeur = useContext(ClientsContext)
+    return null
+  }
+  render(
+    <AuthContext.Provider value={AUTH}>
+      <EnvoisContext.Provider value={envois}>
+        <ClientsProvider><Lecteur /></ClientsProvider>
+      </EnvoisContext.Provider>
+    </AuthContext.Provider>,
+  )
+  return () => valeur
+}
+
+const deplacement = (over = {}) => ({
+  action: 'deplacer', clientId: 'f2', simId: 'n1', sourceId: 'f1', sourceSimId: 'principale', sim: {}, dateAjout: '06/12/2026', ...over,
+})
+const op = (id, commande) => ({
+  id, type: SIM, charge: { commande, boutique: BOUTIQUE, nomClient: 'KONÉ Ali', code: '4082157' }, etat: EN_ATTENTE, creeLe: 1000, tentatives: 0, erreur: null,
+})
+
+beforeEach(() => {
+  executerCommandeSim.mockReset()
+  executerCommandeSim.mockResolvedValue({ success: true })
+})
+
+describe('TC-441 — déplacer depuis la caisse', () => {
+  it('[TC-441-01] déplacer met en file une commande deplacer avec un simId neuf, et les deux fiches changent tout de suite', async () => {
+    const soumettre = vi.fn(async () => {})
+    const lire = monter({ disponible: true, operations: [], soumettre })
+    await waitFor(() => expect(lire().clients).toHaveLength(2))
+
+    const { simId } = await lire().commandeSim({ action: 'deplacer', clientId: 'f2', sourceId: 'f1', sourceSimId: 'principale', sim: { localite: 'Kossodo' } })
+    expect(simId).toMatch(/.{8,}/)
+    expect(soumettre).toHaveBeenCalledWith(SIM, {
+      commande: {
+        action: 'deplacer', clientId: 'f2', simId, sourceId: 'f1', sourceSimId: 'principale',
+        sim: { localite: 'Kossodo' }, dateAjout: expect.stringMatching(/^\d{2}\/\d{2}\/\d{4}$/),
+      },
+      boutique: BOUTIQUE,
+      nomClient: 'KONÉ Ali',
+      code: '4082157',
+    })
+
+    const fiches = appliquerSimsEnAttente([MOUSSA, ALI], [op('o1', deplacement())])
+    expect(fiches.map((f) => f.id)).toEqual(['f2'])
+    expect(fiches[0].sims.map((s) => s.id)).toEqual(['principale', 'n1'])
+    expect(fiches[0].sims[1]).toMatchObject({ codeAgent: '4082157', numeroAgent: '07123456', registeredStoreName: 'C2EGF 10YAAR' })
+  })
+
+  it('[TC-441-02] la SIM n’est plus sur la source : refus avant la file, rien en file', async () => {
+    const soumettre = vi.fn()
+    const lire = monter({ disponible: true, operations: [], soumettre })
+    await waitFor(() => expect(lire().clients).toHaveLength(2))
+    await expect(lire().commandeSim({ action: 'deplacer', clientId: 'f2', sourceId: 'f1', sourceSimId: 'nulle-part', sim: {} }))
+      .rejects.toMatchObject({ code: 'SIM_INCONNUE' })
+    await expect(lire().commandeSim({ action: 'deplacer', clientId: 'f2', sourceId: 'f-disparue', sourceSimId: 'principale', sim: {} }))
+      .rejects.toMatchObject({ code: 'SIM_INCONNUE', message: 'Cette SIM n’est plus sur la fiche.' })
+    await expect(lire().commandeSim({ action: 'deplacer', clientId: 'f-disparue', sourceId: 'f1', sourceSimId: 'principale', sim: {} }))
+      .rejects.toMatchObject({ code: 'CLIENT_NOT_FOUND' })
+    expect(soumettre).not.toHaveBeenCalled()
+  })
+
+  it('[TC-441-03] appliquerSimsEnAttente : un deplacer dont la source ou la cible manque est sauté, la liste reste entière', () => {
+    expect(appliquerSimsEnAttente([ALI], [op('o1', deplacement())])).toEqual([ALI])
+    expect(appliquerSimsEnAttente([MOUSSA], [op('o1', deplacement())])).toEqual([MOUSSA])
+  })
+
+  it('[TC-441-04] la liste des envois dit « SIM 76445566 déplacée — OUEDRAOGO Issa »', () => {
+    expect(decrireOperation({ type: SIM, charge: { commande: { action: 'deplacer' }, nomClient: 'OUEDRAOGO Issa', code: '76445566' } }))
+      .toBe('SIM 76445566 déplacée — OUEDRAOGO Issa')
+  })
+})

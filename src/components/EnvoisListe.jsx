@@ -16,7 +16,7 @@ import {
 } from '../services/fileEnvoi.js'
 import { getClientName } from '../utils/helpers.js'
 
-const GESTES_SIM = Object.freeze({ ajouter: 'ajoutée', modifier: 'modifiée', retirer: 'retirée' })
+const GESTES_SIM = Object.freeze({ ajouter: 'ajoutée', modifier: 'modifiée', retirer: 'retirée', deplacer: 'déplacée' })
 
 /** « SIM 4082311 ajoutée — TRAORÉ Moussa ». */
 function decrireSim({ commande, nomClient, code }) {
