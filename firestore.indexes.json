@@ -9,6 +9,14 @@
       ]
     },
     {
+      "collectionGroup": "journalSims",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "clientId", "order": "ASCENDING" },
+        { "fieldPath": "action", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "dealerRequests",
       "queryScope": "COLLECTION",
       "fields": [

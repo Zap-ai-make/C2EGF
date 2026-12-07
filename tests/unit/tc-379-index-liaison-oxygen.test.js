@@ -74,4 +74,19 @@ describe('TC-379 — une requête Oxygen, un index', () => {
         { fieldPath: 'finLe', order: 'ASCENDING' },
       ]))).toBe(true)
   })
+
+  /**
+   * Les SIM parties (plan 6, `lireActivite`) : `journalSims.where(clientId ==)
+   * .where(action == 'retirer')`. Deux égalités : déclaré, plutôt que de parier
+   * sur la fusion d'index en production — sans lui, la première page tombe.
+   */
+  it('[TC-379-06] SIM parties : journalSims.where(clientId).where(action)', () => {
+    expect(index.indexes.some((i) =>
+      i.collectionGroup === 'journalSims'
+      && i.queryScope === 'COLLECTION'
+      && JSON.stringify(i.fields) === JSON.stringify([
+        { fieldPath: 'clientId', order: 'ASCENDING' },
+        { fieldPath: 'action', order: 'ASCENDING' },
+      ]))).toBe(true)
+  })
 })

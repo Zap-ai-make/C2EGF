@@ -471,19 +471,38 @@ verrou de `relier` ne ferme plus la liaison d'un agent dont une SIM est partie
 (déplacée ou retirée) ; `lireActivite` rend ses SIM parties (`anciennesSims`)
 et leurs anciennes lignes. Additif pour Oxygen.
 
-**À faire AVANT le §11** (ou le même soir, avant `commandeSim`) :
+**Prérequis : le §10 fait** (index `clesVerrou`, `storeTransactionCommand`,
+`pointEntreeOxygen` v6). **À faire AVANT le §11** (ou le même soir, avant
+`commandeSim`) :
 
-1. **`pointEntreeOxygen` seule** (guillemets autour de `--only`, §1 ;
+1. **L'index du journal des SIM d'abord** : `lireActivite` cherche
+   `journalSims` par `clientId` et `action`.
+   ```powershell
+   npx firebase deploy --only firestore:indexes --project production
+   ```
+   Si la commande propose de supprimer des index absents du fichier : répondre
+   **non**. Attendre que l'index `journalSims` (`clientId`, `action`) soit
+   « Activé » dans la console : sans lui, la première page de `lireActivite`
+   échoue, et Oxygen lit « distributeur injoignable ».
+2. **`pointEntreeOxygen` seule** (guillemets autour de `--only`, §1 ;
    découverte à 120 s, §2) :
    ```powershell
    $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
    npx firebase deploy --only "functions:pointEntreeOxygen" --project production
    ```
-2. **Sonder sans jeton** : la commande `curl` de `pointEntreeOxygen` (§8,
+3. **Sonder sans jeton** : la commande `curl` de `pointEntreeOxygen` (§8,
    étape 4) doit répondre `403`.
-3. **Prévenir Oxygen** : `anciennesSims` arrive sur la première page de
-   `lireActivite` ; l'app grise ces SIM et annonce « Cette SIM ne vous
-   appartient plus depuis le … ». Aucun front CRM, aucune règle.
+4. **Prévenir Oxygen** (contrat proposé en v7) — aucun front CRM, aucune règle :
+   - `anciennesSims: [{ code?, numero?, partieLe }]` arrive sur la première
+     page de `lireActivite` d'une liaison active, même quand `codes` est
+     absent (fiche supprimée) ; l'app grise ces SIM et annonce « Cette SIM
+     ne vous appartient plus depuis le … » ;
+   - deux règles du §10.3 changent : une ligne au code d'une SIM partie compte
+     à cette SIM, plus à la principale ; et `codes: [<SIM partie>]` rend ses
+     anciennes lignes, au lieu de rien ;
+   - tant qu'Oxygen n'a pas la v7 : une non terminée d'une SIM partie peut
+     disparaître de l'app du patron (absente de `codesFiche`), et, fiche
+     supprimée, `codes` absent ne ferme pas la tenue de la SIM chez lui.
 
 ---
 

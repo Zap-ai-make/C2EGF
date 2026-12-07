@@ -58,16 +58,25 @@ l'activité de l'agent qui a d'autres SIM :
 
 ## Coût
 
-Deux petites requêtes sur `journalSims` (par `clientId`, par `sourceId`, 100
-au plus chacune), seulement sur la première page d'une liaison active et sur
-une page filtrée par `codes`. Une lecture de fiche par liaison d'une autre
-fiche trouvée par le verrou, dans `relier` (rare).
+Deux petites requêtes sur `journalSims` (retraits par `clientId` + `action`,
+départs par `sourceId`, 100 au plus chacune ; index `journalSims (clientId,
+action)`). Elles ne partent que sur la première page d'une liaison active, ou
+quand un code demandé, une ligne ou une non terminée de la page porte un code
+qu'aucune SIM de la fiche ne porte — Oxygen filtre presque chaque lecture par
+`codes`, et les relire à chaque fois doublait son coût (relecture finale du
+plan 6). Une lecture de fiche par liaison d'une autre fiche trouvée par le
+verrou, dans `relier` (rare).
 
 ## Contrat
 
-Additif pour Oxygen (liaison-agent, proposé en v7) : `anciennesSims` sur la
-première page ; une SIM partie se lit par `codes`. Le verrou est un
-changement côté CRM seulement. À envoyer à Oxygen avec le déploiement.
+Proposé à Oxygen en v7 (liaison-agent), à envoyer avec le déploiement :
+`anciennesSims` sur la première page, même quand `codes` est absent (fiche
+supprimée). Deux règles du §10.3 changent : une ligne au code d'une SIM partie
+compte à elle, plus à la principale ; `codes: [<SIM partie>]` rend ses
+anciennes lignes au lieu de rien. Sans la v7 chez Oxygen : une non terminée
+d'une SIM partie peut disparaître de l'app du patron, et la tenue d'une SIM
+d'une fiche supprimée n'y est pas fermée. Le verrou est un changement côté CRM
+seulement.
 
 ## Mise en service
 

@@ -86,6 +86,24 @@ const lire = (liaisonId, { codes } = {}) => appel({
 })
 const ids = (lignes) => lignes.map((l) => l.id).sort()
 
+/** Le même `db`, qui compte les lectures du journal des SIM (le quota gratuit, relecture du plan 6). */
+const compterJournal = () => {
+  const compte = { n: 0 }
+  const espion = new Proxy(db, {
+    get(cible, nom) {
+      if (nom === 'collection') {
+        return (chemin) => {
+          if (chemin === 'journalSims') compte.n += 1
+          return cible.collection(chemin)
+        }
+      }
+      const valeur = Reflect.get(cible, nom, cible)
+      return typeof valeur === 'function' ? valeur.bind(cible) : valeur
+    },
+  })
+  return { espion, compte }
+}
+
 describe('TC-447 — les SIM parties dans lireActivite', () => {
   it('[TC-447-01] la première page rend la SIM partie dans anciennesSims, plus dans codes', async () => {
     const { statut, corps } = await lire('L1')
@@ -129,5 +147,50 @@ describe('TC-447 — les SIM parties dans lireActivite', () => {
       action: 'rembourser', ...commun, operationId: 'op-parti', montant: 1000, mode: 'Cash', saisieLe: maintenantMs - 2000, cle: 'r-1', code: '5550001',
     })
     expect(remboursement).toMatchObject({ statut: 200, corps: { ok: true } })
+  })
+
+  it('[TC-447-06] une page filtrée dont toutes les lignes sont sur la fiche ne lit pas le journal des SIM (quota)', async () => {
+    await db.doc('clients/store-a/history/h-parti').delete()
+    await db.doc('liaisonsOxygen/Lfermee').set(liaison({ finLe: ts(T0 + 5 * H) }))
+    const { espion, compte } = compterJournal()
+    const { corps } = await traiterDemandeOxygen(
+      { action: 'lireActivite', distributeurId: 'c2egf', compteOxygen: 'cpt-1', liaison: 'Lfermee', codes: ['70998877'] },
+      { db: espion, Timestamp, maintenant: () => maintenantMs, oxygen: OXYGEN },
+    )
+    expect(ids(corps.lignes)).toEqual(['h-p'])
+    expect(compte.n).toBe(0)
+  })
+
+  it('[TC-447-07] une page filtrée qui porte un code hors de la fiche lit le journal, et range la ligne sous la SIM partie', async () => {
+    await db.doc('liaisonsOxygen/Lfermee').set(liaison({ finLe: ts(T0 + 5 * H) }))
+    expect(ids((await lire('Lfermee', { codes: ['5550001'] })).corps.lignes)).toEqual(['h-parti'])
+    expect(ids((await lire('Lfermee', { codes: ['70998877'] })).corps.lignes)).toEqual(['h-p'])
+  })
+
+  it('[TC-447-08] un retrait compte ; un déplacement ENTRANT et un ajout ne sont pas des départs', async () => {
+    await Promise.all([
+      db.doc('journalSims/r1').set({ action: 'retirer', clientId: 'f-multi', simId: 's4', avant: { id: 's4', codeAgent: '6660001', numeroAgent: '' }, apres: null, heure: ts(T0 + 3 * H) }),
+      db.doc('journalSims/e1').set({ action: 'deplacer', clientId: 'f-multi', sourceId: 'f-x', simId: 'n9', sourceSimId: 'p', avant: { id: 'p', codeAgent: '7770001', numeroAgent: '' }, apres: { id: 'n9', codeAgent: '7770001', numeroAgent: '' }, heure: ts(T0 + 4 * H) }),
+      db.doc('journalSims/a1').set({ action: 'ajouter', clientId: 'f-multi', simId: 's5', avant: null, apres: { id: 's5', codeAgent: '8880001', numeroAgent: '' }, heure: ts(T0 + 4 * H) }),
+    ])
+    expect((await lire('L1')).corps.anciennesSims).toEqual([
+      { code: '6660001', partieLe: T0 + 3 * H },
+      { code: '5550001', partieLe: T0 + 2 * H },
+    ])
+  })
+
+  it('[TC-447-09] fiche supprimée : rembourser un ancien crédit garde le nom et le code de la ligne pour la caissière', async () => {
+    await db.doc('globalClients/f-multi').delete()
+    await db.doc('clients/b1/drafts/op-parti').set({
+      type: 'Dépôt', montant: 20_000, clientId: 'f-multi', client: { nom: 'OUEDRAOGO', prenom: 'Awa' }, reseau: 'Orange',
+      statut: 'Non Terminées', createdAt: ts(T0 + H), storeId: 'b1', code: '5550001',
+    })
+    const { corps } = await appel({
+      action: 'rembourser', distributeurId: 'c2egf', compteOxygen: 'cpt-1', liaison: 'L1', boutiqueId: 'b1',
+      operationId: 'op-parti', montant: 1000, mode: 'Cash', saisieLe: maintenantMs - 2000, cle: 'r-2',
+    })
+    expect(corps.ok).toBe(true)
+    const demande = (await db.doc(`clients/b1/demandesAgent/${corps.demande.id}`).get()).data()
+    expect(demande.agent).toEqual({ nom: 'OUEDRAOGO', prenom: 'Awa', code: '5550001' })
   })
 })

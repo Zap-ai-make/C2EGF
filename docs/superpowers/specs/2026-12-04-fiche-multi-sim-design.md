@@ -464,6 +464,10 @@ ce qui suit est ce que le CRM en fait.
   Les liaisons d'avant n'ont que `cleVerrou` : la requête d'aujourd'hui sur
   `cleVerrou`, et celle sur `clientId`, restent. Il ne peut donc y avoir qu'un
   compte, celui du patron de l'agent, par fiche.
+  ⚠ Depuis le plan 6 (`2026-12-07-sim-partie-oxygen-design.md`), une liaison
+  d'une AUTRE fiche trouvée par ces clés n'est fermée que si cette fiche porte
+  encore une SIM de la fiche reliée : une SIM partie ne coupe plus son ancien
+  titulaire.
 - **`relier`** (et son rejeu par `resultat`) : `codes: [{ code?, numero? }]`,
   toutes les SIM de la fiche, la principale en premier, en chiffres seuls,
   au moins l'un des deux (correction A : une SIM peut n'avoir qu'un numéro).

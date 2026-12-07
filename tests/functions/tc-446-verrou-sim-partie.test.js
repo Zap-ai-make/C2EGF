@@ -127,4 +127,12 @@ describe('TC-446 — une SIM partie ne coupe pas l’agent', () => {
     expect((await liaison(ld.liaison)).finLe).not.toBeNull()
     expect(lb.ancienCompte).toBe('cpt-kone')
   })
+
+  it('[TC-446-05] une liaison d’avant v6 (cleVerrou seul) trouvée par la principale de la fiche reliée, sur une fiche qui ne la porte plus : reste active', async () => {
+    await db.doc('liaisonsOxygen/L-v5').set({
+      distributeurId: 'c2egf', clientId: 'f-a', cleVerrou: '7654321', compteOxygen: 'cpt-awa', debutLe: Timestamp.fromMillis(T0 - 1000), finLe: null,
+    })
+    await relier('7654321', 'f-b', 'cpt-issa')
+    expect((await liaison('L-v5')).finLe).toBeNull()
+  })
 })

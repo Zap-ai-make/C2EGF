@@ -190,6 +190,23 @@ const MAX_CODES_LUS = 20
 const LIMITE_JOURNAL_SIMS = 100
 
 /**
+ * Les départs de SIM d'une fiche, dans le journal des SIM : ses retraits, et
+ * les déplacements depuis elle. Ni ses ajouts, ni les déplacements vers elle.
+ * Index : `journalSims (clientId, action)` (firestore.indexes.json).
+ */
+async function departsDuJournal(db, clientId) {
+  const journal = db.collection(COLLECTION_JOURNAL_SIMS)
+  const [retraits, departs] = await Promise.all([
+    journal.where('clientId', '==', clientId).where('action', '==', 'retirer').limit(LIMITE_JOURNAL_SIMS).get(),
+    journal.where('sourceId', '==', clientId).limit(LIMITE_JOURNAL_SIMS).get(),
+  ])
+  return [...retraits.docs, ...departs.docs]
+    .map((d) => d.data())
+    .filter((j) => j.action === 'retirer' || j.action === 'deplacer')
+    .map((j) => ({ avant: j.avant, heureMs: enMs(j.heure) }))
+}
+
+/**
  * Les SIM que l'appelant veut lire (v6 §10.3) : de 1 à 20 identifiants, code
  * ou numéro agent (correction B) ; `null` sans filtre.
  */
@@ -607,25 +624,26 @@ async function lireActivite(corps, { db, Timestamp, maintenant, oxygen }) {
   // La borne d'un premier remplissage parti de `depuis`, reprise du curseur
   // sur les pages suivantes.
   const debutMs = depuis ?? curseur?.debutMs ?? null
-  // Les SIM parties (spec 2026-12-07) : retirées de la fiche, ou déplacées
-  // depuis elle, d'après le journal des SIM. Deux petites lectures, seulement
-  // quand on rend la fiche ou qu'on filtre par SIM.
-  const avecFiche = avecNom || Boolean(codes)
-  const journalSims = db.collection(COLLECTION_JOURNAL_SIMS)
-  const [brouillons, page, fiche, retraits, departs] = await Promise.all([
+  const [brouillons, page, fiche] = await Promise.all([
     db.collectionGroup('drafts').where('clientId', '==', liaison.clientId).get(),
     lirePage({ db, Timestamp }, liaison.clientId, curseur, debutMin, debutAppelMs, debutMs),
-    avecFiche ? db.doc(`globalClients/${liaison.clientId}`).get() : null,
-    avecFiche ? journalSims.where('clientId', '==', liaison.clientId).limit(LIMITE_JOURNAL_SIMS).get() : null,
-    avecFiche ? journalSims.where('sourceId', '==', liaison.clientId).limit(LIMITE_JOURNAL_SIMS).get() : null,
+    avecNom || codes ? db.doc(`globalClients/${liaison.clientId}`).get() : null,
   ])
-
   const ficheLue = fiche?.exists ? fiche.data() : null
-  const entrees = [
-    ...(retraits?.docs ?? []).map((d) => d.data()).filter((j) => j.action === 'retirer'),
-    ...(departs?.docs ?? []).map((d) => d.data()).filter((j) => j.action === 'deplacer'),
-  ].map((j) => ({ avant: j.avant, heureMs: enMs(j.heure) }))
-  const parties = avecFiche ? simsPartiesDe(entrees, ficheLue, debutMin) : []
+
+  // Les SIM parties (spec 2026-12-07) : retirées de la fiche, ou déplacées
+  // depuis elle, d'après le journal des SIM.
+  // ⚠ LU SEULEMENT QUAND IL PEUT SERVIR (relecture du plan 6, I1 : le quota).
+  //   Oxygen filtre presque chaque lecture par `codes` ; relire le journal à
+  //   chacune doublait son coût. Il n'est lu que sur la première page d'une
+  //   liaison active — Oxygen y prend `anciennesSims` — ou quand un code
+  //   demandé, une ligne ou une non terminée de la page porte un code
+  //   qu'aucune SIM de la fiche ne porte.
+  const horsFiche = (code) => chiffres(code) !== '' && !simDeCode(ficheLue, code)
+  const journalUtile = avecNom || (codes !== null && (
+    codes.some(horsFiche) || [...brouillons.docs, ...page.docs].some((d) => horsFiche(d.data()?.code))
+  ))
+  const parties = journalUtile ? simsPartiesDe(await departsDuJournal(db, liaison.clientId), ficheLue, debutMin) : []
 
   // Les SIM visées (v6 §10.3). Une ligne au code d'aucune SIM de la fiche est
   // comptée à la principale ; un code qui n'est pas sur la fiche ne vise rien.
@@ -907,7 +925,7 @@ async function demander(corps, { db, Timestamp, maintenant, oxygen }) {
  * Le document d'une demande, en attente : celle d'une opération comme celle
  * d'un remboursement (`enPlus` : nature, cible, mode).
  */
-function nouvelleDemande({ oxygen, ids, liaison, fiche, code, boutiqueId, boutique, heure, Timestamp, sens, reseau, montant, saisieLe, v11 = {}, ...enPlus }) {
+function nouvelleDemande({ oxygen, ids, liaison, fiche, code, boutiqueId, boutique, heure, Timestamp, sens, reseau, montant, saisieLe, v11 = {}, secours = null, ...enPlus }) {
   return {
     distributeurId: oxygen.distributeurId,
     compteOxygen: ids.compteOxygen,
@@ -915,7 +933,9 @@ function nouvelleDemande({ oxygen, ids, liaison, fiche, code, boutiqueId, boutiq
     clientId: liaison.clientId,
     // Une copie, pour que l'écran de la caisse n'ait pas à lire la fiche de
     // chaque demande. La fiche fait foi à la validation.
-    agent: { nom: fiche.get('nom') ?? '', prenom: fiche.get('prenom') ?? '', code },
+    // `secours` : la fiche n'existe plus (sa dernière SIM est partie, spec
+    // 2026-12-07) ; le nom vient alors de la ligne visée.
+    agent: { nom: fiche.get('nom') ?? secours?.nom ?? '', prenom: fiche.get('prenom') ?? secours?.prenom ?? '', code },
     boutiqueId,
     boutiqueNom: boutique.get('name') ?? '',
     sens,
@@ -1047,9 +1067,13 @@ async function rembourser(corps, { db, Timestamp, maintenant, oxygen }) {
     const reseau = ligne.reseau || STORE_NETWORKS[0]
     const designee = codeDuRemboursement(fiche.exists ? fiche.data() : null, ligne, reseau, v11.code)
     if (designee.refus) return refus(designee.refus)
+    // ⚠ FICHE SUPPRIMÉE (sa dernière SIM partie) : l'ancien crédit se rembourse
+    //   encore (spec 2026-12-07, décision 4). La caissière lit alors le nom et
+    //   le code de la ligne elle-même, au lieu d'une demande sans nom ni code.
+    const secours = fiche.exists ? null : { nom: ligne.client?.nom ?? '', prenom: ligne.client?.prenom ?? '' }
     const donnees = nouvelleDemande({
-      oxygen, ids, liaison, fiche, boutiqueId, boutique, heure, Timestamp,
-      code: designee.code,
+      oxygen, ids, liaison, fiche, boutiqueId, boutique, heure, Timestamp, secours,
+      code: designee.code || (fiche.exists ? '' : chiffres(ligne.code)),
       sens: 'depot', reseau, montant: corps.montant, saisieLe: corps.saisieLe,
       nature: NATURES_DEMANDE.REMBOURSEMENT, cibleId: operationId, mode: corps.mode, v11,
     })
