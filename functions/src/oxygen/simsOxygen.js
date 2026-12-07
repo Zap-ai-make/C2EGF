@@ -110,3 +110,56 @@ export function refusDeNom(fiche, autresFiches) {
   if (autresFiches.some((autre) => !memeNom(fiche, autre))) return 'autre_nom'
   return autresFiches.length > 0 ? 'fiche_double' : null
 }
+
+/** Les identifiants des SIM d'une fiche, en chiffres seuls ; aucun pour une fiche absente. */
+const identifiantsDe = (fiche) => new Set(
+  (fiche ? codesDeFiche(fiche) : []).flatMap((entree) => [entree.code, entree.numero]).filter(Boolean),
+)
+
+/**
+ * Deux fiches portent-elles une même SIM — un code ou un numéro en commun ?
+ * C'est ce qui justifie de fermer la liaison de l'autre fiche dans `relier`
+ * (spec 2026-12-07) : une liaison dont la fiche ne porte plus la SIM n'a plus
+ * rien à céder.
+ */
+export function partageUneSim(ficheA, ficheB) {
+  const deA = identifiantsDe(ficheA)
+  return [...identifiantsDe(ficheB)].some((identifiant) => deA.has(identifiant))
+}
+
+/**
+ * Les SIM parties d'une fiche (spec 2026-12-07) : retirées, ou déplacées vers
+ * une autre fiche, depuis `depuisMs`. Oxygen les montre grisées, avec leurs
+ * anciennes opérations.
+ *
+ * ⚠ UNE SIM REVENUE N'EST PAS PARTIE. Retirée puis rajoutée, elle est sur la
+ *   fiche : ses lignes comptent à elle, pas à une ombre.
+ *
+ * @param {{avant: {codeAgent?: string, numeroAgent?: string}, heureMs: number}[]} entrees
+ *   les retraits et les déplacements du journal `journalSims`
+ * @param {object|null} fiche  la fiche actuelle ; `null` si elle n'existe plus
+ * @param {number} depuisMs    le début des périodes du compte sur la fiche
+ * @returns {{code?: string, numero?: string, partieLe: number}[]}  la plus récente d'abord
+ */
+export function simsPartiesDe(entrees = [], fiche = null, depuisMs = 0) {
+  const actuels = identifiantsDe(fiche)
+  const parSim = new Map()
+  for (const { avant, heureMs } of entrees) {
+    if (!Number.isFinite(heureMs) || heureMs < depuisMs) continue
+    const code = enCodeSim(avant?.codeAgent)
+    const numero = enCodeSim(avant?.numeroAgent)
+    if (!code && !numero) continue
+    if (actuels.has(code) || actuels.has(numero)) continue
+    const cle = `${code}|${numero}`
+    if ((parSim.get(cle)?.partieLe ?? -Infinity) >= heureMs) continue
+    parSim.set(cle, { ...(code ? { code } : {}), ...(numero ? { numero } : {}), partieLe: heureMs })
+  }
+  return [...parSim.values()].sort((a, b) => b.partieLe - a.partieLe)
+}
+
+/** La SIM partie dont le code ou le numéro, en chiffres seuls, est `code` ; `null` sinon. */
+export function simPartieDe(parties, code) {
+  const enChiffres = chiffres(code)
+  if (!enChiffres) return null
+  return parties.find((partie) => partie.code === enChiffres || partie.numero === enChiffres) ?? null
+}
