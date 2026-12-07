@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import PageHeader from '../ui/PageHeader'
 import { useClients } from '../../hooks/useClients'
-import { MAX_SIMS, appliquerGeste, porteurAilleurs, porteurDe, simsDe } from '../../utils/simsFiche.js'
+import { MAX_SIMS, appliquerGeste, estMultiSim, porteurAilleurs, porteurDe, simsDe } from '../../utils/simsFiche.js'
 import DeplacerSim, { SimDeplacee } from './DeplacerSim'
 
 /**
@@ -73,6 +73,13 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
   // Figées à l'ouverture : voir l'en-tête.
   const [depart] = useState(() => personneDe(fiche))
   const [simsDepart] = useState(() => simsDe(fiche))
+  // ⚠ LA CARTE D'UNE FICHE SANS CODE NI NUMÉRO N'EST PAS UNE SIM (plan 7). La
+  //   remplir AJOUTE la première SIM de la fiche ; « modifier principale »
+  //   serait refusé dès qu'une SIM a été déplacée ici entre-temps, la fiche
+  //   n'ayant plus de « principale » (relecture du plan 7, M-2).
+  const [ficheSansSim] = useState(() => (
+    !estMultiSim(fiche) && simsDepart.length === 1 && !simsDepart[0].codeAgent && !simsDepart[0].numeroAgent
+  ))
 
   const [personne, setPersonne] = useState(depart)
   const [sims, setSims] = useState(() => simsDepart.map((sim) => ({ id: sim.id, ...champsDeSim(sim) })))
@@ -117,6 +124,15 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
     return Object.fromEntries(CHAMPS_SIM.filter((c) => sim[c] !== (avant[c] ?? '')).map((c) => [c, sim[c]]))
   }
 
+  /** Le geste d'une SIM de la fiche, ou null si elle n'a pas changé. */
+  const gesteDe = (sim) => {
+    const changes = changesDe(sim)
+    if (Object.keys(changes).length === 0) return null
+    return ficheSansSim
+      ? { action: 'ajouter', clientId: fiche.id, sim: champsDeSim(sim) }
+      : { action: 'modifier', clientId: fiche.id, simId: sim.id, sim: changes }
+  }
+
   // ⚠ CHAQUE GESTE EST ESSAYÉ ICI AVEC LA JUMELLE DU SERVEUR (revue finale,
   //   I3) : ce qu'il refuserait est dit sous le groupe, et bloque Enregistrer,
   //   au lieu de partir en file pour être refusé une fois le formulaire fermé.
@@ -132,9 +148,9 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
   }
   const erreursSaisie = new Map()
   for (const sim of sims) {
-    const changes = changesDe(sim)
-    if (Object.keys(changes).length === 0) continue
-    const message = erreurDe({ action: 'modifier', simId: sim.id, sim: changes })
+    const geste = gesteDe(sim)
+    if (!geste) continue
+    const message = erreurDe(geste.action === 'ajouter' ? { ...geste, simId: `essai-${sim.id}`, dateAjout: '' } : geste)
     if (message) erreursSaisie.set(sim.id, message)
   }
   for (const nouvelle of nouvelles) {
@@ -168,10 +184,8 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
       const changes = personneChangee(personne, depart)
       if (Object.keys(changes).length > 0) await editClient(fiche.id, changes)
       for (const sim of sims) {
-        const changes = changesDe(sim)
-        if (Object.keys(changes).length > 0) {
-          await commandeSim({ action: 'modifier', clientId: fiche.id, simId: sim.id, sim: changes })
-        }
+        const geste = gesteDe(sim)
+        if (geste) await commandeSim(geste)
       }
       for (const nouvelle of nouvelles) {
         if (CHAMPS_SIM.every((c) => !nouvelle[c].trim())) continue

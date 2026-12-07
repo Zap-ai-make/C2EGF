@@ -206,6 +206,9 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
       })
       showToast('Client enregistré avec succès', 'success')
       setFormData(EMPTY_CLIENT_FORM)
+      // Un écran qui ne se ferme pas retrouve un formulaire vide : le message
+      // ne masque pas l'alerte de la saisie suivante (relecture du plan 7, M-6).
+      setDeplacee(null)
     } catch (error) {
       console.error('Erreur formulaire client:', error)
       setDeplacee(null)
@@ -395,7 +398,9 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
                 <button
                   type="button"
                   onClick={() => onOuvrirFiche(doublonAgent.existant)}
-                  className="rounded bg-brand-500 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                  // Pendant une création, la fiche ouverte perdrait la SIM sous les yeux (M-6).
+                  disabled={isSubmitting}
+                  className="rounded bg-brand-500 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-600 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
                 >
                   Ouvrir sa fiche pour la modifier
                 </button>

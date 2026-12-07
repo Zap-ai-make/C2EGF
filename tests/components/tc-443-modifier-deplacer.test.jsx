@@ -73,4 +73,22 @@ describe('TC-443 — déplacer depuis Modifier la fiche', () => {
     await screen.findByText('SIM 3981120 déplacée depuis la fiche de KONÉ Ali.')
     expect(screen.getByRole('button', { name: '+ Ajouter une SIM' })).toBeDisabled()
   })
+
+  it('[TC-443-04] fiche sans code : la case remplie part en « ajouter », même après une SIM déplacée ici (relecture du plan 7, M-2)', async () => {
+    const VIDE = { id: 'v', nom: 'SANOU', prenom: 'Issa', registeredStoreId: 'store-b', registeredStoreName: 'C2EGF 10YAAR' }
+    FICHES = [VIDE, ALI]
+    const { rerender } = render(<ModifierFiche fiche={VIDE} focus={null} onFermer={vi.fn()} />)
+    taper(groupes()[0], 'Code agent', '2222222')
+
+    // Une SIM déplacée ici entre-temps : la fiche porte [n1], « principale » n'existe plus.
+    const apres = appliquerGeste(VIDE, { action: 'ajouter', simId: 'n1', sim: { codeAgent: '1111111' }, dateAjout: '07/12/2026' }, { boutique: { storeId: 'store-b', storeName: 'B' } }).fiche
+    FICHES = [apres, ALI]
+    rerender(<ModifierFiche fiche={apres} focus={null} onFermer={vi.fn()} />)
+
+    expect(screen.queryByText('Cette SIM n’est plus sur la fiche.')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
+    await waitFor(() => expect(commandeSim).toHaveBeenCalledWith({
+      action: 'ajouter', clientId: 'v', sim: { codeAgent: '2222222', numeroAgent: '', localite: '', agentCommercial: '' },
+    }))
+  })
 })

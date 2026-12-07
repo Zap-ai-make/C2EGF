@@ -170,19 +170,29 @@ export function ClientsProvider({ children }) {
       const deplacementVers = (fiche) => ({
         action: 'deplacer',
         clientId: fiche.id,
-        ...simDe,
+        sourceId: simDe.sourceId,
+        sourceSimId: simDe.sourceSimId,
         sim: { localite: donnees.localite ?? '', agentCommercial: donnees.agentCommercial ?? '' },
       })
+      // ⚠ AVEC LA SIM, LA FICHE RENDUE EST UNE LIGNE (`lignesSim`), comme celles
+      //   que la saisie choisit : la transaction la recopie telle quelle, et la
+      //   liste des SIM n'a rien à y faire (relecture du plan 7, M-1).
+      const enLigne = (fiche) => lignesSim([fiche])[0]
       // La liste se met à jour par onSnapshot ; la fiche RENDUE sert à qui doit
       // la reprendre tout de suite (la transaction qui vient de la créer).
-      // Sans file (pas une caisse), la fiche est créée d'abord : son
-      // identifiant vient du serveur, et le déplacement ne s'essaie qu'après.
       if (envois?.disponible !== true) {
+        // Sans file, l'identifiant vient du serveur : le déplacement s'essaie
+        // d'abord sur une fiche d'essai — ses refus ne dépendent pas de
+        // l'identifiant —, puis pour de bon sur la fiche créée.
+        if (simDe) {
+          const essai = { ...donnees, id: 'fiche-a-creer' }
+          preparerSim(deplacementVers(essai), [essai, ...clientsAffiches])
+        }
         const cree = await firestoreService.addClient(donnees)
         if (!simDe) return cree
         const deplacement = preparerSim(deplacementVers(cree), [cree, ...clientsAffiches])
         await envoyerSim(deplacement)
-        return deplacement.cible
+        return enLigne(deplacement.cible)
       }
 
       // Par la file d'envoi (lot G3b). Hors ligne, le serveur ne peut pas dire
@@ -203,7 +213,7 @@ export function ClientsProvider({ children }) {
       await envois.soumettre(CLIENT, charge, { id })
       if (!deplacement) return nouvelle
       await envoyerSim(deplacement)
-      return { ...deplacement.cible, enAttente: true }
+      return { ...enLigne(deplacement.cible), enAttente: true }
     } catch (error) {
       console.error('Client creation error:', error)
       setError(error.message)

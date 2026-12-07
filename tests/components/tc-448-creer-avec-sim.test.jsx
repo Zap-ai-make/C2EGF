@@ -126,6 +126,22 @@ describe('TC-448 — le bouton dans ClientForm', () => {
     expect(screen.queryByTestId('sim-deplacee')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: BOUTON })).toBeEnabled()
   })
+
+  it('[TC-448-09] pendant la création, « Ouvrir sa fiche » ne part pas sur la fiche qui perd la SIM (relecture du plan 7, M-6)', () => {
+    afficher({ onSubmit: vi.fn(() => new Promise(() => {})) })
+    remplir('4082311')
+    fireEvent.click(screen.getByRole('button', { name: BOUTON }))
+    expect(screen.getByRole('button', { name: 'Ouvrir sa fiche pour la modifier' })).toBeDisabled()
+  })
+
+  it('[TC-448-10] un écran qui reste ouvert après la création retrouve un formulaire vide, sans le message (M-6)', async () => {
+    afficher({ onSubmit: vi.fn(async (_donnees, options) => { await options.avantFermeture() }) })
+    remplir('4082311')
+    fireEvent.click(screen.getByRole('button', { name: BOUTON }))
+    expect(await screen.findByTestId('sim-deplacee')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByTestId('sim-deplacee')).not.toBeInTheDocument(), { timeout: 3000 })
+    expect(screen.getByLabelText('Code agent')).toHaveValue('')
+  })
 })
 
 describe('TC-448 — les trois écrans qui créent une fiche', () => {

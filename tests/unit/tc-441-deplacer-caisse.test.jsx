@@ -21,6 +21,7 @@ const service = vi.hoisted(() => ({
   subscribeToClients: vi.fn(),
   migrateLocalStorageData: vi.fn(async () => true),
   nouvelIdClient: vi.fn(() => 'f-neuve'),
+  addClient: vi.fn(async (donnees) => ({ id: 'f-serveur', ...donnees })),
 }))
 vi.mock('../../src/services/firestore.js', () => ({ firestoreService: service, normaliserChampsAgent: () => ({}) }))
 vi.mock('../../src/services/firestore', () => ({ firestoreService: service, normaliserChampsAgent: () => ({}) }))
@@ -71,6 +72,7 @@ const op = (id, commande) => ({
 })
 
 beforeEach(() => {
+  service.addClient.mockClear()
   executerCommandeSim.mockReset()
   executerCommandeSim.mockResolvedValue({ success: true })
 })
@@ -136,8 +138,40 @@ describe('TC-441 — déplacer depuis la caisse', () => {
     })
     expect(geste).toMatchObject({ nomClient: 'SANOU Issa', code: '4082157' })
 
-    expect(cree).toMatchObject({ id: 'f-neuve', codeAgent: '4082157', numeroAgent: '07123456', localite: 'Kossodo', enAttente: true })
-    expect(cree.sims).toHaveLength(1)
+    // Une LIGNE, comme celles que la saisie choisit : la transaction la recopie
+    // telle quelle (relecture du plan 7, M-1), donc ni `sims` ni `identifiantsAgent`.
+    expect(cree).toMatchObject({ id: 'f-neuve', codeAgent: '4082157', numeroAgent: '07123456', orange: '4082157', localite: 'Kossodo', enAttente: true })
+    expect(cree).not.toHaveProperty('sims')
+    expect(cree).not.toHaveProperty('identifiantsAgent')
+  })
+
+  it('[TC-441-07] sans file : le déplacement refusé sur l’appareil ne crée pas la fiche (relecture du plan 7, M-3)', async () => {
+    const lire = monter({ disponible: false, operations: [], soumettre: vi.fn() })
+    await waitFor(() => expect(lire().clients).toHaveLength(2))
+    await expect(lire().addClient(
+      { nom: 'SANOU', prenom: 'Issa', codeAgent: '4082157', numeroAgent: '' },
+      { simDe: { sourceId: 'f1', sourceSimId: 'nulle-part' } },
+    )).rejects.toMatchObject({ code: 'SIM_INCONNUE' })
+    expect(service.addClient).not.toHaveBeenCalled()
+  })
+
+  it('[TC-441-08] simDe ne porte que la SIM : un clientId glissé dedans ne détourne pas le déplacement (M-5)', async () => {
+    const soumettre = vi.fn(async () => {})
+    const lire = monter({ disponible: true, operations: [], soumettre })
+    await waitFor(() => expect(lire().clients).toHaveLength(2))
+    await lire().addClient({ nom: 'SANOU', prenom: 'Issa' }, { simDe: { sourceId: 'f1', sourceSimId: 'principale', clientId: 'f2', action: 'retirer' } })
+    expect(soumettre.mock.calls[1][1].commande).toMatchObject({ action: 'deplacer', clientId: 'f-neuve' })
+  })
+
+  it('[TC-441-09] hors connexion : la fiche en attente porte la SIM déplacée, la source ne l’a plus', async () => {
+    const operations = [
+      { id: 'f-neuve', type: CLIENT, charge: { donnees: { nom: 'SANOU', prenom: 'Issa', codeAgent: '', numeroAgent: '' } }, etat: EN_ATTENTE, creeLe: 1000, tentatives: 0, erreur: null },
+      op('o2', deplacement({ clientId: 'f-neuve', sourceSimId: 'principale' })),
+    ]
+    const lire = monter({ disponible: true, operations, soumettre: vi.fn() })
+    await waitFor(() => expect(lire().clients.map((c) => c.id)).toEqual(['f-neuve', 'f2']))
+    expect(lire().clients[0]).toMatchObject({ codeAgent: '4082157', numeroAgent: '07123456' })
+    expect(lire().clients[0].sims).toHaveLength(1)
   })
 
   it('[TC-441-06] le déplacement refusé sur l’appareil : rien ne part, ni la fiche ni la SIM', async () => {
