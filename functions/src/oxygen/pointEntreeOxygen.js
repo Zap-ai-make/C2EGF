@@ -58,7 +58,10 @@ import {
 } from './genererCodeLiaison.js'
 import { chiffres, cleVerrou, dansLesPeriodes, enMs, hacherCode, nomsAgentFiche, verifierCode } from './liaison.js'
 import { simsDe } from '../clients/simsFiche.js'
-import { FORMAT_CODE_SIM, clesVerrouDe, codesDeFiche, partageUneSim, refusDeNom, simDeCode, simDeLigne } from './simsOxygen.js'
+import {
+  FORMAT_CODE_SIM, clesVerrouDe, codesDeFiche, partageUneSim, refusDeNom, simDeCode, simDeLigne, simPartieDe, simsPartiesDe,
+} from './simsOxygen.js'
+import { COLLECTION_JOURNAL_SIMS } from '../clients/commandeSim.js'
 
 /** Le compte de service qui appelle, créé dans CE projet (docs/deployer-les-functions.md §8). */
 export const COMPTE_APPELANT = 'oxygen-appel'
@@ -182,6 +185,9 @@ function validerCurseurActivite(curseur) {
 
 /** Au plus, les SIM qu'un appel de `lireActivite` peut viser (contrat v6 §10.3). */
 const MAX_CODES_LUS = 20
+
+/** Les entrées du journal des SIM lues par requête : une fiche en a quelques-unes. */
+const LIMITE_JOURNAL_SIMS = 100
 
 /**
  * Les SIM que l'appelant veut lire (v6 §10.3) : de 1 à 20 identifiants, code
@@ -601,17 +607,38 @@ async function lireActivite(corps, { db, Timestamp, maintenant, oxygen }) {
   // La borne d'un premier remplissage parti de `depuis`, reprise du curseur
   // sur les pages suivantes.
   const debutMs = depuis ?? curseur?.debutMs ?? null
-  const [brouillons, page, fiche] = await Promise.all([
+  // Les SIM parties (spec 2026-12-07) : retirées de la fiche, ou déplacées
+  // depuis elle, d'après le journal des SIM. Deux petites lectures, seulement
+  // quand on rend la fiche ou qu'on filtre par SIM.
+  const avecFiche = avecNom || Boolean(codes)
+  const journalSims = db.collection(COLLECTION_JOURNAL_SIMS)
+  const [brouillons, page, fiche, retraits, departs] = await Promise.all([
     db.collectionGroup('drafts').where('clientId', '==', liaison.clientId).get(),
     lirePage({ db, Timestamp }, liaison.clientId, curseur, debutMin, debutAppelMs, debutMs),
-    avecNom || codes ? db.doc(`globalClients/${liaison.clientId}`).get() : null,
+    avecFiche ? db.doc(`globalClients/${liaison.clientId}`).get() : null,
+    avecFiche ? journalSims.where('clientId', '==', liaison.clientId).limit(LIMITE_JOURNAL_SIMS).get() : null,
+    avecFiche ? journalSims.where('sourceId', '==', liaison.clientId).limit(LIMITE_JOURNAL_SIMS).get() : null,
   ])
+
+  const ficheLue = fiche?.exists ? fiche.data() : null
+  const entrees = [
+    ...(retraits?.docs ?? []).map((d) => d.data()).filter((j) => j.action === 'retirer'),
+    ...(departs?.docs ?? []).map((d) => d.data()).filter((j) => j.action === 'deplacer'),
+  ].map((j) => ({ avant: j.avant, heureMs: enMs(j.heure) }))
+  const parties = avecFiche ? simsPartiesDe(entrees, ficheLue, debutMin) : []
 
   // Les SIM visées (v6 §10.3). Une ligne au code d'aucune SIM de la fiche est
   // comptée à la principale ; un code qui n'est pas sur la fiche ne vise rien.
-  const ficheLue = fiche?.exists ? fiche.data() : null
+  // ⚠ SAUF UNE SIM PARTIE (spec 2026-12-07) : ses anciennes lignes comptent à
+  //   elle, pas à la principale — Oxygen les montre sous la SIM grisée.
   const visees = codes ? new Set(codes.map((code) => simDeCode(ficheLue, code)?.id).filter(Boolean)) : null
-  const estVisee = (ligne) => !visees || visees.has(simDeLigne(ficheLue, ligne.code)?.id)
+  const partiesVisees = codes ? new Set(codes.map((code) => simPartieDe(parties, code)).filter(Boolean)) : null
+  const estVisee = (ligne) => {
+    if (!visees) return true
+    const partie = simPartieDe(parties, ligne.code)
+    if (partie) return partiesVisees.has(partie)
+    return visees.has(simDeLigne(ficheLue, ligne.code)?.id)
+  }
 
   const enLigne = (doc, source) => {
     const donnees = doc.data() ?? {}
@@ -642,6 +669,8 @@ async function lireActivite(corps, { db, Timestamp, maintenant, oxygen }) {
   return repondre({
     ok: true, nonTerminees, lignes, curseur: page.curseur, encore: page.encore,
     ...(avecNom && ficheLue ? { ...nomsAgentFiche(ficheLue), codes: codesDeFiche(ficheLue) } : {}),
+    // Les SIM parties, grisées chez Oxygen : même quand la fiche n'existe plus.
+    ...(avecNom ? { anciennesSims: parties } : {}),
   })
 }
 
