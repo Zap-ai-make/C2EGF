@@ -156,6 +156,17 @@ function validerIdentifiant(sim) {
 
 const avecSims = (fiche, sims) => ({ ...fiche, sims, ...miroirsDe(sims) })
 
+/**
+ * ⚠ UNE FICHE SANS CODE NI NUMÉRO N'A PAS DE SIM. `simsDe` lui prête une
+ *   principale vide ; la SIM qui arrive (ajoutée, ou déplacée vers une fiche
+ *   créée sans code — spec 2026-12-06, ajout du 2026-12-07) prend sa place au
+ *   lieu de s'ajouter derrière une carte vide, et garde la localité et le
+ *   commercial de la fiche quand elle n'en apporte pas.
+ */
+const caseVide = (fiche, sims) => (
+  !estMultiSim(fiche) && sims.length === 1 && !sims[0].codeAgent && !sims[0].numeroAgent ? sims[0] : null
+)
+
 function indexDe(sims, simId) {
   const index = sims.findIndex((sim) => sim.id === texte(simId))
   if (index < 0) throw refus('SIM_INCONNUE', 'Cette SIM n’est plus sur la fiche.')
@@ -174,14 +185,20 @@ export function appliquerGeste(fiche, geste, { boutique } = {}) {
   const sims = simsDe(fiche)
 
   if (geste?.action === 'ajouter') {
-    if (sims.length >= MAX_SIMS) throw refus('TROP_DE_SIM', `${MAX_SIMS} SIM au plus par fiche.`)
+    const vide = caseVide(fiche, sims)
+    const presentes = vide ? [] : sims
+    if (presentes.length >= MAX_SIMS) throw refus('TROP_DE_SIM', `${MAX_SIMS} SIM au plus par fiche.`)
     const simId = texte(geste.simId)
-    if (!simId || sims.some((sim) => sim.id === simId)) {
+    if (!simId || presentes.some((sim) => sim.id === simId)) {
       throw refus('SIM_INVALIDE', 'Identifiant de SIM invalide.')
     }
     const champs = champsSaisis(geste.sim)
     validerChamps(champs)
     enChiffresSeuls(champs)
+    if (vide) {
+      champs.localite = champs.localite || vide.localite
+      champs.agentCommercial = champs.agentCommercial || vide.agentCommercial
+    }
     const apres = simPropre({
       ...champs,
       id: simId,
@@ -190,7 +207,7 @@ export function appliquerGeste(fiche, geste, { boutique } = {}) {
       dateAjout: geste.dateAjout,
     })
     validerIdentifiant(apres)
-    return { fiche: avecSims(fiche, [...sims, apres]), avant: null, apres }
+    return { fiche: avecSims(fiche, [...presentes, apres]), avant: null, apres }
   }
 
   if (geste?.action === 'modifier') {

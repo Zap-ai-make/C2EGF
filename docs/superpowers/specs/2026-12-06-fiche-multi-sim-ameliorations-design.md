@@ -71,8 +71,9 @@ Localité    [Tanghin       ]   Commercial [ B    ]
   modifiée vers un code pris garde l'alerte seule — y déplacer remplacerait une
   SIM par une autre, ce que personne n'a demandé ; choix du plan 5). Jamais
   quand le porteur est la fiche ouverte elle-même. L'alerte garde son texte
-  actuel, déjà testé : « Cette SIM est déjà sur la fiche de KONÉ Ali. » Pas à la création d'une
-  fiche (`ClientForm`), qui garde son refus de doublon.
+  actuel, déjà testé : « Cette SIM est déjà sur la fiche de KONÉ Ali. » À la
+  création d'une fiche aussi (`ClientForm`) : voir « Créer la fiche avec cette
+  SIM » plus bas (ajout du 2026-12-07).
 - **Un clic, tout de suite** : le bouton envoie le geste, sans attendre
   « Enregistrer » ; la file d'envoi l'applique d'abord sur l'appareil (les
   deux fiches), puis au serveur.
@@ -98,6 +99,32 @@ Localité    [Tanghin       ]   Commercial [ B    ]
   la liste des SIM de cette fiche (environ 400 ms). Sans mouvement (réglage du
   système), elle apparaît simplement.
 
+### Créer la fiche avec cette SIM (ajout du 2026-12-07)
+
+L'utilisateur a voulu le déplacement dès la création d'une fiche (« Ajouter un
+client »), d'abord laissé hors du plan 5 ; il a accepté cette proposition le
+2026-12-07 (« vas y avec ta proposition »).
+
+- **Où** : sous l'alerte de doublon de `ClientForm`, en création seulement
+  (jamais en modification). Un bouton « Créer la fiche avec cette SIM », à
+  côté de « Ouvrir sa fiche pour la modifier ». Si c'est la dernière SIM de
+  l'autre fiche, la même phrase qu'ailleurs : « La fiche de X sera supprimée. »
+- **Un clic** : le nom et le prénom sont contrôlés comme à l'enregistrement ;
+  la fiche part SANS code ni numéro agent, puis la SIM entière y est déplacée
+  (geste `deplacer`, la localité et le commercial tapés remplacent ceux de la
+  SIM). Deux envois, dans cet ordre, par la file : hors connexion aussi.
+- **Le déplacement est essayé avant d'envoyer la fiche** : refusé sur
+  l'appareil, rien ne part. Refusé plus tard par le serveur (la SIM partie
+  ailleurs entre-temps), la fiche reste créée sans SIM, et la liste des envois
+  le dit.
+- **L'animation** : le message « SIM … déplacée depuis la fiche de X. » glisse
+  à la place de l'alerte, environ 600 ms, puis la fenêtre se ferme comme après
+  un enregistrement.
+- **Une fiche sans code ni numéro qui reçoit une SIM** (ajoutée ou déplacée) :
+  cette SIM devient sa première, au lieu de s'ajouter derrière une carte vide.
+  Vaut aussi pour les vieilles fiches sans code, et côté serveur
+  (`commandeSim`, déjà au §11 du déploiement).
+
 ### Nettoyage
 
 - `TableRow` : plus de bouton « Modifier » dans le tableau des clients (caisse).
@@ -116,7 +143,6 @@ Localité    [Tanghin       ]   Commercial [ B    ]
 
 ## Non-objectifs
 
-- Déplacer depuis le formulaire de création d'une fiche.
 - Demander une validation du patron avant un déplacement.
 - L'historique de la SIM (plan 2).
 

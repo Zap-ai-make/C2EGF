@@ -166,4 +166,12 @@ describe('TC-440 — déplacer une SIM', () => {
     expect((await lire('f1')).sims).toHaveLength(3)
     expect(await journaux()).toHaveLength(1)
   })
+
+  it('[TC-440-09] vers une fiche créée sans code (« Créer la fiche avec cette SIM ») : la SIM devient sa première', async () => {
+    await db.doc('globalClients/f4').set({ nom: 'SANOU', prenom: 'Issa', codeAgent: '', numeroAgent: '', registeredStoreId: 'store-b', registeredStoreName: 'C2EGF 10YAAR' })
+    await deplacer('u-b', { clientId: 'f4' })
+    const issa = await lire('f4')
+    expect(issa.sims.map((s) => s.id)).toEqual(['n1'])
+    expect(issa).toMatchObject({ codeAgent: '4082311', localite: 'Tanghin', identifiantsAgent: ['4082311'] })
+  })
 })

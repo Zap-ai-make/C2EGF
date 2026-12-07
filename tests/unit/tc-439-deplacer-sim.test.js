@@ -101,6 +101,22 @@ describe('TC-439 — les vieilles valeurs', () => {
   })
 })
 
+describe('TC-439 — une fiche sans code ni numéro (ajout du 2026-12-07)', () => {
+  // Telle que « Créer la fiche avec cette SIM » l'envoie, ou une vieille fiche sans code.
+  const SANS_CODE = Object.freeze({ nom: 'SANOU', prenom: 'Issa', codeAgent: '', numeroAgent: '', localite: 'Kossodo', registeredStoreId: 'store-b', registeredStoreName: 'C2EGF 10YAAR' })
+
+  it('[TC-439-08] la SIM ajoutée ou déplacée devient sa première, pas une deuxième derrière une carte vide', () => {
+    const ajoutee = appliquerGeste(SANS_CODE, ajout('s1', { codeAgent: '5550001' }), { boutique: BOUTIQUE }).fiche
+    expect(simsDe(ajoutee).map((s) => s.id)).toEqual(['s1'])
+    // La localité de la fiche, que la SIM n'apporte pas, n'est pas perdue.
+    expect(ajoutee).toMatchObject({ codeAgent: '5550001', orange: '5550001', localite: 'Kossodo', identifiantsAgent: ['5550001'] })
+
+    const r = deplacerSim(troisSim(), SANS_CODE, geste(), { boutique: BOUTIQUE })
+    expect(simsDe(r.cible).map((s) => s.id)).toEqual(['n1'])
+    expect(r.cible).toMatchObject({ codeAgent: '4082311', localite: 'Tanghin', identifiantsAgent: ['4082311'] })
+  })
+})
+
 describe('TC-439 — porteurAilleurs', () => {
   it('[TC-439-06] le porteur d’une autre fiche, derniere selon son nombre de SIM ; null pour une SIM sœur de la fiche ouverte', () => {
     const moussa = { id: 'moussa', ...troisSim() }
