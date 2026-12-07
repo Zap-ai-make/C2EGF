@@ -428,10 +428,13 @@ affiche « Patron » ou « Awa Ouédraogo · Gérante ».
 
 Spec : `docs/superpowers/specs/2026-12-06-fiche-multi-sim-ameliorations-design.md`.
 `commandeSim` gagne l'action `deplacer` : toute caissière fait passer une SIM
-de la fiche d'une autre personne à la fiche ouverte, en une transaction. La
-fenêtre « Ajouter une SIM », le bouton « Déplacer vers cette fiche », et le
-retrait de « Modifier » du tableau et du code de liaison de l'historique sont
-dans le front.
+de la fiche d'une autre personne à la fiche ouverte, en une transaction. Une
+fiche sans code ni numéro qui reçoit une SIM (ajoutée ou déplacée) en fait sa
+première, au lieu de l'ajouter derrière une carte vide (plan 7). La fenêtre
+« Ajouter une SIM », le bouton « Déplacer vers cette fiche », le bouton
+« Créer la fiche avec cette SIM » d'« Ajouter un client » (la fiche part sans
+code, puis la SIM y est déplacée), et le retrait de « Modifier » du tableau et
+du code de liaison de l'historique sont dans le front.
 
 **Prérequis : le §9 fait** (règles, `commandeSim`, front du plan 1), et le
 **§12 fait d'abord** (`pointEntreeOxygen`) : sans lui, quand le nouveau
@@ -449,7 +452,9 @@ ses autres SIM comprises. Les règles et les index ne changent pas.
 2. **La sonde** du §9, étape 3 : `204`.
 3. **Le front**, puis **recharger tous les postes caisse**. Un poste non
    rechargé ne propose pas de déplacer et garde « Modifier » dans le tableau ;
-   il ne casse rien.
+   il ne casse rien. Le front de « Créer la fiche avec cette SIM » exige la
+   `commandeSim` du plan 7 : une plus ancienne ajouterait la SIM derrière une
+   carte vide sur la fiche neuve.
 
    ⚠ JAMAIS LE FRONT AVANT LA FUNCTION. L'ancienne `commandeSim` refuse les
    champs `sourceId`/`sourceSimId` (« champs non autorisés »), et la file
