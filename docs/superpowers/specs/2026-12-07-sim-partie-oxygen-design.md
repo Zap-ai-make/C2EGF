@@ -1,7 +1,8 @@
 # Une SIM qui quitte la fiche d'un agent relié à Oxygen
 
 Statut : design court ; l'utilisateur a demandé le 2026-12-06 « fonce avec tes
-propositions ». Suite de `2026-12-06-fiche-multi-sim-ameliorations-design.md`
+propositions ». Construit le 2026-12-07 sur `feat/sim-ameliorations` (plan 6),
+non déployé (docs/deployer-les-functions.md §12). Suite de `2026-12-06-fiche-multi-sim-ameliorations-design.md`
 (plan 5, déplacer une SIM).
 
 ## Pourquoi

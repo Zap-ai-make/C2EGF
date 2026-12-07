@@ -433,8 +433,10 @@ fenêtre « Ajouter une SIM », le bouton « Déplacer vers cette fiche », et l
 retrait de « Modifier » du tableau et du code de liaison de l'historique sont
 dans le front.
 
-**Prérequis : le §9 fait** (règles, `commandeSim`, front du plan 1). Les règles,
-les index et Oxygen ne changent pas.
+**Prérequis : le §9 fait** (règles, `commandeSim`, front du plan 1), et le
+**§12 fait d'abord** (`pointEntreeOxygen`) : sans lui, quand le nouveau
+titulaire d'une SIM déplacée relie son app, la liaison de l'ancien est coupée,
+ses autres SIM comprises. Les règles et les index ne changent pas.
 
 **Dans cet ordre, un soir, quand personne ne saisit :**
 
@@ -459,6 +461,29 @@ les index et Oxygen ne changent pas.
 4. **Prévenir Oxygen** : une SIM peut désormais changer de fiche ; ses
    opérations suivantes vont à la nouvelle, et une fiche qui perd sa dernière
    SIM disparaît. Rien ne change au contrat.
+
+---
+
+## 12. Une SIM partie ne coupe pas l'agent : `pointEntreeOxygen` (plan 6)
+
+Spec : `docs/superpowers/specs/2026-12-07-sim-partie-oxygen-design.md`. Le
+verrou de `relier` ne ferme plus la liaison d'un agent dont une SIM est partie
+(déplacée ou retirée) ; `lireActivite` rend ses SIM parties (`anciennesSims`)
+et leurs anciennes lignes. Additif pour Oxygen.
+
+**À faire AVANT le §11** (ou le même soir, avant `commandeSim`) :
+
+1. **`pointEntreeOxygen` seule** (guillemets autour de `--only`, §1 ;
+   découverte à 120 s, §2) :
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:pointEntreeOxygen" --project production
+   ```
+2. **Sonder sans jeton** : la commande `curl` de `pointEntreeOxygen` (§8,
+   étape 4) doit répondre `403`.
+3. **Prévenir Oxygen** : `anciennesSims` arrive sur la première page de
+   `lireActivite` ; l'app grise ces SIM et annonce « Cette SIM ne vous
+   appartient plus depuis le … ». Aucun front CRM, aucune règle.
 
 ---
 
