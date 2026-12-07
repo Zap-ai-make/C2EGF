@@ -3,9 +3,14 @@ import PageHeader from './ui/PageHeader'
 import { useToast } from '../hooks/useToast'
 import { getStorageKey } from '../config/clientIsolation'
 import { champsAgent, libelleAgent, trouverFicheAgent, messageFicheExistante } from '../utils/agentFields.js'
+import { porteurAilleurs } from '../utils/simsFiche.js'
 import { ClientsContext } from '../context/ClientsContext.jsx'
 import { AuthContext } from '../context/AuthContext'
 import Toast from './Toast'
+import { SimDeplacee, nomDeFiche } from './clients/DeplacerSim.jsx'
+
+// Le temps de voir la SIM arriver, mouvement ou pas : rien n'attend l'animation.
+const FERMETURE_MS = 600
 
 const EMPTY_CLIENT_FORM = {
   nom: '',
@@ -128,6 +133,88 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
     return null
   }, [codeAgentSaisi, numeroAgentSaisi, clientsConnus, initialData?.id])
 
+  /**
+   * « Créer la fiche avec cette SIM » (spec 2026-12-06, ajout du 2026-12-07) :
+   * la SIM tapée est sur la fiche d'une autre personne. En création seulement —
+   * une fiche ouverte en modification garde l'alerte seule.
+   */
+  const porteur = useMemo(
+    () => (initialData || !doublonAgent
+      ? null
+      : porteurAilleurs(clientsConnus ?? [], { codeAgent: codeAgentSaisi, numeroAgent: numeroAgentSaisi }, null)),
+    [initialData, doublonAgent, clientsConnus, codeAgentSaisi, numeroAgentSaisi],
+  )
+  const [deplacee, setDeplacee] = useState(null)
+
+  /** Les données à envoyer, ou `null` après avoir dit ce qui ne va pas. */
+  const donneesAEnvoyer = () => {
+    // Validation alignée sur validClient() de firestore.rules (nom/prenom : 2-50 caractères)
+    if (!formData.nom || !formData.prenom) {
+      showToast('Le nom et le prénom sont obligatoires', 'error')
+      return null
+    }
+    if (formData.nom.length < 2) {
+      showToast('Le nom doit comporter au moins 2 caractères', 'error')
+      return null
+    }
+    if (formData.nom.length > 50) {
+      showToast('Le nom ne peut pas dépasser 50 caractères', 'error')
+      return null
+    }
+    if (formData.prenom.length < 2) {
+      showToast('Le prénom doit comporter au moins 2 caractères', 'error')
+      return null
+    }
+    if (formData.prenom.length > 50) {
+      showToast('Le prénom ne peut pas dépasser 50 caractères', 'error')
+      return null
+    }
+
+    // Les autres numéros, au format de `numeroPersonnel` (règle `validAutresNumeros`) :
+    // refusés ici, pas après l'envoi par les règles (revue finale, I4).
+    const malForme = formData.autresNumerosPersonnels
+      .findIndex((numero) => numero.trim() !== '' && !NUMERO_PERSONNEL_VALIDE.test(numero.trim()))
+    if (malForme >= 0) {
+      showToast(`Numéro personnel ${malForme + 2} invalide.`, 'error')
+      return null
+    }
+
+    // Les autres numéros : seulement ceux qui sont remplis, et la clé absente
+    // s'il n'y en a aucun — une fiche sans eux reste exactement celle d'avant.
+    const { autresNumerosPersonnels, ...donnees } = formData
+    const autres = autresNumerosPersonnels.map((n) => n.trim()).filter(Boolean)
+    return autres.length > 0 ? { ...donnees, autresNumerosPersonnels: autres } : donnees
+  }
+
+  /**
+   * La fiche part sans code, puis la SIM y est déplacée (`addClient`, option
+   * `simDe`). L'écran qui a ouvert le formulaire attend `avantFermeture` avant
+   * de se fermer : le message de la SIM arrivée a le temps de se voir.
+   */
+  const creerAvecLaSim = async () => {
+    const aEnvoyer = donneesAEnvoyer()
+    if (!aEnvoyer || !porteur) return
+    const arrivee = { code: porteur.sim.codeAgent || porteur.sim.numeroAgent, nom: nomDeFiche(porteur.fiche) }
+    try {
+      setIsSubmitting(true)
+      await onSubmit(aEnvoyer, {
+        simDe: { sourceId: porteur.fiche.id, sourceSimId: porteur.sim.id },
+        avantFermeture: () => {
+          setDeplacee(arrivee)
+          return new Promise((resolve) => { setTimeout(resolve, FERMETURE_MS) })
+        },
+      })
+      showToast('Client enregistré avec succès', 'success')
+      setFormData(EMPTY_CLIENT_FORM)
+    } catch (error) {
+      console.error('Erreur formulaire client:', error)
+      setDeplacee(null)
+      showToast(error.message || 'Impossible d’enregistrer le client', 'error')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
 
@@ -139,42 +226,8 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
       return
     }
 
-    // Validation alignée sur validClient() de firestore.rules (nom/prenom : 2-50 caractères)
-    if (!formData.nom || !formData.prenom) {
-      showToast('Le nom et le prénom sont obligatoires', 'error')
-      return
-    }
-    if (formData.nom.length < 2) {
-      showToast('Le nom doit comporter au moins 2 caractères', 'error')
-      return
-    }
-    if (formData.nom.length > 50) {
-      showToast('Le nom ne peut pas dépasser 50 caractères', 'error')
-      return
-    }
-    if (formData.prenom.length < 2) {
-      showToast('Le prénom doit comporter au moins 2 caractères', 'error')
-      return
-    }
-    if (formData.prenom.length > 50) {
-      showToast('Le prénom ne peut pas dépasser 50 caractères', 'error')
-      return
-    }
-
-    // Les autres numéros, au format de `numeroPersonnel` (règle `validAutresNumeros`) :
-    // refusés ici, pas après l'envoi par les règles (revue finale, I4).
-    const malForme = formData.autresNumerosPersonnels
-      .findIndex((numero) => numero.trim() !== '' && !NUMERO_PERSONNEL_VALIDE.test(numero.trim()))
-    if (malForme >= 0) {
-      showToast(`Numéro personnel ${malForme + 2} invalide.`, 'error')
-      return
-    }
-
-    // Les autres numéros : seulement ceux qui sont remplis, et la clé absente
-    // s'il n'y en a aucun — une fiche sans eux reste exactement celle d'avant.
-    const { autresNumerosPersonnels, ...donnees } = formData
-    const autres = autresNumerosPersonnels.map((n) => n.trim()).filter(Boolean)
-    const aEnvoyer = autres.length > 0 ? { ...donnees, autresNumerosPersonnels: autres } : donnees
+    const aEnvoyer = donneesAEnvoyer()
+    if (!aEnvoyer) return
 
     try {
       setIsSubmitting(true)
@@ -317,7 +370,12 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
         {/* ⚠ L'AVERTISSEMENT OCCUPE LES DEUX COLONNES, juste sous les deux champs
             qu'il concerne. Relégué en bas près du bouton, il arrive après que le
             reste du formulaire a été rempli — c'est-à-dire trop tard pour servir. */}
-        {doublonAgent && (
+        {/* La SIM prise à l'autre fiche remplace l'alerte, le temps que l'écran se ferme. */}
+        {deplacee ? (
+          <div className={embedded ? 'md:col-span-2' : ''}>
+            <SimDeplacee code={deplacee.code} nom={deplacee.nom} />
+          </div>
+        ) : doublonAgent && (
           <div
             id="client-doublon-agent"
             role="alert"
@@ -329,19 +387,34 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
             <p className="mt-1 text-sm text-gray-700">
               {ligneIdentite(doublonAgent.existant)}
             </p>
-            {onOuvrirFiche ? (
-              <button
-                type="button"
-                onClick={() => onOuvrirFiche(doublonAgent.existant)}
-                className="mt-2 rounded bg-brand-500 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
-              >
-                Ouvrir sa fiche pour la modifier
-              </button>
-            ) : (
-              <p className="mt-2 text-sm text-gray-700">
-                Ouvrir sa fiche depuis la liste des clients pour la modifier.
-              </p>
+            {porteur?.derniere && (
+              <p className="mt-1 text-sm text-gray-700">La fiche de {nomDeFiche(porteur.fiche)} sera supprimée.</p>
             )}
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {onOuvrirFiche ? (
+                <button
+                  type="button"
+                  onClick={() => onOuvrirFiche(doublonAgent.existant)}
+                  className="rounded bg-brand-500 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                >
+                  Ouvrir sa fiche pour la modifier
+                </button>
+              ) : (
+                <p className="text-sm text-gray-700">
+                  Ouvrir sa fiche depuis la liste des clients pour la modifier.
+                </p>
+              )}
+              {porteur && (
+                <button
+                  type="button"
+                  onClick={creerAvecLaSim}
+                  disabled={isSubmitting}
+                  className="rounded border border-brand-500 px-4 py-1.5 text-sm font-medium text-brand-500 hover:bg-brand-50 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                >
+                  {isSubmitting ? 'Création…' : 'Créer la fiche avec cette SIM'}
+                </button>
+              )}
+            </div>
           </div>
         )}
 

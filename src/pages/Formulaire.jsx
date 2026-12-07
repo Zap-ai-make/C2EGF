@@ -6,8 +6,11 @@ function Formulaire() {
   const navigate = useNavigate()
   const { addClient } = useClients()
 
-  const handleSubmit = async (newClient) => {
-    await addClient(newClient)
+  // `envoi` : la fiche, et les options de « Créer la fiche avec cette SIM »
+  // (spec 2026-12-06), dont le message se voit avant de quitter la page.
+  const handleSubmit = async (...envoi) => {
+    await addClient(...envoi)
+    await envoi[1]?.avantFermeture?.()
     navigate('/clients')
   }
 
