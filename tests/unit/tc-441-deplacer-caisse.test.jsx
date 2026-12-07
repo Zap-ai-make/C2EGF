@@ -20,11 +20,12 @@ vi.mock('../../src/services/settlementService.js', () => ({ addTransactionPaymen
 const service = vi.hoisted(() => ({
   subscribeToClients: vi.fn(),
   migrateLocalStorageData: vi.fn(async () => true),
+  nouvelIdClient: vi.fn(() => 'f-neuve'),
 }))
 vi.mock('../../src/services/firestore.js', () => ({ firestoreService: service, normaliserChampsAgent: () => ({}) }))
 vi.mock('../../src/services/firestore', () => ({ firestoreService: service, normaliserChampsAgent: () => ({}) }))
 
-import { EN_ATTENTE, SIM } from '../../src/services/fileEnvoi.js'
+import { CLIENT, EN_ATTENTE, SIM } from '../../src/services/fileEnvoi.js'
 import { appliquerSimsEnAttente } from '../../src/utils/envoisEnAttente.js'
 import { decrireOperation } from '../../src/components/EnvoisListe.jsx'
 import { ClientsContext, ClientsProvider } from '../../src/context/ClientsContext.jsx'
@@ -114,6 +115,40 @@ describe('TC-441 — déplacer depuis la caisse', () => {
   it('[TC-441-03] appliquerSimsEnAttente : un deplacer dont la source ou la cible manque est sauté, la liste reste entière', () => {
     expect(appliquerSimsEnAttente([ALI], [op('o1', deplacement())])).toEqual([ALI])
     expect(appliquerSimsEnAttente([MOUSSA], [op('o1', deplacement())])).toEqual([MOUSSA])
+  })
+
+  it('[TC-441-05] créer une fiche avec la SIM d’une autre : la fiche part sans code, PUIS le déplacement vers elle ; la fiche rendue porte la SIM', async () => {
+    const soumettre = vi.fn(async () => {})
+    const lire = monter({ disponible: true, operations: [], soumettre })
+    await waitFor(() => expect(lire().clients).toHaveLength(2))
+
+    const cree = await lire().addClient(
+      { nom: 'SANOU', prenom: 'Issa', codeAgent: '4082157', numeroAgent: '', localite: 'Kossodo', agentCommercial: '' },
+      { simDe: { sourceId: 'f1', sourceSimId: 'principale' } },
+    )
+
+    expect(soumettre.mock.calls.map(([type]) => type)).toEqual([CLIENT, SIM])
+    const [[, fiche, { id }], [, geste]] = soumettre.mock.calls
+    expect(id).toBe('f-neuve')
+    expect(fiche.donnees).toMatchObject({ nom: 'SANOU', prenom: 'Issa', codeAgent: '', numeroAgent: '', localite: 'Kossodo' })
+    expect(geste.commande).toMatchObject({
+      action: 'deplacer', clientId: 'f-neuve', sourceId: 'f1', sourceSimId: 'principale', sim: { localite: 'Kossodo', agentCommercial: '' },
+    })
+    expect(geste).toMatchObject({ nomClient: 'SANOU Issa', code: '4082157' })
+
+    expect(cree).toMatchObject({ id: 'f-neuve', codeAgent: '4082157', numeroAgent: '07123456', localite: 'Kossodo', enAttente: true })
+    expect(cree.sims).toHaveLength(1)
+  })
+
+  it('[TC-441-06] le déplacement refusé sur l’appareil : rien ne part, ni la fiche ni la SIM', async () => {
+    const soumettre = vi.fn(async () => {})
+    const lire = monter({ disponible: true, operations: [], soumettre })
+    await waitFor(() => expect(lire().clients).toHaveLength(2))
+    await expect(lire().addClient(
+      { nom: 'SANOU', prenom: 'Issa', codeAgent: '4082157', numeroAgent: '' },
+      { simDe: { sourceId: 'f1', sourceSimId: 'nulle-part' } },
+    )).rejects.toMatchObject({ code: 'SIM_INCONNUE' })
+    expect(soumettre).not.toHaveBeenCalled()
   })
 
   it('[TC-441-04] la liste des envois dit « SIM 76445566 déplacée — OUEDRAOGO Issa »', () => {

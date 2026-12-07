@@ -144,19 +144,46 @@ export function ClientsProvider({ children }) {
   // `clients` reste la liste des FICHES (Détails, Modifier, statistiques).
   const lignes = useMemo(() => lignesSim(clientsAffiches), [clientsAffiches])
 
-  const addClient = async (newClient) => {
+  /**
+   * CRÉER AVEC LA SIM D'UNE AUTRE FICHE (spec 2026-12-06, ajout du 2026-12-07) :
+   * `simDe` désigne la SIM tapée là où elle est. La fiche part sans code ni
+   * numéro, puis la SIM entière y est déplacée — deux envois, dans cet ordre.
+   *
+   * ⚠ LE DÉPLACEMENT EST ESSAYÉ AVANT D'ENVOYER LA FICHE. Refusé sur
+   *   l'appareil, rien ne part : une fiche sans SIM laissée derrière un refus
+   *   serait un doublon de personne à nettoyer à la main.
+   *
+   * @param {object} newClient
+   * @param {{simDe?: {sourceId: string, sourceSimId: string}}} [options]
+   */
+  const addClient = async (newClient, { simDe } = {}) => {
     try {
       setError(null)
       const donnees = {
         ...newClient,
+        ...(simDe ? { codeAgent: '', numeroAgent: '' } : {}),
         registeredBy: user?.uid,
         registeredByEmail: user?.email,
         registeredStoreId: userProfile?.storeId,
         registeredStoreName: activeStore?.name || userProfile?.storeName
       }
+      const deplacementVers = (fiche) => ({
+        action: 'deplacer',
+        clientId: fiche.id,
+        ...simDe,
+        sim: { localite: donnees.localite ?? '', agentCommercial: donnees.agentCommercial ?? '' },
+      })
       // La liste se met à jour par onSnapshot ; la fiche RENDUE sert à qui doit
       // la reprendre tout de suite (la transaction qui vient de la créer).
-      if (envois?.disponible !== true) return await firestoreService.addClient(donnees)
+      // Sans file (pas une caisse), la fiche est créée d'abord : son
+      // identifiant vient du serveur, et le déplacement ne s'essaie qu'après.
+      if (envois?.disponible !== true) {
+        const cree = await firestoreService.addClient(donnees)
+        if (!simDe) return cree
+        const deplacement = preparerSim(deplacementVers(cree), [cree, ...clientsAffiches])
+        await envoyerSim(deplacement)
+        return deplacement.cible
+      }
 
       // Par la file d'envoi (lot G3b). Hors ligne, le serveur ne peut pas dire
       // si le code agent est déjà pris : la copie de l'annuaire le peut, avec
@@ -169,10 +196,14 @@ export function ClientsProvider({ children }) {
       }
       const id = firestoreService.nouvelIdClient()
       const charge = { donnees: { ...donnees, dateAjout: new Date().toLocaleDateString('fr-FR') } }
-      await envois.soumettre(CLIENT, charge, { id })
       // Avant même son envoi, la fiche existe sous son identifiant : la transaction
       // qui l'a créée peut la prendre, et partira après elle.
-      return { id, ...charge.donnees, ...normalise, enAttente: true }
+      const nouvelle = { id, ...charge.donnees, ...normalise, enAttente: true }
+      const deplacement = simDe ? preparerSim(deplacementVers(nouvelle), [nouvelle, ...clientsAffiches]) : null
+      await envois.soumettre(CLIENT, charge, { id })
+      if (!deplacement) return nouvelle
+      await envoyerSim(deplacement)
+      return { ...deplacement.cible, enAttente: true }
     } catch (error) {
       console.error('Client creation error:', error)
       setError(error.message)
@@ -224,21 +255,32 @@ export function ClientsProvider({ children }) {
    * @param {{action: 'ajouter'|'modifier'|'retirer'|'deplacer', clientId: string, simId?: string, sim?: object, dateAjout?: string, sourceId?: string, sourceSimId?: string}} geste
    * @returns {Promise<{simId: string}>}
    */
-  const commandeSim = async ({ action, clientId, simId, sim, dateAjout, sourceId, sourceSimId }) => {
+  const commandeSim = async (geste) => {
     setError(null)
+    const preparation = preparerSim(geste, clientsAffiches)
+    await envoyerSim(preparation)
+    return { simId: preparation.commande.simId }
+  }
+
+  /**
+   * Le geste essayé sur l'appareil, parmi `fiches` : la commande, de quoi le
+   * décrire dans la liste des envois, et la fiche visée telle qu'elle devient.
+   * Lève le refus du serveur, avant toute file.
+   */
+  function preparerSim({ action, clientId, simId, sim, dateAjout, sourceId, sourceSimId }, fiches) {
     const arrive = action === 'ajouter' || action === 'deplacer'
     const commande = { action, clientId, simId: arrive ? nouvelIdSim() : simId }
     if (action !== 'retirer') commande.sim = action === 'deplacer' ? (sim ?? {}) : sim
     if (arrive) commande.dateAjout = dateAjout || new Date().toLocaleDateString('fr-FR')
     if (action === 'deplacer') Object.assign(commande, { sourceId, sourceSimId })
 
-    const fiche = clientsAffiches.find((c) => c.id === clientId)
+    const fiche = fiches.find((c) => c.id === clientId)
     if (!fiche) throw Object.assign(new Error('Fiche introuvable.'), { code: 'CLIENT_NOT_FOUND' })
     const boutique = { storeId: userProfile?.storeId, storeName: activeStore?.name || userProfile?.storeName }
 
     const refuserSiPortee = (valeurs, exclu) => {
       for (const valeur of valeurs) {
-        const porteur = porteurDe(clientsAffiches, valeur, exclu)
+        const porteur = porteurDe(fiches, valeur, exclu)
         if (porteur) {
           throw Object.assign(new Error(messageDoublonAgent(porteur.fiche, userProfile?.storeId)), { code: 'SIM_DEJA_PRISE' })
         }
@@ -250,15 +292,17 @@ export function ClientsProvider({ children }) {
     //   qu'au serveur, avec le même message court — avant la file, pas après
     //   que la caissière a cru l'enregistrer.
     let visee
+    let cible
     if (action === 'deplacer') {
-      const source = clientsAffiches.find((c) => c.id === sourceId)
+      const source = fiches.find((c) => c.id === sourceId)
       if (!source) throw Object.assign(new Error('Cette SIM n’est plus sur la fiche.'), { code: 'SIM_INCONNUE' })
-      const { apres } = deplacerSim(source, fiche, commande, { boutique })
+      const deplace = deplacerSim(source, fiche, commande, { boutique })
       // La source porte encore la SIM : elle n'est pas un doublon d'elle-même.
-      refuserSiPortee([apres.codeAgent, apres.numeroAgent], { ficheId: sourceId, simId: sourceSimId })
-      visee = apres
+      refuserSiPortee([deplace.apres.codeAgent, deplace.apres.numeroAgent], { ficheId: sourceId, simId: sourceSimId })
+      visee = deplace.apres
+      cible = deplace.cible
     } else {
-      appliquerGeste(fiche, commande, { boutique })
+      cible = appliquerGeste(fiche, commande, { boutique }).fiche
       if (action !== 'retirer') refuserSiPortee([sim?.codeAgent, sim?.numeroAgent], { ficheId: clientId, simId: commande.simId })
       visee = action === 'retirer' ? simsDe(fiche).find((s) => s.id === simId) : sim
     }
@@ -269,13 +313,16 @@ export function ClientsProvider({ children }) {
       nomClient: `${fiche.nom ?? ''} ${fiche.prenom ?? ''}`.trim(),
       code: visee?.codeAgent || visee?.numeroAgent || '',
     }
+    return { commande, charge, cible }
+  }
 
+  /** Le geste préparé part : par la file, ou tout de suite sans elle. */
+  async function envoyerSim({ commande, charge }) {
     if (envois?.disponible !== true) {
       await executerCommandeSim({ ...commande, commandeId: nouvelIdSim() })
     } else {
       await envois.soumettre(SIM, charge)
     }
-    return { simId: commande.simId }
   }
 
   const value = {
