@@ -58,7 +58,7 @@ import {
 } from './genererCodeLiaison.js'
 import { chiffres, cleVerrou, dansLesPeriodes, enMs, hacherCode, nomsAgentFiche, verifierCode } from './liaison.js'
 import { simsDe } from '../clients/simsFiche.js'
-import { FORMAT_CODE_SIM, clesVerrouDe, codesDeFiche, refusDeNom, simDeCode, simDeLigne } from './simsOxygen.js'
+import { FORMAT_CODE_SIM, clesVerrouDe, codesDeFiche, partageUneSim, refusDeNom, simDeCode, simDeLigne } from './simsOxygen.js'
 
 /** Le compte de service qui appelle, créé dans CE projet (docs/deployer-les-functions.md §8). */
 export const COMPTE_APPELANT = 'oxygen-appel'
@@ -353,12 +353,27 @@ async function relier(corps, { db, Timestamp, maintenant, oxygen }) {
     ])
     const actives = new Map([...parCle.docs, ...parFiche.docs, ...parSim.docs].map((d) => [d.id, d]))
 
+    // ⚠ UNE SIM PARTIE NE COUPE PAS L'ANCIEN TITULAIRE (spec 2026-12-07). Les
+    //   clés d'une liaison sont figées à sa naissance : une SIM déplacée ou
+    //   retirée depuis y reste. Une liaison d'une AUTRE fiche n'est fermée que
+    //   si cette fiche porte encore une SIM de celle-ci — le doublon d'avant
+    //   la purge. Supprimée, ou sans SIM commune, elle garde son passé.
+    const autresFiches = [...new Set([...actives.values()]
+      .map((d) => d.data().clientId)
+      .filter((id) => id && id !== fiche.id))]
+    const lues = autresFiches.length > 0 ? await t.getAll(...autresFiches.map((id) => db.doc(`globalClients/${id}`))) : []
+    const partagent = new Set(lues.filter((snap) => snap.exists && partageUneSim(snap.data(), fiche.data())).map((snap) => snap.id))
+    const aFermer = [...actives.values()].filter((d) => {
+      const clientId = d.data().clientId
+      return !clientId || clientId === fiche.id || partagent.has(clientId)
+    })
+
     const nouvelle = liaisons.doc()
-    for (const ancienne of actives.values()) t.update(ancienne.ref, { finLe: heure, fermeePar: nouvelle.id })
+    for (const ancienne of aFermer) t.update(ancienne.ref, { finLe: heure, fermeePar: nouvelle.id })
 
     // L'ancien titulaire, pour qu'Oxygen le prévienne (règle 8) — pas le compte
     // qui se relie lui-même, il n'a rien à apprendre.
-    const ancienCompte = [...actives.values()]
+    const ancienCompte = aFermer
       .map((d) => d.data())
       .sort((a, b) => enMs(b.debutLe) - enMs(a.debutLe))
       .find((l) => l.compteOxygen !== compteOxygen)?.compteOxygen

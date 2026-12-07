@@ -122,6 +122,9 @@ describe('TC-434 — rechercher et relier, une fiche à plusieurs SIM', () => {
   })
 
   it('[TC-434-04] le verrou ferme la liaison d’un autre compte qui partage une SIM de la fiche', async () => {
+    // L'autre fiche PORTE encore la SIM (un doublon d'avant la purge) : depuis
+    // le plan 6, des clés figées ne suffisent plus à fermer une liaison.
+    await db.doc('globalClients/f-autre').set(fiche({ nom: 'SANOU', codeAgent: '9999999', numeroAgent: '76445566', orange: '9999999' }))
     await db.doc('liaisonsOxygen/L-autre').set({
       distributeurId: 'c2egf', clientId: 'f-autre', cleVerrou: '9999999', clesVerrou: ['f-autre', '9999999', '76445566'],
       compteOxygen: 'cpt-9', debutLe: Timestamp.fromMillis(T0 - 1000), finLe: null,
