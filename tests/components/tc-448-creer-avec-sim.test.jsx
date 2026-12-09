@@ -325,14 +325,14 @@ describe('TC-448 — les trois écrans qui créent une fiche', () => {
     expect(transactions.addTransaction.mock.calls[0][0]).toMatchObject({ clientId: 'f1', code: '4082311' })
   })
 
-  it('[TC-448-20] Transaction, numéro personnel d’une autre fiche : pas de bouton qui choisirait sa SIM principale (I-1)', async () => {
+  it('[TC-448-20] Transaction, numéro personnel d’une autre fiche : pas de « Ouvrir sa fiche » qui choisirait sa SIM principale (I-1) — « C’est elle » à la place (plan 9)', async () => {
     render(avecContextes(<TransactionForm clients={FICHES} onAddClient={vi.fn()} />))
     const fiche = await ouvrirLaCreation()
     taper('Numéro personnel', '70123456', within(fiche))
     const alerte = within(fiche).getByRole('alert')
     expect(alerte).toHaveTextContent('Ce numéro personnel est déjà celui de « OUEDRAOGO Awa ».')
-    expect(alerte).toHaveTextContent('Ajoutez cette SIM à sa fiche depuis l’onglet Clients.')
-    expect(within(alerte).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(alerte).queryByRole('button', { name: 'Ouvrir sa fiche pour la modifier' })).not.toBeInTheDocument()
+    expect(within(alerte).getByRole('button', { name: 'C’est elle : ajouter la SIM à sa fiche' })).toBeInTheDocument()
   })
 })
 

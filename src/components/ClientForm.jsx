@@ -3,7 +3,8 @@ import PageHeader from './ui/PageHeader'
 import { useToast } from '../hooks/useToast'
 import { getStorageKey } from '../config/clientIsolation'
 import {
-  champsAgent, clesNumerosPersonnels, libelleAgent, messageFicheExistante, messageNumeroPersonnelPris, porteurNumeroPersonnel,
+  champsAgent, cleNumeroIdentite, clesNumerosPersonnels, libelleAgent, messageFicheExistante, messageNumeroIdentitePris,
+  messageNumeroPersonnelPris, porteurNumeroIdentite, porteurNumeroPersonnel,
 } from '../utils/agentFields.js'
 import { porteurDe, simsDe } from '../utils/simsFiche.js'
 import { ClientsContext } from '../context/ClientsContext.jsx'
@@ -223,6 +224,35 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
     return null
   }, [isSubmitting, premierNumero, autresNumeros, clientsConnus, initialData])
 
+  /** Le numéro d'identité tapé qui est déjà celui d'une autre fiche (plan 9). */
+  const identiteSaisie = formData.numeroIdentite
+  const identitePrise = useMemo(() => {
+    if (isSubmitting) return null
+    const cle = cleNumeroIdentite(identiteSaisie)
+    if (!cle || cle === cleNumeroIdentite(initialData?.numeroIdentite)) return null
+    return porteurNumeroIdentite(clientsConnus ?? [], identiteSaisie, initialData?.id ?? null)
+  }, [isSubmitting, identiteSaisie, clientsConnus, initialData])
+
+  // La personne déjà connue : par sa pièce d'identité d'abord, puis par ses
+  // numéros personnels — jamais par son nom (décision de l'utilisateur, plan 9).
+  const personneConnue = identitePrise
+    ? { fiche: identitePrise, message: messageNumeroIdentitePris(identitePrise) }
+    : numeroPris && { fiche: numeroPris.fiche, message: messageNumeroPersonnelPris(numeroPris.fiche) }
+
+  /**
+   * « C'est elle : ajouter la SIM à sa fiche » (plan 9) : le formulaire ne crée
+   * plus de fiche, il ajoute la SIM à la sienne. Une SIM prise à cette même
+   * fiche n'a rien à y faire : la prise est annulée, l'alerte le dira.
+   */
+  const [ficheCible, setFicheCible] = useState(null)
+  const choisirLaPersonne = (fiche) => {
+    if (simPrise?.fiche.id === fiche.id) {
+      setFormData((prev) => sansLaPrise(prev, simPrise))
+      setSimPrise(null)
+    }
+    setFicheCible(fiche)
+  }
+
   /** Les données à envoyer, ou `null` après avoir dit ce qui ne va pas. */
   const donneesAEnvoyer = () => {
     // Validation alignée sur validClient() de firestore.rules (nom/prenom : 2-50 caractères)
@@ -273,8 +303,39 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
       showToast(messageFicheExistante(doublonBloquant.existant, storeIdCourant, doublonBloquant.sorte), 'error')
       return
     }
-    if (numeroPris) {
-      showToast(messageNumeroPersonnelPris(numeroPris.fiche), 'error')
+
+    // La SIM seule, ajoutée à la fiche de la personne — ou déplacée vers elle.
+    if (ficheCible) {
+      const { codeAgent, numeroAgent, localite, agentCommercial } = formData
+      if (!codeAgent.trim() && !numeroAgent.trim()) {
+        showToast('Une SIM a besoin d’un code ou d’un numéro agent.', 'error')
+        return
+      }
+      try {
+        setIsSubmitting(true)
+        await onSubmit({ codeAgent, numeroAgent, localite, agentCommercial }, {
+          dansLaFiche: ficheCible.id,
+          ...(simPrise ? { simDe: { sourceId: simPrise.fiche.id, sourceSimId: simPrise.sim.id } } : {}),
+        })
+        showToast(`SIM ajoutée à la fiche de ${nomDeFiche(ficheCible)}`, 'success')
+        setFormData(EMPTY_CLIENT_FORM)
+        setSimPrise(null)
+        setFicheCible(null)
+      } catch (error) {
+        console.error('Erreur formulaire client:', error)
+        if (simPrise) {
+          setFormData((prev) => sansLaPrise(prev, simPrise))
+          setSimPrise(null)
+        }
+        showToast(error.message || 'La SIM n’a pas pu être ajoutée.', 'error')
+      } finally {
+        setIsSubmitting(false)
+      }
+      return
+    }
+
+    if (personneConnue) {
+      showToast(personneConnue.message, 'error')
       return
     }
 
@@ -329,6 +390,25 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
   const formContent = (
     <>
       <form onSubmit={handleSubmit} className={embedded ? 'grid grid-cols-1 gap-x-7 gap-y-5 md:grid-cols-2' : 'space-y-4'}>
+        {/* Une personne déjà connue (plan 9) : seule la SIM se remplit, elle ira sur sa fiche. */}
+        {ficheCible && (
+          <div className={`${embedded ? 'md:col-span-2' : ''} flex flex-wrap items-center justify-between gap-2 rounded border border-brand-500/40 bg-brand-50 p-3`}>
+            <div>
+              <p className="text-sm font-semibold text-gray-900">Nouvelle SIM pour {nomDeFiche(ficheCible)}</p>
+              <p className="mt-1 text-sm text-gray-700">{ligneIdentite(ficheCible)}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setFicheCible(null)}
+              className="rounded border border-line px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            >
+              Annuler
+            </button>
+          </div>
+        )}
+
+        {!ficheCible && (
+        <>
         <div>
           <label htmlFor="client-nom" className="block text-sm font-medium text-gray-700 mb-1">
             Nom <span className="text-danger" aria-hidden="true">*</span>
@@ -369,7 +449,9 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
             name="numeroIdentite"
             value={formData.numeroIdentite}
             onChange={handleChange}
-            className={inputClasses}
+            className={identitePrise ? inputEnDoublon : inputClasses}
+            aria-invalid={Boolean(identitePrise) || undefined}
+            aria-describedby={identitePrise ? 'client-doublon-numero' : undefined}
           />
         </div>
 
@@ -404,32 +486,44 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
         ))}
 
         {/* Les nom, prénom, localité et commercial peuvent se répéter, pas les
-            numéros personnels (retours de l'essai du 2026-12-09). */}
-        {numeroPris && (
+            numéros personnels ni d'identité (retours de l'essai du 2026-12-09) :
+            ils reconnaissent une personne qui a déjà sa fiche (plan 9). */}
+        {personneConnue && (
           <div
             id="client-doublon-numero"
             role="alert"
             className={`${embedded ? 'md:col-span-2' : ''} rounded border border-warn/40 bg-warn-soft p-3`}
           >
-            <p className="text-sm font-semibold text-gray-900">{messageNumeroPersonnelPris(numeroPris.fiche)}</p>
-            <p className="mt-1 text-sm text-gray-700">{ligneIdentite(numeroPris.fiche)}</p>
-            {/* ⚠ DANS UNE TRANSACTION, PAS DE BOUTON (relecture du plan 8, I-1) :
-                choisir sa fiche y prendrait sa SIM principale, et la SIM tapée,
-                qui n'est pas sur sa fiche, serait perdue. */}
-            {pourUneTransaction ? (
-              <p className="mt-2 text-sm text-gray-700">Ajoutez cette SIM à sa fiche depuis l’onglet Clients.</p>
-            ) : onOuvrirFiche ? (
-              <button
-                type="button"
-                onClick={() => onOuvrirFiche(numeroPris.fiche)}
-                className="mt-2 rounded bg-brand-500 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
-              >
-                Ouvrir sa fiche pour la modifier
-              </button>
-            ) : (
-              <p className="mt-2 text-sm text-gray-700">Ouvrir sa fiche depuis la liste des clients pour la modifier.</p>
-            )}
+            <p className="text-sm font-semibold text-gray-900">{personneConnue.message}</p>
+            <p className="mt-1 text-sm text-gray-700">{ligneIdentite(personneConnue.fiche)}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {!initialData && (
+                <button
+                  type="button"
+                  onClick={() => choisirLaPersonne(personneConnue.fiche)}
+                  className="rounded bg-brand-500 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                >
+                  C’est elle : ajouter la SIM à sa fiche
+                </button>
+              )}
+              {/* ⚠ DANS UNE TRANSACTION, PAS D'« OUVRIR » (relecture du plan 8, I-1) :
+                  choisir sa fiche y prendrait sa SIM principale, et la SIM tapée,
+                  qui n'est pas sur sa fiche, serait perdue. */}
+              {pourUneTransaction ? null : onOuvrirFiche ? (
+                <button
+                  type="button"
+                  onClick={() => onOuvrirFiche(personneConnue.fiche)}
+                  className="rounded border border-brand-500 px-4 py-1.5 text-sm font-medium text-brand-500 hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                >
+                  Ouvrir sa fiche pour la modifier
+                </button>
+              ) : (
+                <p className="text-sm text-gray-700">Ouvrir sa fiche depuis la liste des clients pour la modifier.</p>
+              )}
+            </div>
           </div>
+        )}
+        </>
         )}
 
         <div>
@@ -506,7 +600,8 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
                   Ouvrir sa fiche depuis la liste des clients pour la modifier.
                 </p>
               )}
-              {porteur && (
+              {/* Déjà sur la fiche de la personne choisie : rien à déplacer. */}
+              {porteur && porteur.fiche.id !== ficheCible?.id && (
                 <button
                   type="button"
                   onClick={prendreLaSim}
@@ -549,10 +644,10 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
 
         <button
           type="submit"
-          disabled={isSubmitting || Boolean(doublonBloquant) || Boolean(numeroPris)}
+          disabled={isSubmitting || Boolean(doublonBloquant) || (!ficheCible && Boolean(personneConnue))}
           className={`${embedded ? 'md:col-span-2 md:justify-self-end' : 'mt-6'} rounded bg-brand-500 px-6 py-2 font-medium text-white transition-colors hover:bg-brand-600 disabled:bg-gray-300 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400`}
         >
-          {isSubmitting ? 'Enregistrement...' : initialData ? 'Modifier' : 'Enregistrer'}
+          {isSubmitting ? 'Enregistrement...' : ficheCible ? 'Ajouter la SIM' : initialData ? 'Modifier' : 'Enregistrer'}
         </button>
       </form>
 

@@ -3,7 +3,9 @@ import PageHeader from '../ui/PageHeader'
 import { useClients } from '../../hooks/useClients'
 import { MAX_SIMS, appliquerGeste, estMultiSim, porteurAilleurs, porteurDe, simsDe } from '../../utils/simsFiche.js'
 import DeplacerSim, { SimDeplacee } from './DeplacerSim'
-import { clesNumerosPersonnels, messageNumeroPersonnelPris, porteurNumeroPersonnel } from '../../utils/agentFields.js'
+import {
+  cleNumeroIdentite, clesNumerosPersonnels, messageNumeroIdentitePris, messageNumeroPersonnelPris, porteurNumeroIdentite, porteurNumeroPersonnel,
+} from '../../utils/agentFields.js'
 
 /**
  * Modifier ouvre la fiche entière : la personne, puis ses SIM (spec 2026-12-04,
@@ -169,7 +171,12 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
     const cles = clesNumerosPersonnels(n)
     return cles.length > 0 && cles.every((cle) => numerosDeDepart.has(cle)) ? null : porteurNumeroPersonnel(clients ?? [], n, fiche.id)
   })
-  const bloque = enCours || doublons.size > 0 || erreursSaisie.size > 0 || numerosInvalides.some(Boolean) || numerosPris.some(Boolean)
+  // Le numéro d'identité non plus (plan 9), s'il a changé.
+  const identitePrise = cleNumeroIdentite(personne.numeroIdentite) !== cleNumeroIdentite(depart.numeroIdentite)
+    ? porteurNumeroIdentite(clients ?? [], personne.numeroIdentite, fiche.id)
+    : null
+  const bloque = enCours || doublons.size > 0 || erreursSaisie.size > 0 || numerosInvalides.some(Boolean)
+    || numerosPris.some(Boolean) || Boolean(identitePrise)
   // Les SIM déplacées ici comptent : elles sont déjà sur la fiche.
   const pleine = sims.length + nouvelles.length + deplacees.length >= MAX_SIMS
 
@@ -263,7 +270,18 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
           </div>
           <div>
             <label htmlFor="fiche-identite" className="mb-1 block text-sm font-medium text-gray-700">Numéro d&apos;identité</label>
-            <input id="fiche-identite" type="text" value={personne.numeroIdentite} onChange={(e) => changerPersonne('numeroIdentite', e.target.value)} className={champ} />
+            <input
+              id="fiche-identite"
+              type="text"
+              value={personne.numeroIdentite}
+              onChange={(e) => changerPersonne('numeroIdentite', e.target.value)}
+              className={identitePrise ? champEnDoublon : champ}
+              aria-invalid={Boolean(identitePrise) || undefined}
+              aria-describedby={identitePrise ? 'fiche-identite-prise' : undefined}
+            />
+            {identitePrise && (
+              <p id="fiche-identite-prise" role="alert" className="mt-1 text-sm text-outflow">{messageNumeroIdentitePris(identitePrise)}</p>
+            )}
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {personne.numeros.map((numero, index) => (

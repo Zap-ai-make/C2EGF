@@ -304,7 +304,9 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
     if (cree?.id) {
       setSelectedClient(cree)
       setManualAgentCode('')
-      showToast(`Client enregistré : ${[cree.prenom, cree.nom].filter(Boolean).join(' ')}`, 'success')
+      // Une personne déjà connue (plan 9) : sa fiche a reçu la SIM, rien n'a été créé.
+      const qui = [cree.prenom, cree.nom].filter(Boolean).join(' ')
+      showToast(envoi[1]?.dansLaFiche ? `SIM ajoutée à la fiche de ${qui}` : `Client enregistré : ${qui}`, 'success')
     }
   }, [onAddClient, showToast])
 

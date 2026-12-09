@@ -107,6 +107,14 @@ describe('TC-443 — les numéros personnels ne se répètent pas (retours de l�
     expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
   })
 
+  it('[TC-443-07] un numéro d’identité changé vers celui d’une autre fiche : alerte, Enregistrer bloqué (plan 9)', () => {
+    FICHES = [FICHE, ALI, { ...AWA, numeroIdentite: 'B12345678' }]
+    monter()
+    fireEvent.change(screen.getByLabelText("Numéro d'identité"), { target: { value: 'b 1234 5678' } })
+    expect(screen.getByLabelText("Numéro d'identité")).toHaveAccessibleDescription('Ce numéro d’identité est déjà celui de « OUEDRAOGO Awa ».')
+    expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
+  })
+
   it('[TC-443-06] un doublon déjà en base, non touché : la fiche s’enregistre quand même', async () => {
     const DOUBLE = { ...FICHE, numeroPersonnel: '70123456' }
     FICHES = [DOUBLE, ALI, AWA]
