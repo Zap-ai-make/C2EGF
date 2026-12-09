@@ -5,7 +5,7 @@ import ClientsTable from '../components/ClientsTable'
 import ClientForm from '../components/ClientForm'
 import ModifierFiche from '../components/clients/ModifierFiche'
 import Dialog from '../components/ui/Dialog'
-import { clesNumerosPersonnels } from '../utils/agentFields.js'
+import { cleNumeroIdentite, clesNumerosPersonnels } from '../utils/agentFields.js'
 import { numerosPersonnelsDe } from '../utils/simsFiche.js'
 
 function Clients() {
@@ -59,14 +59,21 @@ function Clients() {
     //   du plan 8, M-4). Les lignes partent ensemble et lisent la même liste :
     //   `addClient` ne verrait pas le second. Le contrôle se fait ici, dans
     //   l'ordre du fichier, avant le premier envoi.
+    //   Le numéro d'identité non plus (plan 9).
     const vus = new Set()
+    const identitesVues = new Set()
     // Ajouter chaque client importé sans l'ID généré automatiquement
     const results = await Promise.allSettled(importedClients.map(async (clientData) => {
       const { id: _id, ...clientWithoutId } = clientData
       const numeros = numerosPersonnelsDe(clientWithoutId)
       const double = numeros.find((numero) => clesNumerosPersonnels(numero).some((cle) => vus.has(cle)))
       if (double) throw new Error(`Numéro personnel en double dans le fichier : ${double}.`)
+      const identite = cleNumeroIdentite(clientWithoutId.numeroIdentite)
+      if (identite && identitesVues.has(identite)) {
+        throw new Error(`Numéro d’identité en double dans le fichier : ${String(clientWithoutId.numeroIdentite).trim()}.`)
+      }
       numeros.flatMap(clesNumerosPersonnels).forEach((cle) => vus.add(cle))
+      if (identite) identitesVues.add(identite)
       return addClient(clientWithoutId)
     }))
 

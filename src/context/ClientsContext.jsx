@@ -2,7 +2,9 @@ import { useState, useEffect, useContext, createContext, useMemo } from 'react'
 import { STORAGE_KEYS } from '../constants'
 import { firestoreService, normaliserChampsAgent } from '../services/firestore'
 import { parsefrenchDate } from '../utils/helpers.js'
-import { messageDoublonAgent, messageNumeroPersonnelPris, porteurNumeroPersonnel, trouverFicheAgent } from '../utils/agentFields.js'
+import {
+  messageDoublonAgent, messageNumeroIdentitePris, messageNumeroPersonnelPris, porteurNumeroIdentite, porteurNumeroPersonnel, trouverFicheAgent,
+} from '../utils/agentFields.js'
 import { CLIENT, SIM } from '../services/fileEnvoi.js'
 import { executerCommandeSim } from '../services/simService.js'
 import { AuthContext } from './AuthContext'
@@ -153,12 +155,33 @@ export function ClientsProvider({ children }) {
    *   l'appareil, rien ne part : une fiche sans SIM laissée derrière un refus
    *   serait un doublon de personne à nettoyer à la main.
    *
+   * UNE PERSONNE DÉJÀ CONNUE (plan 9) : avec `dansLaFiche`, aucune fiche n'est
+   * créée et la personne n'est pas modifiée. La SIM tapée est ajoutée à SA
+   * fiche — ou y est déplacée, si elle a été prise à une autre (`simDe`) — et
+   * la ligne de cette SIM est rendue : une transaction la prend.
+   *
    * @param {object} newClient
-   * @param {{simDe?: {sourceId: string, sourceSimId: string}}} [options]
+   * @param {{simDe?: {sourceId: string, sourceSimId: string}, dansLaFiche?: string}} [options]
    */
-  const addClient = async (newClient, { simDe } = {}) => {
+  const addClient = async (newClient, { simDe, dansLaFiche } = {}) => {
     try {
       setError(null)
+      if (dansLaFiche) {
+        const champ = (cle) => String(newClient?.[cle] ?? '')
+        const geste = simDe
+          ? {
+            action: 'deplacer', clientId: dansLaFiche, sourceId: simDe.sourceId, sourceSimId: simDe.sourceSimId,
+            sim: { localite: champ('localite'), agentCommercial: champ('agentCommercial') },
+          }
+          : {
+            action: 'ajouter', clientId: dansLaFiche,
+            sim: { codeAgent: champ('codeAgent'), numeroAgent: champ('numeroAgent'), localite: champ('localite'), agentCommercial: champ('agentCommercial') },
+          }
+        const preparation = preparerSim(geste, clientsAffiches)
+        await envoyerSim(preparation)
+        return lignesSim([preparation.cible]).find((ligne) => ligne.simId === preparation.commande.simId)
+      }
+
       const donnees = {
         ...newClient,
         ...(simDe ? { codeAgent: '', numeroAgent: '' } : {}),
@@ -172,6 +195,11 @@ export function ClientsProvider({ children }) {
       for (const numero of [donnees.numeroPersonnel, ...(donnees.autresNumerosPersonnels ?? [])]) {
         const autre = porteurNumeroPersonnel(clientsAffiches, numero)
         if (autre) throw Object.assign(new Error(messageNumeroPersonnelPris(autre)), { code: 'NUMERO_PERSONNEL_PRIS' })
+      }
+      // Le numéro d'identité non plus (plan 9).
+      const autreIdentite = porteurNumeroIdentite(clientsAffiches, donnees.numeroIdentite)
+      if (autreIdentite) {
+        throw Object.assign(new Error(messageNumeroIdentitePris(autreIdentite)), { code: 'NUMERO_IDENTITE_PRIS' })
       }
       const deplacementVers = (fiche) => ({
         action: 'deplacer',

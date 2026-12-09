@@ -38,7 +38,7 @@ const MOUSSA = {
   id: 'f1', nom: 'TRAORÉ', prenom: 'Moussa', codeAgent: '4082157', numeroAgent: '07123456', orange: '4082157',
   localite: 'Sankaryaré', agentCommercial: 'P', registeredStoreId: 'store-a', registeredStoreName: 'C2EGF SANKARIARE', dateAjout: '14/03/2026',
 }
-const ALI = { id: 'f2', nom: 'KONÉ', prenom: 'Ali', orange: '3981120', numeroPersonnel: '70 12 34 56', registeredStoreId: 'store-b', registeredStoreName: 'C2EGF SIEGE' }
+const ALI = { id: 'f2', nom: 'KONÉ', prenom: 'Ali', orange: '3981120', numeroPersonnel: '70 12 34 56', numeroIdentite: 'B12345678', registeredStoreId: 'store-b', registeredStoreName: 'C2EGF SIEGE' }
 
 const AUTH = {
   currentUser: { uid: 'u-b', email: 'caisse@c2egf.test' },
@@ -191,6 +191,49 @@ describe('TC-441 — déplacer depuis la caisse', () => {
     await waitFor(() => expect(lire().clients).toHaveLength(2))
     await expect(lire().addClient({ nom: 'SANOU', prenom: 'Issa', numeroPersonnel: '', autresNumerosPersonnels: ['+226 70123456'] }))
       .rejects.toMatchObject({ code: 'NUMERO_PERSONNEL_PRIS', message: 'Ce numéro personnel est déjà celui de « KONÉ Ali ».' })
+    expect(soumettre).not.toHaveBeenCalled()
+  })
+
+  it('[TC-441-11] dansLaFiche : la SIM est AJOUTÉE à la fiche de la personne, aucune fiche créée ; la ligne de la nouvelle SIM rendue (plan 9)', async () => {
+    const soumettre = vi.fn(async () => {})
+    const lire = monter({ disponible: true, operations: [], soumettre })
+    await waitFor(() => expect(lire().clients).toHaveLength(2))
+    // Le numéro personnel est celui d'Ali : c'est elle, pas un doublon.
+    const ligne = await lire().addClient(
+      { nom: '', prenom: '', numeroPersonnel: '70 12 34 56', codeAgent: '5550001', numeroAgent: '', localite: 'Kossodo', agentCommercial: '' },
+      { dansLaFiche: 'f2' },
+    )
+    expect(soumettre).toHaveBeenCalledTimes(1)
+    const [type, charge] = soumettre.mock.calls[0]
+    expect(type).toBe(SIM)
+    expect(charge.commande).toMatchObject({
+      action: 'ajouter', clientId: 'f2', sim: { codeAgent: '5550001', numeroAgent: '', localite: 'Kossodo', agentCommercial: '' },
+    })
+    expect(ligne).toMatchObject({ id: 'f2', simId: charge.commande.simId, codeAgent: '5550001', orange: '5550001', nom: 'KONÉ' })
+    expect(ligne).not.toHaveProperty('sims')
+  })
+
+  it('[TC-441-12] dansLaFiche avec simDe : la SIM prise à une autre fiche y est DÉPLACÉE', async () => {
+    const soumettre = vi.fn(async () => {})
+    const lire = monter({ disponible: true, operations: [], soumettre })
+    await waitFor(() => expect(lire().clients).toHaveLength(2))
+    const ligne = await lire().addClient(
+      { codeAgent: '4082157', numeroAgent: '07123456', localite: 'Kossodo', agentCommercial: '' },
+      { dansLaFiche: 'f2', simDe: { sourceId: 'f1', sourceSimId: 'principale' } },
+    )
+    expect(soumettre.mock.calls.map(([t]) => t)).toEqual([SIM])
+    expect(soumettre.mock.calls[0][1].commande).toMatchObject({
+      action: 'deplacer', clientId: 'f2', sourceId: 'f1', sourceSimId: 'principale', sim: { localite: 'Kossodo', agentCommercial: '' },
+    })
+    expect(ligne).toMatchObject({ id: 'f2', orange: '4082157' })
+  })
+
+  it('[TC-441-13] un numéro d’identité d’une autre fiche, écrit autrement : refusé avant la file (plan 9)', async () => {
+    const soumettre = vi.fn(async () => {})
+    const lire = monter({ disponible: true, operations: [], soumettre })
+    await waitFor(() => expect(lire().clients).toHaveLength(2))
+    await expect(lire().addClient({ nom: 'SANOU', prenom: 'Issa', numeroIdentite: 'b 1234-5678' }))
+      .rejects.toMatchObject({ code: 'NUMERO_IDENTITE_PRIS', message: 'Ce numéro d’identité est déjà celui de « KONÉ Ali ».' })
     expect(soumettre).not.toHaveBeenCalled()
   })
 

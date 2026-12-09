@@ -349,6 +349,16 @@ describe('TC-448 — l’import des clients (relecture du plan 8, M-4)', () => {
     expect(clientActions.addClient).toHaveBeenCalledTimes(1)
   })
 
+  it('[TC-448-23] deux lignes au même numéro d’identité : la seconde n’est pas importée (plan 9)', async () => {
+    clientActions.addClient.mockResolvedValue({ id: 'x' })
+    monterClients()
+    await expect(table.onImportClients([
+      { nom: 'SANOU', prenom: 'Issa', numeroIdentite: 'B7654321' },
+      { nom: 'KABORE', prenom: 'Ali', numeroIdentite: 'b 7654321' },
+    ])).rejects.toThrow('1 client(s) non importé(s) : Numéro d’identité en double dans le fichier : b 7654321.')
+    expect(clientActions.addClient).toHaveBeenCalledTimes(1)
+  })
+
   it('[TC-448-22] une ligne refusée par addClient : sa raison est dans le message', async () => {
     clientActions.addClient.mockRejectedValue(new Error('Ce numéro personnel est déjà celui de « OUEDRAOGO Awa ».'))
     monterClients()
