@@ -167,6 +167,11 @@ export function ClientsProvider({ children }) {
     try {
       setError(null)
       if (dansLaFiche) {
+        // Une SIM prise à cette même fiche n'a nulle part où aller : refusée
+        // ici, pas par le serveur une fois en file (relecture du plan 9, I-3).
+        if (simDe?.sourceId === dansLaFiche) {
+          throw Object.assign(new Error('Cette SIM est déjà sur sa fiche.'), { code: 'SIM_DEJA_SUR_LA_FICHE' })
+        }
         const champ = (cle) => String(newClient?.[cle] ?? '')
         const geste = simDe
           ? {

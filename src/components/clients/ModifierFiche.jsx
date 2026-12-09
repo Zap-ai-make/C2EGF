@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import PageHeader from '../ui/PageHeader'
 import { useClients } from '../../hooks/useClients'
 import { MAX_SIMS, appliquerGeste, estMultiSim, porteurAilleurs, porteurDe, simsDe } from '../../utils/simsFiche.js'
@@ -166,15 +166,22 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
   // ⚠ LES NUMÉROS PERSONNELS NE SE RÉPÈTENT PAS d'une fiche à l'autre (retours
   //   de l'essai du 2026-12-09). Seuls ceux tapés ou changés ici sont
   //   contrôlés : un doublon d'avant ne bloque pas la fiche qu'on corrige.
-  const numerosDeDepart = new Set(depart.numeros.flatMap(clesNumerosPersonnels))
-  const numerosPris = personne.numeros.map((n) => {
-    const cles = clesNumerosPersonnels(n)
-    return cles.length > 0 && cles.every((cle) => numerosDeDepart.has(cle)) ? null : porteurNumeroPersonnel(clients ?? [], n, fiche.id)
-  })
+  //   ⚠ MÉMORISÉS (relecture du plan 9, M-5) : chacun parcourt toute la base,
+  //   et la fiche se redessine à chaque frappe de n'importe quel champ.
+  const { numeros: numerosSaisis, numeroIdentite: identiteSaisie } = personne
+  const numerosPris = useMemo(() => {
+    const numerosDeDepart = new Set(depart.numeros.flatMap(clesNumerosPersonnels))
+    return numerosSaisis.map((n) => {
+      const cles = clesNumerosPersonnels(n)
+      return cles.length > 0 && cles.every((cle) => numerosDeDepart.has(cle)) ? null : porteurNumeroPersonnel(clients ?? [], n, fiche.id)
+    })
+  }, [numerosSaisis, depart, clients, fiche.id])
   // Le numéro d'identité non plus (plan 9), s'il a changé.
-  const identitePrise = cleNumeroIdentite(personne.numeroIdentite) !== cleNumeroIdentite(depart.numeroIdentite)
-    ? porteurNumeroIdentite(clients ?? [], personne.numeroIdentite, fiche.id)
-    : null
+  const identitePrise = useMemo(() => (
+    cleNumeroIdentite(identiteSaisie) !== cleNumeroIdentite(depart.numeroIdentite)
+      ? porteurNumeroIdentite(clients ?? [], identiteSaisie, fiche.id)
+      : null
+  ), [identiteSaisie, depart, clients, fiche.id])
   const bloque = enCours || doublons.size > 0 || erreursSaisie.size > 0 || numerosInvalides.some(Boolean)
     || numerosPris.some(Boolean) || Boolean(identitePrise)
   // Les SIM déplacées ici comptent : elles sont déjà sur la fiche.

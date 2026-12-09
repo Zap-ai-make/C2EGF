@@ -60,6 +60,16 @@ describe('TC-449 — numéros d’identité (plan 9)', () => {
     }
   })
 
+  it('[TC-449-09] une valeur portée par trois fiches ou plus est du remplissage, pas une personne (relecture du plan 9, M-7)', () => {
+    const fiche = (id, valeurs) => ({ id, nom: 'X', prenom: id, ...valeurs })
+    const trois = [fiche('a', { numeroIdentite: 'PAS DE CNIB' }), fiche('b', { numeroIdentite: 'pas de cnib' }), fiche('c', { numeroIdentite: 'PASDECNIB' })]
+    expect(porteurNumeroIdentite(trois, 'Pas de CNIB')).toBeNull()
+    expect(porteurNumeroIdentite(trois.slice(0, 2), 'Pas de CNIB')).toBe(trois[0])
+    const telephones = [fiche('a', { numeroPersonnel: '61000007' }), fiche('b', { numeroPersonnel: '61000007' }), fiche('c', { numeroPersonnel: '61 00 00 07' })]
+    expect(porteurNumeroPersonnel(telephones, '61000007')).toBeNull()
+    expect(porteurNumeroPersonnel(telephones.slice(1), '61000007')).toBe(telephones[1])
+  })
+
   it('[TC-449-08] le porteur et son message ; la fiche ouverte exclue', () => {
     expect(porteurNumeroIdentite([AWA, ISSA], 'B12345678')).toBe(ISSA)
     expect(porteurNumeroIdentite([AWA, ISSA], 'B12345678', 'f4')).toBeNull()

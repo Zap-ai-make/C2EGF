@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import { useClients } from '../hooks/useClients'
 import ClientsTable from '../components/ClientsTable'
@@ -7,6 +7,10 @@ import ModifierFiche from '../components/clients/ModifierFiche'
 import Dialog from '../components/ui/Dialog'
 import { cleNumeroIdentite, clesNumerosPersonnels } from '../utils/agentFields.js'
 import { numerosPersonnelsDe } from '../utils/simsFiche.js'
+import { aLaFicheDe, nomDeFiche } from '../components/clients/DeplacerSim.jsx'
+
+// Le temps de lire ce qui vient d'être enregistré.
+const ANNONCE_MS = 6000
 
 function Clients() {
   const { clients, lignes, addClient, commandeSim } = useClients()
@@ -30,11 +34,30 @@ function Clients() {
     setEdition({ id: ligneOuFiche.id, focus: focus !== undefined ? focus : (ligneOuFiche.simId ?? null) })
   }
 
+  // « sim » : la fenêtre ajoute une SIM à la fiche d'une personne déjà connue (plan 9).
+  const [modeAjout, setModeAjout] = useState('client')
+
+  /**
+   * Ce qui vient d'être enregistré, dit sur la page (relecture du plan 9, M-2) :
+   * la fenêtre se ferme avec son propre message, et la ligne de la SIM ajoutée
+   * n'arrive pas forcément en tête de liste.
+   */
+  const [annonce, setAnnonce] = useState(null)
+  useEffect(() => {
+    if (!annonce) return undefined
+    const minuteur = setTimeout(() => setAnnonce(null), ANNONCE_MS)
+    return () => clearTimeout(minuteur)
+  }, [annonce])
+
   // `envoi` : la fiche, et la SIM prise à une autre fiche (`simDe`,
-  // « Déplacer la SIM dans cette fiche », spec 2026-12-06).
+  // « Déplacer la SIM dans cette fiche », spec 2026-12-06), ou la fiche de la
+  // personne déjà connue (`dansLaFiche`, plan 9).
   const handleAddSubmit = async (...envoi) => {
-    await addClient(...envoi)
+    const cree = await addClient(...envoi)
     setIsAddingClient(false)
+    if (cree?.id) {
+      setAnnonce(envoi[1]?.dansLaFiche ? `SIM ajoutée ${aLaFicheDe(cree)}` : `Client enregistré : ${nomDeFiche(cree)}`)
+    }
   }
 
   const handleCancelEdit = () => {
@@ -106,6 +129,11 @@ function Clients() {
 
   return (
     <>
+      {annonce && (
+        <p role="status" className="mb-3 rounded border border-success bg-success-soft px-3 py-2 text-sm font-medium text-success">
+          {annonce}
+        </p>
+      )}
       <ClientsTable
         clients={lignes}
         fiches={clients}
@@ -127,13 +155,13 @@ function Clients() {
       <Dialog
         open={isAddingClient}
         onClose={() => setIsAddingClient(false)}
-        title="Ajouter un client"
-        description="Les champs marqués d'une étoile sont obligatoires"
+        title={modeAjout === 'sim' ? 'Ajouter une SIM à sa fiche' : 'Ajouter un client'}
+        description={modeAjout === 'sim' ? 'La SIM ira sur la fiche de cette personne.' : "Les champs marqués d'une étoile sont obligatoires"}
         largeur="max-w-6xl"
         spacious
         testId="ajout-client-dialog"
       >
-        <ClientForm onSubmit={handleAddSubmit} embedded onOuvrirFiche={handleOuvrirFiche} />
+        <ClientForm onSubmit={handleAddSubmit} embedded onOuvrirFiche={handleOuvrirFiche} onModeChange={setModeAjout} />
       </Dialog>
     </>
   )

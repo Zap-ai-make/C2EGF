@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useContext } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useContext, useRef } from 'react'
 import PageHeader from './ui/PageHeader'
 import { useToast } from '../hooks/useToast'
 import { getStorageKey } from '../config/clientIsolation'
@@ -10,7 +10,23 @@ import { porteurDe, simsDe } from '../utils/simsFiche.js'
 import { ClientsContext } from '../context/ClientsContext.jsx'
 import { AuthContext } from '../context/AuthContext'
 import Toast from './Toast'
-import { SimDeplacee, nomDeFiche } from './clients/DeplacerSim.jsx'
+import { SimDeplacee, aLaFicheDe, nomDeFiche } from './clients/DeplacerSim.jsx'
+
+/**
+ * « Nouvelle SIM pour X » (plan 9). ⚠ IL PREND LE FOCUS, comme `SimDeplacee`
+ * (relecture du plan 9, I-2) : le bouton cliqué a disparu avec les champs de la
+ * personne, et sans cela le focus tomberait sur la page. `role="status"`
+ * annonce le changement de mode aux lecteurs d'écran.
+ */
+function TitreNouvelleSim({ fiche }) {
+  const ref = useRef(null)
+  useLayoutEffect(() => { ref.current?.focus() }, [])
+  return (
+    <p ref={ref} role="status" tabIndex={-1} className="rounded text-sm font-semibold text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400">
+      Nouvelle SIM pour {nomDeFiche(fiche)}
+    </p>
+  )
+}
 
 const chiffresDe = (valeur) => String(valeur ?? '').replace(/\D/g, '')
 
@@ -55,10 +71,14 @@ const sansLaPrise = (donnees, prise) => ({
  *   passer le formulaire en modification d'une fiche existante.
  * @param {(fiche: object, sim?: object) => void} [onOuvrirFiche] — reçoit aussi
  *   la SIM trouvée : une transaction la prend, et non la principale.
- * @param {boolean} [pourUneTransaction] — ouvrir la fiche d'un numéro personnel
- *   pris y choisirait sa SIM principale, pas la SIM tapée : un texte à la place.
+ * @param {boolean} [pourUneTransaction] — ouvrir la fiche d'une personne déjà
+ *   connue y choisirait sa SIM principale, pas la SIM tapée : seul « C'est
+ *   elle : ajouter la SIM à sa fiche » est proposé.
+ * @param {(mode: 'client'|'sim') => void} [onModeChange] — « sim » quand le
+ *   formulaire ajoute une SIM à la fiche d'une personne déjà connue : l'écran
+ *   qui l'ouvre peut changer son titre.
  */
-function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client', embedded = false, onOuvrirFiche = null, valeursDeDepart = null, pourUneTransaction = false }) {
+function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client', embedded = false, onOuvrirFiche = null, valeursDeDepart = null, pourUneTransaction = false, onModeChange = null }) {
   const { toasts, showToast, removeToast } = useToast()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [formData, setFormData] = useState(() => {
@@ -235,9 +255,20 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
 
   // La personne déjà connue : par sa pièce d'identité d'abord, puis par ses
   // numéros personnels — jamais par son nom (décision de l'utilisateur, plan 9).
-  const personneConnue = identitePrise
-    ? { fiche: identitePrise, message: messageNumeroIdentitePris(identitePrise) }
-    : numeroPris && { fiche: numeroPris.fiche, message: messageNumeroPersonnelPris(numeroPris.fiche) }
+  // ⚠ DEUX FICHES DÉSIGNÉES (l'identité l'une, un numéro l'autre) : on ne sait
+  //   pas laquelle est la personne. Les deux sont dites, et rien n'est
+  //   proposé à la place de la caissière (relecture du plan 9, M-4).
+  const personneConnue = !identitePrise && !numeroPris ? null : (() => {
+    const deuxFiches = Boolean(identitePrise && numeroPris && numeroPris.fiche.id !== identitePrise.id)
+    return {
+      fiche: identitePrise ?? numeroPris.fiche,
+      messages: [
+        ...(identitePrise ? [messageNumeroIdentitePris(identitePrise)] : []),
+        ...(numeroPris && (!identitePrise || deuxFiches) ? [messageNumeroPersonnelPris(numeroPris.fiche)] : []),
+      ],
+      deuxFiches,
+    }
+  })()
 
   /**
    * « C'est elle : ajouter la SIM à sa fiche » (plan 9) : le formulaire ne crée
@@ -245,6 +276,8 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
    * fiche n'a rien à y faire : la prise est annulée, l'alerte le dira.
    */
   const [ficheCible, setFicheCible] = useState(null)
+  const cestElleRef = useRef(null)
+  const [focusSurCestElle, setFocusSurCestElle] = useState(false)
   const choisirLaPersonne = (fiche) => {
     if (simPrise?.fiche.id === fiche.id) {
       setFormData((prev) => sansLaPrise(prev, simPrise))
@@ -252,6 +285,31 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
     }
     setFicheCible(fiche)
   }
+  // « Annuler » : le focus revient au bouton qui revient (relecture du plan 9, I-2).
+  const revenirALaCreation = () => {
+    setFicheCible(null)
+    setFocusSurCestElle(true)
+  }
+  useLayoutEffect(() => {
+    if (!focusSurCestElle || ficheCible) return
+    cestElleRef.current?.focus()
+    setFocusSurCestElle(false)
+  }, [focusSurCestElle, ficheCible])
+
+  // L'écran qui ouvre le formulaire suit son mode (son titre, relecture du plan 9, M-10).
+  useEffect(() => {
+    onModeChange?.(ficheCible ? 'sim' : 'client')
+  }, [ficheCible, onModeChange])
+
+  // ⚠ LA FICHE CHOISIE EST RELUE (relecture du plan 9, M-1) : supprimée
+  //   entre-temps (sa dernière SIM retirée ailleurs), le formulaire revient à
+  //   la création au lieu de buter sur « Fiche introuvable. ».
+  useEffect(() => {
+    if (!ficheCible || !Array.isArray(clientsConnus)) return
+    if (clientsConnus.some((fiche) => fiche?.id === ficheCible.id)) return
+    showToast(`La fiche de ${nomDeFiche(ficheCible)} n’existe plus.`, 'error')
+    setFicheCible(null)
+  }, [ficheCible, clientsConnus, showToast])
 
   /** Les données à envoyer, ou `null` après avoir dit ce qui ne va pas. */
   const donneesAEnvoyer = () => {
@@ -317,7 +375,7 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
           dansLaFiche: ficheCible.id,
           ...(simPrise ? { simDe: { sourceId: simPrise.fiche.id, sourceSimId: simPrise.sim.id } } : {}),
         })
-        showToast(`SIM ajoutée à la fiche de ${nomDeFiche(ficheCible)}`, 'success')
+        showToast(`SIM ajoutée ${aLaFicheDe(ficheCible)}`, 'success')
         setFormData(EMPTY_CLIENT_FORM)
         setSimPrise(null)
         setFicheCible(null)
@@ -335,7 +393,7 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
     }
 
     if (personneConnue) {
-      showToast(personneConnue.message, 'error')
+      showToast(personneConnue.messages[0], 'error')
       return
     }
 
@@ -382,6 +440,10 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
     sim?.localite || fiche?.localite,
   ].filter(Boolean).join(' · ')
 
+  // Déplacer la SIM n'a de sens que depuis une AUTRE fiche que celle de la
+  // personne choisie : déjà sur la sienne, il n'y a rien à déplacer.
+  const deplacable = Boolean(porteur) && porteur.fiche.id !== ficheCible?.id
+
   /** Le numéro personnel déjà pris ailleurs se voit dans sa case. */
   const champNumero = (index) => (numeroPris?.index === index
     ? { className: inputEnDoublon, 'aria-invalid': true, 'aria-describedby': 'client-doublon-numero' }
@@ -394,12 +456,12 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
         {ficheCible && (
           <div className={`${embedded ? 'md:col-span-2' : ''} flex flex-wrap items-center justify-between gap-2 rounded border border-brand-500/40 bg-brand-50 p-3`}>
             <div>
-              <p className="text-sm font-semibold text-gray-900">Nouvelle SIM pour {nomDeFiche(ficheCible)}</p>
+              <TitreNouvelleSim fiche={ficheCible} />
               <p className="mt-1 text-sm text-gray-700">{ligneIdentite(ficheCible)}</p>
             </div>
             <button
               type="button"
-              onClick={() => setFicheCible(null)}
+              onClick={revenirALaCreation}
               className="rounded border border-line px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
             >
               Annuler
@@ -494,11 +556,14 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
             role="alert"
             className={`${embedded ? 'md:col-span-2' : ''} rounded border border-warn/40 bg-warn-soft p-3`}
           >
-            <p className="text-sm font-semibold text-gray-900">{personneConnue.message}</p>
+            {personneConnue.messages.map((message) => (
+              <p key={message} className="text-sm font-semibold text-gray-900">{message}</p>
+            ))}
             <p className="mt-1 text-sm text-gray-700">{ligneIdentite(personneConnue.fiche)}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              {!initialData && (
+              {!initialData && !personneConnue.deuxFiches && (
                 <button
+                  ref={cestElleRef}
                   type="button"
                   onClick={() => choisirLaPersonne(personneConnue.fiche)}
                   className="rounded bg-brand-500 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
@@ -578,12 +643,14 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
             className={`${embedded ? 'md:col-span-2' : ''} rounded border border-warn/40 bg-warn-soft p-3`}
           >
             <p className="text-sm font-semibold text-gray-900">
-              {messageFicheExistante(doublonBloquant.existant, storeIdCourant, doublonBloquant.sorte)}
+              {messageFicheExistante(doublonBloquant.existant, storeIdCourant, doublonBloquant.sorte, { creation: !ficheCible })}
             </p>
             <p className="mt-1 text-sm text-gray-700">
               {ligneIdentite(doublonBloquant.existant, doublonBloquant.sim)}
             </p>
-            {porteur?.derniere && (
+            {/* Seulement quand le déplacement est proposé (relecture du plan 9, I-1) :
+                sur la fiche de la personne choisie, rien ne serait supprimé. */}
+            {deplacable && porteur.derniere && (
               <p className="mt-1 text-sm text-gray-700">La fiche de {nomDeFiche(porteur.fiche)} sera supprimée.</p>
             )}
             <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -600,8 +667,7 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
                   Ouvrir sa fiche depuis la liste des clients pour la modifier.
                 </p>
               )}
-              {/* Déjà sur la fiche de la personne choisie : rien à déplacer. */}
-              {porteur && porteur.fiche.id !== ficheCible?.id && (
+              {deplacable && (
                 <button
                   type="button"
                   onClick={prendreLaSim}

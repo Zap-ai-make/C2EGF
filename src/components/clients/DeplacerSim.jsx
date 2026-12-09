@@ -22,6 +22,12 @@ import { useClients } from '../../hooks/useClients'
 
 export const nomDeFiche = (fiche) => `${fiche?.nom ?? ''} ${fiche?.prenom ?? ''}`.trim() || 'une fiche sans nom'
 
+/** « à la fiche de OUEDRAOGO Awa », ou « à une fiche sans nom » — l'élision se décide ici. */
+export const aLaFicheDe = (fiche) => {
+  const nom = `${fiche?.nom ?? ''} ${fiche?.prenom ?? ''}`.trim()
+  return nom ? `à la fiche de ${nom}` : 'à une fiche sans nom'
+}
+
 function DeplacerSim({ porteur, ficheId, sim, onDeplacee }) {
   const { commandeSim } = useClients()
   const [enCours, setEnCours] = useState(false)

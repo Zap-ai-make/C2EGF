@@ -336,6 +336,21 @@ describe('TC-448 — les trois écrans qui créent une fiche', () => {
   })
 })
 
+describe('TC-448 — la page Clients, une personne déjà connue (relecture du plan 9, M-2 et M-10)', () => {
+  it('[TC-448-24] la fenêtre dit « Ajouter une SIM à sa fiche » ; après l’ajout, la page dit à quelle fiche', async () => {
+    clientActions.addClient.mockResolvedValue({ id: 'f3', nom: 'OUEDRAOGO', prenom: 'Awa', codeAgent: '6660001', simId: 'n1' })
+    render(<MemoryRouter>{avecContextes(<Clients />)}</MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter un client' }))
+    taper('Numéro personnel', '70123456')
+    fireEvent.click(screen.getByRole('button', { name: 'C’est elle : ajouter la SIM à sa fiche' }))
+    expect(screen.getByRole('dialog', { name: 'Ajouter une SIM à sa fiche' })).toBeInTheDocument()
+    taper('Code agent', '6660001')
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter la SIM' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByRole('status')).toHaveTextContent('SIM ajoutée à la fiche de OUEDRAOGO Awa')
+  })
+})
+
 describe('TC-448 — l’import des clients (relecture du plan 8, M-4)', () => {
   const monterClients = () => render(<MemoryRouter>{avecContextes(<Clients />)}</MemoryRouter>)
 

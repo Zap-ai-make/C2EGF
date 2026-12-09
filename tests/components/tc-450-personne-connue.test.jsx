@@ -17,7 +17,7 @@ const transactions = vi.hoisted(() => ({ addTransaction: vi.fn() }))
 const FICHES = vi.hoisted(() => [
   {
     id: 'f1', nom: 'TRAORÉ', prenom: 'Moussa', codeAgent: '4082157', numeroAgent: '07123456', orange: '4082157',
-    registeredStoreId: 'store-a', registeredStoreName: 'C2EGF SANKARIARE',
+    numeroPersonnel: '76000001', registeredStoreId: 'store-a', registeredStoreName: 'C2EGF SANKARIARE',
     sims: [
       { id: 'principale', codeAgent: '4082157', numeroAgent: '07123456' },
       { id: 's2', codeAgent: '4082311', numeroAgent: '', localite: 'Tanghin', agentCommercial: 'PAUL' },
@@ -48,9 +48,9 @@ import { AuthContext } from '../../src/context/AuthContext.jsx'
 
 const CEST_ELLE = 'C’est elle : ajouter la SIM à sa fiche'
 
-const avecContextes = (enfant) => (
+const avecContextes = (enfant, clients = FICHES) => (
   <AuthContext.Provider value={{ userProfile: { storeId: 'store-b' } }}>
-    <ClientsContext.Provider value={{ clients: FICHES }}>{enfant}</ClientsContext.Provider>
+    <ClientsContext.Provider value={{ clients }}>{enfant}</ClientsContext.Provider>
   </AuthContext.Provider>
 )
 const afficher = ({ onSubmit = vi.fn(async () => {}), initialData = null } = {}) => render(avecContextes(
@@ -130,13 +130,74 @@ describe('TC-450 — « Nouvelle SIM pour X »', () => {
     ))
   })
 
-  it('[TC-450-06] une SIM déjà sur sa fiche : l’alerte, sans « Déplacer », et rien ne part', () => {
+  it('[TC-450-06] une SIM déjà sur sa fiche : l’alerte, sans « Déplacer » ni « sera supprimée », et rien ne part', () => {
     afficher()
     versAwa()
     taper('Code agent', '5550001')
-    expect(screen.getByRole('alert')).toHaveTextContent('Ce code agent est déjà celui de « OUEDRAOGO Awa »')
+    const alerte = screen.getByRole('alert')
+    expect(alerte).toHaveTextContent('Ce code agent est déjà celui de « OUEDRAOGO Awa »')
+    // Relecture du plan 9 : I-1 (faux avertissement), M-10 (on ne crée rien ici).
+    expect(alerte).not.toHaveTextContent('sera supprimée')
+    expect(alerte).not.toHaveTextContent('en créer une seconde')
     expect(screen.queryByRole('button', { name: 'Déplacer la SIM dans cette fiche' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Ajouter la SIM' })).toBeDisabled()
+  })
+
+  it('[TC-450-10] le focus suit : sur « Nouvelle SIM pour X » après « C’est elle », sur « C’est elle » après « Annuler » (I-2)', () => {
+    afficher()
+    versAwa()
+    expect(document.activeElement).toHaveTextContent('Nouvelle SIM pour OUEDRAOGO Awa')
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler' }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: CEST_ELLE }))
+  })
+
+  it('[TC-450-11] « Déplacer » depuis une AUTRE fiche, puis « C’est elle » : la prise reste, dansLaFiche ET simDe (I-3)', async () => {
+    const onSubmit = vi.fn(async () => {})
+    afficher({ onSubmit })
+    taper(/^Nom \*/, 'SANOU')
+    taper(/^Prénom \*/, 'Issa')
+    taper('Code agent', '4082311')
+    fireEvent.click(screen.getByRole('button', { name: 'Déplacer la SIM dans cette fiche' }))
+    taper('Numéro personnel', '70123456')
+    fireEvent.click(screen.getByRole('button', { name: CEST_ELLE }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter la SIM' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ codeAgent: '4082311' }),
+      { dansLaFiche: 'f3', simDe: { sourceId: 'f1', sourceSimId: 's2' } },
+    ))
+  })
+
+  it('[TC-450-12] « Déplacer » depuis SA fiche, puis « C’est elle » : la prise est annulée, l’alerte revient, rien ne part (I-3)', () => {
+    afficher()
+    taper('Code agent', '5550001')
+    fireEvent.click(screen.getByRole('button', { name: 'Déplacer la SIM dans cette fiche' }))
+    taper('Numéro personnel', '70123456')
+    fireEvent.click(screen.getByRole('button', { name: CEST_ELLE }))
+    expect(screen.queryByTestId('sim-deplacee')).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Ce code agent est déjà celui de « OUEDRAOGO Awa »')
+    expect(screen.getByLabelText('Localité')).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'Ajouter la SIM' })).toBeDisabled()
+  })
+
+  it('[TC-450-13] sa fiche disparaît entre-temps : retour à la création, avec le message (M-1)', async () => {
+    const enfant = <ClientForm onSubmit={vi.fn()} onOuvrirFiche={vi.fn()} />
+    const { rerender } = render(avecContextes(enfant))
+    versAwa()
+    rerender(avecContextes(enfant, FICHES.filter((f) => f.id !== 'f3')))
+    expect(screen.queryByText('Nouvelle SIM pour OUEDRAOGO Awa')).not.toBeInTheDocument()
+    expect(screen.getByLabelText(/^Nom \*/)).toHaveValue('SANOU')
+    expect(await screen.findByText('La fiche de OUEDRAOGO Awa n’existe plus.')).toBeInTheDocument()
+  })
+
+  it('[TC-450-14] l’identité désigne une fiche, le numéro personnel une autre : les deux dites, pas de « C’est elle » (M-4)', () => {
+    afficher()
+    taper("Numéro d'identité", 'B12345678')
+    taper('Numéro personnel', '76000001')
+    const alerte = screen.getByRole('alert')
+    expect(alerte).toHaveTextContent('Ce numéro d’identité est déjà celui de « OUEDRAOGO Awa ».')
+    expect(alerte).toHaveTextContent('Ce numéro personnel est déjà celui de « TRAORÉ Moussa ».')
+    expect(within(alerte).queryByRole('button', { name: CEST_ELLE })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
   })
 
   it('[TC-450-07] sans code ni numéro agent : rien ne part, et le formulaire dit pourquoi', async () => {
@@ -164,10 +225,13 @@ describe('TC-450 — « Nouvelle SIM pour X »', () => {
     const fiche = screen.getByRole('dialog', { name: 'Enregistrer un client' })
     taper('Numéro personnel', '70123456', within(fiche))
     fireEvent.click(within(fiche).getByRole('button', { name: CEST_ELLE }))
+    // La fenêtre change de titre au passage (« Ajouter une SIM à sa fiche ») : on attend qu'elle se ferme.
+    expect(screen.getByRole('dialog', { name: 'Ajouter une SIM à sa fiche' })).toBeInTheDocument()
     fireEvent.click(within(fiche).getByRole('button', { name: 'Ajouter la SIM' }))
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Enregistrer un client' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(onAddClient).toHaveBeenCalledWith(expect.objectContaining({ numeroAgent: '87654321' }), { dansLaFiche: 'f3' })
-    expect(await screen.findByText('SIM ajoutée à la fiche de Awa OUEDRAOGO')).toBeInTheDocument()
+    // Le nom comme partout ailleurs : NOM Prénom (relecture du plan 9, M-3).
+    expect(await screen.findByText('SIM ajoutée à la fiche de OUEDRAOGO Awa')).toBeInTheDocument()
 
     fireEvent.change(screen.getByPlaceholderText('Saisir le montant'), { target: { value: '5000' } })
     fireEvent.click(screen.getByRole('radio', { name: 'Dépôt' }))

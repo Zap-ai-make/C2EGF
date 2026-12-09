@@ -30,6 +30,7 @@ import {
 import { VASES } from '../../utils/ravitaillement.js'
 import Dialog from '../ui/Dialog'
 import ClientForm from '../ClientForm'
+import { aLaFicheDe } from '../clients/DeplacerSim.jsx'
 
 function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAddClient = null, annoncer = null }) {
   const { toasts, showToast, removeToast } = useToast()
@@ -57,6 +58,8 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
   const [pendingConfirmation, setPendingConfirmation] = useState(null)
   // Le code tapé pour lequel on enregistre une fiche, ou null : la fenêtre est fermée.
   const [clientACreer, setClientACreer] = useState(null)
+  // « sim » : la fenêtre ajoute une SIM à la fiche d'une personne déjà connue (plan 9).
+  const [modeNouveauClient, setModeNouveauClient] = useState('client')
 
 
   // Remplir le formulaire si une transaction est en cours d'édition
@@ -305,8 +308,9 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
       setSelectedClient(cree)
       setManualAgentCode('')
       // Une personne déjà connue (plan 9) : sa fiche a reçu la SIM, rien n'a été créé.
-      const qui = [cree.prenom, cree.nom].filter(Boolean).join(' ')
-      showToast(envoi[1]?.dansLaFiche ? `SIM ajoutée à la fiche de ${qui}` : `Client enregistré : ${qui}`, 'success')
+      showToast(envoi[1]?.dansLaFiche
+        ? `SIM ajoutée ${aLaFicheDe(cree)}`
+        : `Client enregistré : ${[cree.prenom, cree.nom].filter(Boolean).join(' ')}`, 'success')
     }
   }, [onAddClient, showToast])
 
@@ -717,8 +721,8 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
         <Dialog
           open={clientACreer !== null}
           onClose={() => setClientACreer(null)}
-          title="Enregistrer un client"
-          description="Les champs marqués d'une étoile sont obligatoires"
+          title={modeNouveauClient === 'sim' ? 'Ajouter une SIM à sa fiche' : 'Enregistrer un client'}
+          description={modeNouveauClient === 'sim' ? 'La SIM ira sur la fiche de cette personne.' : "Les champs marqués d'une étoile sont obligatoires"}
           largeur="max-w-6xl"
           spacious
           testId="nouveau-client-dialog"
@@ -730,6 +734,7 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
               onSubmit={enregistrerNouveauClient}
               onOuvrirFiche={choisirFicheExistante}
               pourUneTransaction
+              onModeChange={setModeNouveauClient}
             />
           )}
         </Dialog>

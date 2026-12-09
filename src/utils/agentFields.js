@@ -163,15 +163,16 @@ export function trouverFicheAgent(clients, valeur, idExclu = null) {
  * @param {'code agent'|'numéro agent'} [sorte]  ce qui est pris sur l'autre
  *   fiche (retours de l'essai du 2026-12-09 : « identifiant agent » ne disait pas lequel)
  */
-export function messageFicheExistante(existant, storeIdCourant, sorte = 'code agent') {
+export function messageFicheExistante(existant, storeIdCourant, sorte = 'code agent', { creation = true } = {}) {
   const nom = `${existant?.nom ?? ''} ${existant?.prenom ?? ''}`.trim()
   const qui = nom ? `« ${nom} »` : 'une fiche sans nom'
   const boutique = texte(existant?.registeredStoreName) || texte(existant?.registeredStoreId)
   const memeBoutique = existant?.registeredStoreId && existant.registeredStoreId === storeIdCourant
 
   if (memeBoutique) {
+    // Hors création (une SIM qu'on ajoute à une fiche) : rien à ne pas créer.
     return `Ce ${sorte} est déjà celui de ${qui}, dans cette boutique.`
-      + ' Ouvrir sa fiche plutôt que d\'en créer une seconde.'
+      + (creation ? ' Ouvrir sa fiche plutôt que d\'en créer une seconde.' : '')
   }
 
   return `Ce ${sorte} est déjà celui de ${qui}`
@@ -206,9 +207,33 @@ const IDENTITES_DE_REMPLISSAGE = new Set(['NEANT', 'AUCUN', 'AUCUNE', 'INCONNU',
  *   à cent fiches bloquerait cent créations.
  */
 export function cleNumeroIdentite(valeur) {
-  const cle = texte(valeur).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+  // NFD sépare « É » en « E » et son accent ; l'accent part avec le reste de ce
+  // qui n'est ni lettre ni chiffre.
+  const cle = texte(valeur).normalize('NFD').toUpperCase().replace(/[^A-Z0-9]/g, '')
   if (cle.length < 5 || /^(.)\1*$/.test(cle) || IDENTITES_DE_REMPLISSAGE.has(cle)) return ''
   return cle
+}
+
+/**
+ * ⚠ UNE VALEUR PORTÉE PAR TROIS FICHES OU PLUS EST DU REMPLISSAGE, pas une
+ *   personne (relecture du plan 9, M-7) : la liste des mots de remplissage n'a
+ *   jamais été confrontée aux données, et « PAS DE CNIB » ou le téléphone de
+ *   la boutique, communs à vingt fiches, proposeraient d'accrocher la SIM à un
+ *   inconnu. Les données le disent mieux qu'une liste.
+ */
+const SEUIL_REMPLISSAGE = 3
+
+/** La seule fiche (ou presque) qui porte la valeur ; `null` si aucune, ou si trop. */
+function porteurUnique(fiches, idExclu, porte) {
+  let premier = null
+  let nombre = 0
+  for (const fiche of fiches) {
+    if (!fiche || fiche.id === idExclu || !porte(fiche)) continue
+    nombre += 1
+    if (nombre >= SEUIL_REMPLISSAGE) return null
+    premier ??= fiche
+  }
+  return premier
 }
 
 /**
@@ -218,7 +243,7 @@ export function cleNumeroIdentite(valeur) {
 export function porteurNumeroIdentite(fiches, valeur, idExclu = null) {
   const cle = cleNumeroIdentite(valeur)
   if (!cle || !Array.isArray(fiches)) return null
-  return fiches.find((fiche) => fiche && fiche.id !== idExclu && cleNumeroIdentite(fiche.numeroIdentite) === cle) ?? null
+  return porteurUnique(fiches, idExclu, (fiche) => cleNumeroIdentite(fiche.numeroIdentite) === cle)
 }
 
 export function messageNumeroIdentitePris(fiche) {
@@ -247,8 +272,8 @@ export function clesNumerosPersonnels(valeur) {
 export function porteurNumeroPersonnel(fiches, numero, idExclu = null) {
   const cherchees = clesNumerosPersonnels(numero)
   if (cherchees.length === 0 || !Array.isArray(fiches)) return null
-  return fiches.find((fiche) => fiche && fiche.id !== idExclu
-    && numerosPersonnelsDe(fiche).some((n) => clesNumerosPersonnels(n).some((cle) => cherchees.includes(cle)))) ?? null
+  return porteurUnique(fiches, idExclu,
+    (fiche) => numerosPersonnelsDe(fiche).some((n) => clesNumerosPersonnels(n).some((cle) => cherchees.includes(cle))))
 }
 
 export function messageNumeroPersonnelPris(fiche) {

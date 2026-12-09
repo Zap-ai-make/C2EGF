@@ -199,6 +199,16 @@ plan 8.
 - **Dans une transaction**, l'opération part sur cette nouvelle SIM de la
   personne.
 - Front seul : `commandeSim` sait déjà ajouter et déplacer.
+- Relecture du plan 9 (choix de l'assistant) :
+  - une valeur (numéro personnel ou d'identité) portée par **trois fiches ou
+    plus** est traitée comme du remplissage : elle ne désigne personne ;
+  - l'identité désigne une fiche et un numéro personnel une autre : les deux
+    sont dites, sans « C'est elle » (on ne sait pas laquelle est la personne) ;
+  - en mode « Nouvelle SIM », la fenêtre s'intitule « Ajouter une SIM à sa
+    fiche », le focus va au titre, et « Annuler » le rend à « C'est elle » ;
+    la fiche choisie, supprimée entre-temps, ramène à la création ;
+  - une SIM prise à la fiche même de la personne est refusée avant la file ;
+  - la page Clients dit ce qui vient d'être enregistré.
 
 ### Nettoyage
 

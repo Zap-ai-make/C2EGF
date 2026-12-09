@@ -228,6 +228,17 @@ describe('TC-441 — déplacer depuis la caisse', () => {
     expect(ligne).toMatchObject({ id: 'f2', orange: '4082157' })
   })
 
+  it('[TC-441-14] dansLaFiche avec une SIM prise à cette MÊME fiche : refusé avant la file (relecture du plan 9, I-3)', async () => {
+    const soumettre = vi.fn(async () => {})
+    const lire = monter({ disponible: true, operations: [], soumettre })
+    await waitFor(() => expect(lire().clients).toHaveLength(2))
+    await expect(lire().addClient(
+      { codeAgent: '4082157', numeroAgent: '07123456', localite: '', agentCommercial: '' },
+      { dansLaFiche: 'f1', simDe: { sourceId: 'f1', sourceSimId: 'principale' } },
+    )).rejects.toMatchObject({ code: 'SIM_DEJA_SUR_LA_FICHE', message: 'Cette SIM est déjà sur sa fiche.' })
+    expect(soumettre).not.toHaveBeenCalled()
+  })
+
   it('[TC-441-13] un numéro d’identité d’une autre fiche, écrit autrement : refusé avant la file (plan 9)', async () => {
     const soumettre = vi.fn(async () => {})
     const lire = monter({ disponible: true, operations: [], soumettre })
