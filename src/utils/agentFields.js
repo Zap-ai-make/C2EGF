@@ -159,21 +159,64 @@ export function trouverFicheAgent(clients, valeur, idExclu = null) {
  * ⚠ LA FICHE D'UNE AUTRE BOUTIQUE EST MODIFIABLE, et le message le dit sans
  *   détour. La boutique d'origine est nommée non pas comme un obstacle mais
  *   comme une information : on corrige une fiche que quelqu'un d'autre a créée.
+ *
+ * @param {'code agent'|'numéro agent'} [sorte]  ce qui est pris sur l'autre
+ *   fiche (retours de l'essai du 2026-12-09 : « identifiant agent » ne disait pas lequel)
  */
-export function messageFicheExistante(existant, storeIdCourant) {
+export function messageFicheExistante(existant, storeIdCourant, sorte = 'code agent') {
   const nom = `${existant?.nom ?? ''} ${existant?.prenom ?? ''}`.trim()
   const qui = nom ? `« ${nom} »` : 'une fiche sans nom'
   const boutique = texte(existant?.registeredStoreName) || texte(existant?.registeredStoreId)
   const memeBoutique = existant?.registeredStoreId && existant.registeredStoreId === storeIdCourant
 
   if (memeBoutique) {
-    return `Cet identifiant agent est déjà celui de ${qui}, dans cette boutique.`
+    return `Ce ${sorte} est déjà celui de ${qui}, dans cette boutique.`
       + ' Ouvrir sa fiche plutôt que d\'en créer une seconde.'
   }
 
-  return `Cet identifiant agent est déjà celui de ${qui}`
+  return `Ce ${sorte} est déjà celui de ${qui}`
     + `${boutique ? `, enregistré par ${boutique}` : ', enregistré par une autre boutique'}.`
     + ' La fiche client est commune : vous pouvez la compléter ou la corriger ici.'
+}
+
+/**
+ * Un numéro personnel, réduit à ce qui le désigne : ses 8 derniers chiffres.
+ *
+ * ⚠ « +226 70 12 34 56 », « 00226 70123456 » et « 70 12 34 56 » sont le même
+ *   téléphone : l'indicatif et les séparateurs ne comptent pas. Sous 8
+ *   chiffres, ce n'est pas un numéro complet : clé vide, rien à comparer.
+ */
+export function cleNumeroPersonnel(numero) {
+  const chiffres = texte(numero).replace(/\D/g, '')
+  return chiffres.length < 8 ? '' : chiffres.slice(-8)
+}
+
+/** Les numéros personnels d'une fiche : le premier et les autres. */
+const numerosPersonnelsDe = (fiche) => [
+  fiche?.numeroPersonnel,
+  ...(Array.isArray(fiche?.autresNumerosPersonnels) ? fiche.autresNumerosPersonnels : []),
+]
+
+/**
+ * La fiche qui porte DÉJÀ ce numéro personnel, s'il y en a une (retours de
+ * l'essai du 2026-12-09 : « les nom, prénom, localité et commercial peuvent
+ * se répéter, mais pas les numéros personnels »). Sur la liste en mémoire —
+ * l'annuaire porte les numéros personnels : aucune lecture de plus.
+ *
+ * @param {Array<object>} fiches
+ * @param {string} numero         le numéro tapé
+ * @param {string|null} idExclu   la fiche en cours de modification
+ */
+export function porteurNumeroPersonnel(fiches, numero, idExclu = null) {
+  const cle = cleNumeroPersonnel(numero)
+  if (!cle || !Array.isArray(fiches)) return null
+  return fiches.find((fiche) => fiche && fiche.id !== idExclu
+    && numerosPersonnelsDe(fiche).some((n) => cleNumeroPersonnel(n) === cle)) ?? null
+}
+
+export function messageNumeroPersonnelPris(fiche) {
+  const nom = `${fiche?.nom ?? ''} ${fiche?.prenom ?? ''}`.trim()
+  return `Ce numéro personnel est déjà celui de ${nom ? `« ${nom} »` : 'une fiche sans nom'}.`
 }
 
 export function messageDoublonAgent(existant, storeIdCourant) {

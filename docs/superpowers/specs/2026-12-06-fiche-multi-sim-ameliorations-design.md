@@ -125,6 +125,38 @@ client »), d'abord laissé hors du plan 5 ; il a accepté cette proposition le
   Vaut aussi pour les vieilles fiches sans code, et côté serveur
   (`commandeSim`, déjà au §11 du déploiement).
 
+### Retours de l'essai en production (2026-12-09)
+
+Demandés par l'utilisateur après son premier essai ; les choix marqués
+« (choix) » sont ceux de l'assistant.
+
+- **Le message dit ce qui est pris** : « Ce code agent est déjà celui de… »
+  quand la valeur tapée est le code agent d'une SIM de l'autre fiche, « Ce
+  numéro agent est déjà celui de… » quand c'est son numéro agent (au lieu de
+  « Cet identifiant agent »). La ligne d'identité sous le message montre cette
+  SIM-là, pas la principale (choix : « kafando ibrahim · Code 1111111 »
+  affiché pour un 2222222 tapé égarait).
+- **Les numéros personnels ne se répètent pas** (« les nom, prénom, localité et
+  commercial peuvent se répéter, mais pas les numéros personnels ») : un
+  numéro personnel tapé (les trois cases) qui est déjà un numéro personnel
+  d'une autre fiche est signalé pendant la saisie et bloque Enregistrer, à la
+  création comme dans « Modifier la fiche », avec « Ouvrir sa fiche pour la
+  modifier ». Comparaison sur les 8 derniers chiffres (choix : « +226 70 12
+  34 56 » et « 70123456 » sont le même numéro). Seuls les numéros tapés ou
+  changés sont contrôlés : un doublon déjà en base ne bloque pas une fiche
+  qu'on modifie sans toucher ce numéro. Pas de comparaison avec les codes et
+  numéros agent (choix). Contrôle sur la liste en mémoire (l'annuaire porte
+  les numéros personnels) : aucune lecture de plus.
+- **« Déplacer la SIM dans cette fiche »** remplace « Créer la fiche avec
+  cette SIM » : un clic prend la SIM tout de suite — l'alerte laisse la place
+  au message « SIM … déplacée depuis la fiche de X. » (animation), le code et
+  le numéro agent de la SIM remplissent leurs cases, la localité et le
+  commercial aussi s'ils sont vides — et la caissière continue de remplir.
+  « Enregistrer » crée la fiche puis y déplace la SIM (les deux envois de
+  l'ajout du 2026-12-07). Fermer le formulaire sans enregistrer ne déplace
+  rien (choix : la fiche n'existe pas encore). Changer ensuite le code ou le
+  numéro agent annule la prise.
+
 ### Nettoyage
 
 - `TableRow` : plus de bouton « Modifier » dans le tableau des clients (caisse).
