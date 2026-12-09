@@ -31,7 +31,7 @@
 
 // ⚠ IMPORT CIRCULAIRE ASSUMÉ : `simsFiche.js` lit `champsAgent` d'ici. Aucun
 //   des deux modules n'appelle l'autre à son chargement, seulement à l'usage.
-import { porteurDe } from './simsFiche.js'
+import { numerosPersonnelsDe, porteurDe } from './simsFiche.js'
 
 /** Huit chiffres : un numéro agent. */
 export const LONGUEUR_NUMERO_AGENT = 8
@@ -191,11 +191,13 @@ export function cleNumeroPersonnel(numero) {
   return chiffres.length < 8 ? '' : chiffres.slice(-8)
 }
 
-/** Les numéros personnels d'une fiche : le premier et les autres. */
-const numerosPersonnelsDe = (fiche) => [
-  fiche?.numeroPersonnel,
-  ...(Array.isArray(fiche?.autresNumerosPersonnels) ? fiche.autresNumerosPersonnels : []),
-]
+/**
+ * Les clés d'une case : « A / B » — l'export réunit ainsi les numéros, et le
+ * format permis l'accepte — en porte deux (relecture du plan 8, M-5).
+ */
+export function clesNumerosPersonnels(valeur) {
+  return texte(valeur).split(/[/,;]/).map(cleNumeroPersonnel).filter(Boolean)
+}
 
 /**
  * La fiche qui porte DÉJÀ ce numéro personnel, s'il y en a une (retours de
@@ -208,10 +210,10 @@ const numerosPersonnelsDe = (fiche) => [
  * @param {string|null} idExclu   la fiche en cours de modification
  */
 export function porteurNumeroPersonnel(fiches, numero, idExclu = null) {
-  const cle = cleNumeroPersonnel(numero)
-  if (!cle || !Array.isArray(fiches)) return null
+  const cherchees = clesNumerosPersonnels(numero)
+  if (cherchees.length === 0 || !Array.isArray(fiches)) return null
   return fiches.find((fiche) => fiche && fiche.id !== idExclu
-    && numerosPersonnelsDe(fiche).some((n) => cleNumeroPersonnel(n) === cle)) ?? null
+    && numerosPersonnelsDe(fiche).some((n) => clesNumerosPersonnels(n).some((cle) => cherchees.includes(cle)))) ?? null
 }
 
 export function messageNumeroPersonnelPris(fiche) {

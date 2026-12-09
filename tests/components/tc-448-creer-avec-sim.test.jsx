@@ -16,6 +16,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
  */
 
 const clientActions = vi.hoisted(() => ({ addClient: vi.fn() }))
+const transactions = vi.hoisted(() => ({ addTransaction: vi.fn() }))
+const table = vi.hoisted(() => ({ onImportClients: null }))
 const FICHES = vi.hoisted(() => [
   {
     id: 'f1', nom: 'TRAORÉ', prenom: 'Moussa', codeAgent: '4082157', numeroAgent: '07123456', orange: '4082157',
@@ -34,7 +36,10 @@ vi.mock('../../src/hooks/useClients', () => ({
   useClients: () => ({ clients: FICHES, addClient: clientActions.addClient, editClient: vi.fn() }),
 }))
 vi.mock('../../src/components/ClientsTable', () => ({
-  default: ({ onAddClient }) => <button type="button" onClick={onAddClient}>Ajouter un client</button>,
+  default: ({ onAddClient, onImportClients }) => {
+    table.onImportClients = onImportClients
+    return <button type="button" onClick={onAddClient}>Ajouter un client</button>
+  },
 }))
 vi.mock('../../src/hooks/useNetworkCards.js', () => ({
   useNetworkCards: () => ({
@@ -44,7 +49,7 @@ vi.mock('../../src/hooks/useNetworkCards.js', () => ({
 }))
 vi.mock('../../src/context/transactions.jsx', () => ({
   useTransactions: () => ({
-    addTransaction: vi.fn(), updateTransaction: vi.fn(), saveReopenedCorrection: vi.fn(), editingTransaction: null, clearEditTransaction: vi.fn(),
+    addTransaction: transactions.addTransaction, updateTransaction: vi.fn(), saveReopenedCorrection: vi.fn(), editingTransaction: null, clearEditTransaction: vi.fn(),
   }),
 }))
 
@@ -63,8 +68,8 @@ const avecContextes = (enfant) => (
   </AuthContext.Provider>
 )
 
-const afficher = ({ onSubmit = vi.fn(async () => {}), initialData = null } = {}) => render(avecContextes(
-  <ClientForm onSubmit={onSubmit} initialData={initialData} onOuvrirFiche={vi.fn()} />,
+const afficher = ({ onSubmit = vi.fn(async () => {}), initialData = null, onOuvrirFiche = vi.fn() } = {}) => render(avecContextes(
+  <ClientForm onSubmit={onSubmit} initialData={initialData} onOuvrirFiche={onOuvrirFiche} />,
 ))
 
 const taper = (libelle, valeur, dans = screen) => fireEvent.change(dans.getByLabelText(libelle), { target: { value: valeur } })
@@ -76,6 +81,7 @@ const enregistrer = (dans = screen) => fireEvent.click(dans.getByRole('button', 
 
 beforeEach(() => {
   clientActions.addClient.mockReset()
+  transactions.addTransaction.mockReset().mockResolvedValue(undefined)
 })
 afterEach(cleanup)
 
@@ -153,9 +159,12 @@ describe('TC-448 — prendre la SIM, puis continuer de remplir', () => {
     expect(screen.queryByTestId('sim-deplacee')).not.toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent('KONÉ Ali')
     expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
+    // La localité et le commercial venus de la SIM s'en vont avec elle (relecture du plan 8, M-9).
+    expect(screen.getByLabelText('Localité')).toHaveValue('')
+    expect(screen.getByLabelText("Nom de l'agent commercial")).toHaveValue('')
   })
 
-  it('[TC-448-08] refusé à l’enregistrement : le message du refus, le formulaire reste', async () => {
+  it('[TC-448-08] refusé à l’enregistrement : le message du refus, la prise annulée, l’alerte revient (M-1)', async () => {
     afficher({ onSubmit: vi.fn().mockRejectedValue(new Error('Cette SIM n’est plus sur la fiche.')) })
     taper('Code agent', '4082311')
     fireEvent.click(screen.getByRole('button', { name: BOUTON }))
@@ -163,6 +172,30 @@ describe('TC-448 — prendre la SIM, puis continuer de remplir', () => {
     enregistrer()
     expect(await screen.findByText('Cette SIM n’est plus sur la fiche.')).toBeInTheDocument()
     expect(screen.getByLabelText(/^Nom \*/)).toHaveValue('SANOU')
+    expect(screen.queryByTestId('sim-deplacee')).not.toBeInTheDocument()
+    expect(screen.getByText(/^Ce code agent est déjà celui de « TRAORÉ Moussa »/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: BOUTON })).toBeInTheDocument()
+  })
+
+  it('[TC-448-14] la prise annulée par un code libre : Enregistrer envoie la fiche SANS simDe', async () => {
+    const onSubmit = vi.fn(async () => {})
+    afficher({ onSubmit })
+    nommer()
+    taper('Code agent', '4082311')
+    fireEvent.click(screen.getByRole('button', { name: BOUTON }))
+    taper('Numéro agent', '')
+    taper('Code agent', '1234567')
+    enregistrer()
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0]).toHaveLength(1)
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ codeAgent: '1234567' })
+  })
+
+  it('[TC-448-15] la dernière SIM de l’autre fiche, prise : « …sera supprimée à l’enregistrement. »', () => {
+    afficher()
+    taper('Code agent', '3981120')
+    fireEvent.click(screen.getByRole('button', { name: BOUTON }))
+    expect(screen.getByText('La fiche de KONÉ Ali sera supprimée à l’enregistrement.')).toBeInTheDocument()
   })
 })
 
@@ -183,6 +216,38 @@ describe('TC-448 — les numéros personnels ne se répètent pas', () => {
     fireEvent.click(screen.getByRole('button', { name: BOUTON }))
     taper('Numéro personnel', '70123456')
     expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
+  })
+
+  it('[TC-448-16] le même numéro dans deux cases de la fiche : pas un doublon « ailleurs »', () => {
+    afficher()
+    nommer()
+    taper('Numéro personnel', '61 00 00 01')
+    taper('Numéro personnel 2', '61000001')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeEnabled()
+  })
+
+  it('[TC-448-17] sans « Ouvrir sa fiche » (page Formulaire) : le texte de repli (M-6)', () => {
+    afficher({ onOuvrirFiche: null })
+    taper('Numéro personnel', '70123456')
+    expect(screen.getByRole('alert')).toHaveTextContent('Ouvrir sa fiche depuis la liste des clients pour la modifier.')
+  })
+
+  it('[TC-448-18] pendant l’enregistrement, la fiche qu’on crée n’est pas « un autre » porteur de son numéro (M-2)', () => {
+    const onSubmit = vi.fn(() => new Promise(() => {}))
+    const enfant = <ClientForm onSubmit={onSubmit} onOuvrirFiche={vi.fn()} />
+    const avec = (clients) => (
+      <AuthContext.Provider value={{ userProfile: { storeId: 'store-b' } }}>
+        <ClientsContext.Provider value={{ clients }}>{enfant}</ClientsContext.Provider>
+      </AuthContext.Provider>
+    )
+    const { rerender } = render(avec(FICHES))
+    nommer()
+    taper('Numéro personnel', '61000002')
+    enregistrer()
+    // La fiche en attente arrive dans la liste avant que l'envoi ne rende la main.
+    rerender(avec([{ id: 'f-neuve', nom: 'SANOU', prenom: 'Issa', numeroPersonnel: '61000002' }, ...FICHES]))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })
 
@@ -236,5 +301,58 @@ describe('TC-448 — les trois écrans qui créent une fiche', () => {
     expect(onAddClient).toHaveBeenCalledWith(
       expect.objectContaining({ nom: 'SANOU' }), { simDe: { sourceId: 'f1', sourceSimId: 's2' } },
     )
+  })
+
+  const ouvrirLaCreation = async () => {
+    fireEvent.change(screen.getByPlaceholderText(/code agent/i), { target: { value: '87654321' } })
+    fireEvent.click(await screen.findByRole('button', { name: /Enregistrer ce client/ }, { timeout: 3000 }))
+    return screen.getByRole('dialog', { name: 'Enregistrer un client' })
+  }
+
+  it('[TC-448-19] Transaction, code d’une autre fiche : « Ouvrir sa fiche » prend la SIM TAPÉE, pas la principale (relecture du plan 8, I-1)', async () => {
+    render(avecContextes(<TransactionForm clients={FICHES} onAddClient={vi.fn()} />))
+    const fiche = await ouvrirLaCreation()
+    taper('Numéro agent', '', within(fiche))
+    taper('Code agent', '4082311', within(fiche))
+    fireEvent.click(within(fiche).getByRole('button', { name: 'Ouvrir sa fiche pour la modifier' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Enregistrer un client' })).not.toBeInTheDocument())
+
+    fireEvent.change(screen.getByPlaceholderText('Saisir le montant'), { target: { value: '5000' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Dépôt' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Non Terminées' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmer' }))
+    await waitFor(() => expect(transactions.addTransaction).toHaveBeenCalled())
+    expect(transactions.addTransaction.mock.calls[0][0]).toMatchObject({ clientId: 'f1', code: '4082311' })
+  })
+
+  it('[TC-448-20] Transaction, numéro personnel d’une autre fiche : pas de bouton qui choisirait sa SIM principale (I-1)', async () => {
+    render(avecContextes(<TransactionForm clients={FICHES} onAddClient={vi.fn()} />))
+    const fiche = await ouvrirLaCreation()
+    taper('Numéro personnel', '70123456', within(fiche))
+    const alerte = within(fiche).getByRole('alert')
+    expect(alerte).toHaveTextContent('Ce numéro personnel est déjà celui de « OUEDRAOGO Awa ».')
+    expect(alerte).toHaveTextContent('Ajoutez cette SIM à sa fiche depuis l’onglet Clients.')
+    expect(within(alerte).queryByRole('button')).not.toBeInTheDocument()
+  })
+})
+
+describe('TC-448 — l’import des clients (relecture du plan 8, M-4)', () => {
+  const monterClients = () => render(<MemoryRouter>{avecContextes(<Clients />)}</MemoryRouter>)
+
+  it('[TC-448-21] deux lignes au même numéro personnel : la seconde n’est pas importée, et le message dit pourquoi', async () => {
+    clientActions.addClient.mockResolvedValue({ id: 'x' })
+    monterClients()
+    await expect(table.onImportClients([
+      { nom: 'SANOU', prenom: 'Issa', numeroPersonnel: '61000003' },
+      { nom: 'KABORE', prenom: 'Ali', numeroPersonnel: '61 00 00 03' },
+    ])).rejects.toThrow('1 client(s) non importé(s) : Numéro personnel en double dans le fichier : 61 00 00 03.')
+    expect(clientActions.addClient).toHaveBeenCalledTimes(1)
+  })
+
+  it('[TC-448-22] une ligne refusée par addClient : sa raison est dans le message', async () => {
+    clientActions.addClient.mockRejectedValue(new Error('Ce numéro personnel est déjà celui de « OUEDRAOGO Awa ».'))
+    monterClients()
+    await expect(table.onImportClients([{ nom: 'SANOU', prenom: 'Issa', numeroPersonnel: '70123456' }]))
+      .rejects.toThrow('1 client(s) non importé(s) : Ce numéro personnel est déjà celui de « OUEDRAOGO Awa ».')
   })
 })

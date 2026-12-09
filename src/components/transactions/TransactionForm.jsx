@@ -1,4 +1,5 @@
 import { repartirValeurAgent } from '../../utils/agentFields.js'
+import { lignesSim } from '../../utils/simsFiche.js'
 import { useState, useEffect, useMemo, useCallback, useId, useRef } from 'react'
 import { Lightbulb, AlertTriangle } from 'lucide-react'
 import ClientSearch from './ClientSearch'
@@ -307,10 +308,14 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
     }
   }, [onAddClient, showToast])
 
-  /** Le contrôle de doublon a trouvé la fiche : c'est elle, la cliente. */
-  const choisirFicheExistante = useCallback((fiche) => {
+  /**
+   * Le contrôle de doublon a trouvé la fiche : c'est elle, la cliente — sur la
+   * SIM trouvée, pas sur sa principale (relecture du plan 8, I-1). La ligne de
+   * cette SIM porte son code dans `orange`, le code de l'opération.
+   */
+  const choisirFicheExistante = useCallback((fiche, sim = null) => {
     setClientACreer(null)
-    setSelectedClient(fiche)
+    setSelectedClient((sim && lignesSim([fiche]).find((ligne) => ligne.simId === sim.id)) || fiche)
     setManualAgentCode('')
   }, [])
 
@@ -722,6 +727,7 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
               valeursDeDepart={valeursDeDepart}
               onSubmit={enregistrerNouveauClient}
               onOuvrirFiche={choisirFicheExistante}
+              pourUneTransaction
             />
           )}
         </Dialog>

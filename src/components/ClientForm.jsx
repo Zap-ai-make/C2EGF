@@ -3,7 +3,7 @@ import PageHeader from './ui/PageHeader'
 import { useToast } from '../hooks/useToast'
 import { getStorageKey } from '../config/clientIsolation'
 import {
-  champsAgent, cleNumeroPersonnel, libelleAgent, messageFicheExistante, messageNumeroPersonnelPris, porteurNumeroPersonnel,
+  champsAgent, clesNumerosPersonnels, libelleAgent, messageFicheExistante, messageNumeroPersonnelPris, porteurNumeroPersonnel,
 } from '../utils/agentFields.js'
 import { porteurDe, simsDe } from '../utils/simsFiche.js'
 import { ClientsContext } from '../context/ClientsContext.jsx'
@@ -39,11 +39,25 @@ const LEGACY_CLIENT_FORM_DRAFT_KEY = getStorageKey('client_form_draft')
 const NUMERO_PERSONNEL_VALIDE = /^[0-9+\-\s()/]{8,120}$/
 
 /**
+ * La localité et le commercial que la prise avait remplis s'en vont avec elle,
+ * sauf s'ils ont été retouchés depuis (relecture du plan 8, M-9).
+ */
+const sansLaPrise = (donnees, prise) => ({
+  ...donnees,
+  ...(prise.rempli.localite && donnees.localite === prise.rempli.localite ? { localite: '' } : {}),
+  ...(prise.rempli.agentCommercial && donnees.agentCommercial === prise.rempli.agentCommercial ? { agentCommercial: '' } : {}),
+})
+
+/**
  * @param {object} [valeursDeDepart] — champs pré-remplis d'une CRÉATION (le code
  *   tapé dans la transaction). À ne pas confondre avec `initialData`, qui fait
  *   passer le formulaire en modification d'une fiche existante.
+ * @param {(fiche: object, sim?: object) => void} [onOuvrirFiche] — reçoit aussi
+ *   la SIM trouvée : une transaction la prend, et non la principale.
+ * @param {boolean} [pourUneTransaction] — ouvrir la fiche d'un numéro personnel
+ *   pris y choisirait sa SIM principale, pas la SIM tapée : un texte à la place.
  */
-function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client', embedded = false, onOuvrirFiche = null, valeursDeDepart = null }) {
+function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client', embedded = false, onOuvrirFiche = null, valeursDeDepart = null, pourUneTransaction = false }) {
   const { toasts, showToast, removeToast } = useToast()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [formData, setFormData] = useState(() => {
@@ -104,9 +118,10 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
   const handleChange = (e) => {
     const { name, value } = e.target
     // Un autre code ou numéro tapé : ce n'est plus la SIM prise.
-    if (name === 'codeAgent' || name === 'numeroAgent') setSimPrise(null)
+    const annulee = (name === 'codeAgent' || name === 'numeroAgent') ? simPrise : null
+    if (annulee) setSimPrise(null)
     setFormData(prev => ({
-      ...prev,
+      ...(annulee ? sansLaPrise(prev, annulee) : prev),
       [name]: value
     }))
   }
@@ -152,7 +167,12 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
   }, [codeAgentSaisi, numeroAgentSaisi, clientsConnus, initialData?.id])
 
   // La SIM prise n'est plus un doublon : elle part avec cette fiche.
-  const doublonBloquant = doublonAgent && !(simPrise && doublonAgent.existant.id === simPrise.fiche.id) ? doublonAgent : null
+  // ⚠ PAS PENDANT L'ENVOI (relecture du plan 8, M-2) : la fiche en cours de
+  //   création arrive dans la liste avant que l'envoi ne rende la main, et
+  //   serait prise pour « une autre » fiche.
+  const doublonBloquant = !isSubmitting && doublonAgent && !(simPrise && doublonAgent.existant.id === simPrise.fiche.id)
+    ? doublonAgent
+    : null
 
   /**
    * « Déplacer la SIM dans cette fiche » : la SIM tapée est sur la fiche d'une
@@ -166,7 +186,11 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
   /** La SIM entière remplit ses cases ; la localité et le commercial, s'ils sont vides. */
   const prendreLaSim = () => {
     if (!porteur) return
-    const { fiche, sim } = porteur
+    const { fiche, sim, derniere } = porteur
+    const rempli = {
+      localite: formData.localite ? null : (sim.localite || null),
+      agentCommercial: formData.agentCommercial ? null : (sim.agentCommercial || null),
+    }
     setFormData((prev) => ({
       ...prev,
       codeAgent: sim.codeAgent ?? '',
@@ -174,27 +198,30 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
       localite: prev.localite || sim.localite || '',
       agentCommercial: prev.agentCommercial || sim.agentCommercial || '',
     }))
-    setSimPrise({ fiche, sim, code: sim.codeAgent || sim.numeroAgent, nom: nomDeFiche(fiche) })
+    setSimPrise({ fiche, sim, derniere, rempli, code: sim.codeAgent || sim.numeroAgent, nom: nomDeFiche(fiche) })
   }
 
   /**
    * Un numéro personnel tapé qui est déjà celui d'une autre fiche (retours de
    * l'essai du 2026-12-09). En modification, un numéro que la fiche portait
    * déjà n'est pas contrôlé : un doublon d'avant ne bloque pas la fiche.
+   *
+   * ⚠ MÉMORISÉ (relecture du plan 8, M-3) : chaque numéro parcourt toute la
+   *   base, et le formulaire se redessine à chaque frappe de n'importe quel
+   *   champ. Pas pendant l'envoi : voir `doublonBloquant`.
    */
-  const numerosSaisis = [formData.numeroPersonnel, ...formData.autresNumerosPersonnels]
-  const numerosDeDepart = new Set(
-    [initialData?.numeroPersonnel, ...(initialData?.autresNumerosPersonnels ?? [])].map(cleNumeroPersonnel).filter(Boolean),
-  )
-  let numeroPris = null
-  for (const [index, numero] of numerosSaisis.entries()) {
-    if (numerosDeDepart.has(cleNumeroPersonnel(numero))) continue
-    const fiche = porteurNumeroPersonnel(clientsConnus ?? [], numero, initialData?.id ?? null)
-    if (fiche) {
-      numeroPris = { index, fiche }
-      break
+  const { numeroPersonnel: premierNumero, autresNumerosPersonnels: autresNumeros } = formData
+  const numeroPris = useMemo(() => {
+    if (isSubmitting) return null
+    const depart = new Set([initialData?.numeroPersonnel, ...(initialData?.autresNumerosPersonnels ?? [])].flatMap(clesNumerosPersonnels))
+    for (const [index, numero] of [premierNumero, ...autresNumeros].entries()) {
+      const cles = clesNumerosPersonnels(numero)
+      if (cles.length > 0 && cles.every((cle) => depart.has(cle))) continue
+      const fiche = porteurNumeroPersonnel(clientsConnus ?? [], numero, initialData?.id ?? null)
+      if (fiche) return { index, fiche }
     }
-  }
+    return null
+  }, [isSubmitting, premierNumero, autresNumeros, clientsConnus, initialData])
 
   /** Les données à envoyer, ou `null` après avoir dit ce qui ne va pas. */
   const donneesAEnvoyer = () => {
@@ -269,6 +296,12 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
       }
     } catch (error) {
       console.error('Erreur formulaire client:', error)
+      // Refusée, la prise est annulée : l'alerte redit où est la SIM, au lieu
+      // d'un « déplacée » resté à côté du refus (relecture du plan 8, M-1).
+      if (simPrise) {
+        setFormData((prev) => sansLaPrise(prev, simPrise))
+        setSimPrise(null)
+      }
       showToast(error.message || 'Impossible d’enregistrer le client', 'error')
     } finally {
       setIsSubmitting(false)
@@ -380,7 +413,12 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
           >
             <p className="text-sm font-semibold text-gray-900">{messageNumeroPersonnelPris(numeroPris.fiche)}</p>
             <p className="mt-1 text-sm text-gray-700">{ligneIdentite(numeroPris.fiche)}</p>
-            {onOuvrirFiche && (
+            {/* ⚠ DANS UNE TRANSACTION, PAS DE BOUTON (relecture du plan 8, I-1) :
+                choisir sa fiche y prendrait sa SIM principale, et la SIM tapée,
+                qui n'est pas sur sa fiche, serait perdue. */}
+            {pourUneTransaction ? (
+              <p className="mt-2 text-sm text-gray-700">Ajoutez cette SIM à sa fiche depuis l’onglet Clients.</p>
+            ) : onOuvrirFiche ? (
               <button
                 type="button"
                 onClick={() => onOuvrirFiche(numeroPris.fiche)}
@@ -388,6 +426,8 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
               >
                 Ouvrir sa fiche pour la modifier
               </button>
+            ) : (
+              <p className="mt-2 text-sm text-gray-700">Ouvrir sa fiche depuis la liste des clients pour la modifier.</p>
             )}
           </div>
         )}
@@ -430,9 +470,12 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
             qu'il concerne. Relégué en bas près du bouton, il arrive après que le
             reste du formulaire a été rempli — c'est-à-dire trop tard pour servir. */}
         {/* La SIM prise à l'autre fiche remplace l'alerte : elle partira avec cette fiche. */}
-        {simPrise ? (
+        {simPrise && !doublonBloquant ? (
           <div className={embedded ? 'md:col-span-2' : ''}>
             <SimDeplacee code={simPrise.code} nom={simPrise.nom} />
+            {simPrise.derniere && (
+              <p className="mt-1 text-sm text-gray-700">La fiche de {simPrise.nom} sera supprimée à l’enregistrement.</p>
+            )}
           </div>
         ) : doublonBloquant && (
           <div
@@ -453,7 +496,7 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
               {onOuvrirFiche ? (
                 <button
                   type="button"
-                  onClick={() => onOuvrirFiche(doublonBloquant.existant)}
+                  onClick={() => onOuvrirFiche(doublonBloquant.existant, doublonBloquant.sim)}
                   className="rounded bg-brand-500 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
                 >
                   Ouvrir sa fiche pour la modifier

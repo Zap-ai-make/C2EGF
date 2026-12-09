@@ -101,6 +101,12 @@ Localité    [Tanghin       ]   Commercial [ B    ]
 
 ### Créer la fiche avec cette SIM (ajout du 2026-12-07)
 
+> Le bouton et son envoi en un clic sont remplacés le 2026-12-09 par
+> « Déplacer la SIM dans cette fiche » (section « Retours de l'essai en
+> production » plus bas). Restent valables : les deux envois (la fiche sans
+> code, puis le déplacement), l'essai du déplacement avant tout envoi, et la
+> fiche sans code qui reçoit sa première SIM.
+
 L'utilisateur a voulu le déplacement dès la création d'une fiche (« Ajouter un
 client »), d'abord laissé hors du plan 5 ; il a accepté cette proposition le
 2026-12-07 (« vas y avec ta proposition »).
@@ -140,8 +146,14 @@ Demandés par l'utilisateur après son premier essai ; les choix marqués
   commercial peuvent se répéter, mais pas les numéros personnels ») : un
   numéro personnel tapé (les trois cases) qui est déjà un numéro personnel
   d'une autre fiche est signalé pendant la saisie et bloque Enregistrer, à la
-  création comme dans « Modifier la fiche », avec « Ouvrir sa fiche pour la
-  modifier ». Comparaison sur les 8 derniers chiffres (choix : « +226 70 12
+  création comme dans « Modifier la fiche ». À la création, avec « Ouvrir sa
+  fiche pour la modifier » ; dans une transaction, le texte « Ajoutez cette
+  SIM à sa fiche depuis l'onglet Clients. » à la place (choix, relecture du
+  plan 8 : choisir sa fiche y prendrait sa SIM principale, et la SIM tapée
+  serait perdue) ; dans « Modifier la fiche », le message seul (choix : une
+  fiche est déjà ouverte). Une case peut porter plusieurs numéros
+  (« A / B ») : chacun compte. L'import d'un fichier refuse aussi un numéro
+  en double dans le fichier même, et dit la raison du premier refus. Comparaison sur les 8 derniers chiffres (choix : « +226 70 12
   34 56 » et « 70123456 » sont le même numéro). Seuls les numéros tapés ou
   changés sont contrôlés : un doublon déjà en base ne bloque pas une fiche
   qu'on modifie sans toucher ce numéro. Pas de comparaison avec les codes et

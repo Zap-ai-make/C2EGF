@@ -149,7 +149,8 @@ describe('TC-253 — la fiche d’une autre boutique', () => {
     taper('Code agent', '0999888')
 
     fireEvent.click(screen.getByRole('button', { name: /Ouvrir sa fiche/ }))
-    expect(onOuvrirFiche).toHaveBeenCalledWith(AUTRE_BOUTIQUE)
+    // Avec la SIM trouvée : une transaction la prend, pas la principale (relecture du plan 8, I-1).
+    expect(onOuvrirFiche).toHaveBeenCalledWith(AUTRE_BOUTIQUE, expect.objectContaining({ codeAgent: '0999888' }))
   })
 })
 

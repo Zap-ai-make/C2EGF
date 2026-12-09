@@ -102,6 +102,8 @@ describe('TC-443 — les numéros personnels ne se répètent pas (retours de l�
     fireEvent.change(screen.getByLabelText('Numéro personnel 2'), { target: { value: '+226 70123456' } })
     expect(screen.getByText('Ce numéro personnel est déjà celui de « OUEDRAOGO Awa ».')).toBeInTheDocument()
     expect(screen.getByLabelText('Numéro personnel 2')).toHaveAttribute('aria-invalid', 'true')
+    // Relié au champ, pas seulement affiché (relecture du plan 8, M-8).
+    expect(screen.getByLabelText('Numéro personnel 2')).toHaveAccessibleDescription('Ce numéro personnel est déjà celui de « OUEDRAOGO Awa ».')
     expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
   })
 

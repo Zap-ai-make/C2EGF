@@ -5,6 +5,8 @@ import ClientsTable from '../components/ClientsTable'
 import ClientForm from '../components/ClientForm'
 import ModifierFiche from '../components/clients/ModifierFiche'
 import Dialog from '../components/ui/Dialog'
+import { clesNumerosPersonnels } from '../utils/agentFields.js'
+import { numerosPersonnelsDe } from '../utils/simsFiche.js'
 
 function Clients() {
   const { clients, lignes, addClient, commandeSim } = useClients()
@@ -53,15 +55,26 @@ function Clients() {
   }
 
   const handleImportClients = async (importedClients) => {
+    // ⚠ UN NUMÉRO PERSONNEL NE SE RÉPÈTE PAS, DANS LE FICHIER NON PLUS (relecture
+    //   du plan 8, M-4). Les lignes partent ensemble et lisent la même liste :
+    //   `addClient` ne verrait pas le second. Le contrôle se fait ici, dans
+    //   l'ordre du fichier, avant le premier envoi.
+    const vus = new Set()
     // Ajouter chaque client importé sans l'ID généré automatiquement
-    const results = await Promise.allSettled(importedClients.map(clientData => {
+    const results = await Promise.allSettled(importedClients.map(async (clientData) => {
       const { id: _id, ...clientWithoutId } = clientData
+      const numeros = numerosPersonnelsDe(clientWithoutId)
+      const double = numeros.find((numero) => clesNumerosPersonnels(numero).some((cle) => vus.has(cle)))
+      if (double) throw new Error(`Numéro personnel en double dans le fichier : ${double}.`)
+      numeros.flatMap(clesNumerosPersonnels).forEach((cle) => vus.add(cle))
       return addClient(clientWithoutId)
     }))
 
-    const failedCount = results.filter(result => result.status === 'rejected').length
-    if (failedCount > 0) {
-      throw new Error(`${failedCount} client(s) non importé(s)`)
+    // La raison du premier refus : « 3 client(s) non importé(s) » seul ne dit
+    // pas quoi corriger dans le fichier.
+    const refus = results.filter(result => result.status === 'rejected')
+    if (refus.length > 0) {
+      throw new Error(`${refus.length} client(s) non importé(s) : ${refus[0].reason?.message || 'erreur inconnue'}`)
     }
   }
 

@@ -35,6 +35,13 @@ describe('TC-449 — numéros personnels', () => {
     expect(porteurNumeroPersonnel([ALI, AWA], '70123456', 'f1')).toBeNull()
   })
 
+  it('[TC-449-05] une case qui porte deux numéros « A / B » : chacun compte, des deux côtés (relecture du plan 8, M-5)', () => {
+    const DEUX = { id: 'f3', nom: 'SANOU', prenom: 'Issa', numeroPersonnel: '61 00 00 04 / 61000005' }
+    expect(porteurNumeroPersonnel([DEUX], '61000004')).toBe(DEUX)
+    expect(porteurNumeroPersonnel([DEUX], '61000005')).toBe(DEUX)
+    expect(porteurNumeroPersonnel([AWA], '61000009 / 70123456')).toBe(AWA)
+  })
+
   it('[TC-449-04] les messages : « Ce code agent », « Ce numéro agent », « Ce numéro personnel »', () => {
     expect(messageFicheExistante(AWA, 'store-a', 'code agent')).toBe(
       'Ce code agent est déjà celui de « OUEDRAOGO Awa », dans cette boutique. Ouvrir sa fiche plutôt que d\'en créer une seconde.',
