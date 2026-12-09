@@ -92,3 +92,26 @@ describe('TC-443 — déplacer depuis Modifier la fiche', () => {
     }))
   })
 })
+
+describe('TC-443 — les numéros personnels ne se répètent pas (retours de l’essai du 2026-12-09)', () => {
+  const AWA = { id: 'f3', nom: 'OUEDRAOGO', prenom: 'Awa', numeroPersonnel: '70 12 34 56', registeredStoreId: 'store-b' }
+
+  it('[TC-443-05] un numéro personnel changé vers celui d’une autre fiche : alerte, Enregistrer bloqué', () => {
+    FICHES = [FICHE, ALI, AWA]
+    monter()
+    fireEvent.change(screen.getByLabelText('Numéro personnel 2'), { target: { value: '+226 70123456' } })
+    expect(screen.getByText('Ce numéro personnel est déjà celui de « OUEDRAOGO Awa ».')).toBeInTheDocument()
+    expect(screen.getByLabelText('Numéro personnel 2')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
+  })
+
+  it('[TC-443-06] un doublon déjà en base, non touché : la fiche s’enregistre quand même', async () => {
+    const DOUBLE = { ...FICHE, numeroPersonnel: '70123456' }
+    FICHES = [DOUBLE, ALI, AWA]
+    render(<ModifierFiche fiche={DOUBLE} focus={null} onFermer={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText(/^Nom/), { target: { value: 'TRAORE' } })
+    expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
+    await waitFor(() => expect(editClient).toHaveBeenCalledWith('f1', { nom: 'TRAORE' }))
+  })
+})

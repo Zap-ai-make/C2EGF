@@ -38,7 +38,7 @@ const MOUSSA = {
   id: 'f1', nom: 'TRAORÉ', prenom: 'Moussa', codeAgent: '4082157', numeroAgent: '07123456', orange: '4082157',
   localite: 'Sankaryaré', agentCommercial: 'P', registeredStoreId: 'store-a', registeredStoreName: 'C2EGF SANKARIARE', dateAjout: '14/03/2026',
 }
-const ALI = { id: 'f2', nom: 'KONÉ', prenom: 'Ali', orange: '3981120', registeredStoreId: 'store-b', registeredStoreName: 'C2EGF SIEGE' }
+const ALI = { id: 'f2', nom: 'KONÉ', prenom: 'Ali', orange: '3981120', numeroPersonnel: '70 12 34 56', registeredStoreId: 'store-b', registeredStoreName: 'C2EGF SIEGE' }
 
 const AUTH = {
   currentUser: { uid: 'u-b', email: 'caisse@c2egf.test' },
@@ -182,6 +182,15 @@ describe('TC-441 — déplacer depuis la caisse', () => {
       { nom: 'SANOU', prenom: 'Issa', codeAgent: '4082157', numeroAgent: '' },
       { simDe: { sourceId: 'f1', sourceSimId: 'nulle-part' } },
     )).rejects.toMatchObject({ code: 'SIM_INCONNUE' })
+    expect(soumettre).not.toHaveBeenCalled()
+  })
+
+  it('[TC-441-10] un numéro personnel d’une autre fiche, même parmi les autres numéros : refusé avant la file (retours du 2026-12-09)', async () => {
+    const soumettre = vi.fn(async () => {})
+    const lire = monter({ disponible: true, operations: [], soumettre })
+    await waitFor(() => expect(lire().clients).toHaveLength(2))
+    await expect(lire().addClient({ nom: 'SANOU', prenom: 'Issa', numeroPersonnel: '', autresNumerosPersonnels: ['+226 70123456'] }))
+      .rejects.toMatchObject({ code: 'NUMERO_PERSONNEL_PRIS', message: 'Ce numéro personnel est déjà celui de « KONÉ Ali ».' })
     expect(soumettre).not.toHaveBeenCalled()
   })
 

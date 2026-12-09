@@ -3,6 +3,7 @@ import PageHeader from '../ui/PageHeader'
 import { useClients } from '../../hooks/useClients'
 import { MAX_SIMS, appliquerGeste, estMultiSim, porteurAilleurs, porteurDe, simsDe } from '../../utils/simsFiche.js'
 import DeplacerSim, { SimDeplacee } from './DeplacerSim'
+import { cleNumeroPersonnel, messageNumeroPersonnelPris, porteurNumeroPersonnel } from '../../utils/agentFields.js'
 
 /**
  * Modifier ouvre la fiche entière : la personne, puis ses SIM (spec 2026-12-04,
@@ -160,7 +161,14 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
   }
 
   const numerosInvalides = personne.numeros.map((n) => n.trim() !== '' && !NUMERO_VALIDE.test(n.trim()))
-  const bloque = enCours || doublons.size > 0 || erreursSaisie.size > 0 || numerosInvalides.some(Boolean)
+  // ⚠ LES NUMÉROS PERSONNELS NE SE RÉPÈTENT PAS d'une fiche à l'autre (retours
+  //   de l'essai du 2026-12-09). Seuls ceux tapés ou changés ici sont
+  //   contrôlés : un doublon d'avant ne bloque pas la fiche qu'on corrige.
+  const numerosDeDepart = new Set(depart.numeros.map(cleNumeroPersonnel).filter(Boolean))
+  const numerosPris = personne.numeros.map((n) => (
+    numerosDeDepart.has(cleNumeroPersonnel(n)) ? null : porteurNumeroPersonnel(clients ?? [], n, fiche.id)
+  ))
+  const bloque = enCours || doublons.size > 0 || erreursSaisie.size > 0 || numerosInvalides.some(Boolean) || numerosPris.some(Boolean)
   // Les SIM déplacées ici comptent : elles sont déjà sur la fiche.
   const pleine = sims.length + nouvelles.length + deplacees.length >= MAX_SIMS
 
@@ -268,10 +276,13 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
                   value={numero}
                   onChange={(e) => changerNumero(index, e.target.value)}
                   placeholder={index === 2 ? 'facultatif' : undefined}
-                  className={numerosInvalides[index] ? champEnDoublon : champ}
-                  aria-invalid={numerosInvalides[index] || undefined}
+                  className={numerosInvalides[index] || numerosPris[index] ? champEnDoublon : champ}
+                  aria-invalid={numerosInvalides[index] || Boolean(numerosPris[index]) || undefined}
                 />
                 {numerosInvalides[index] && <p className="mt-1 text-sm text-outflow">Numéro personnel invalide.</p>}
+                {!numerosInvalides[index] && numerosPris[index] && (
+                  <p role="alert" className="mt-1 text-sm text-outflow">{messageNumeroPersonnelPris(numerosPris[index])}</p>
+                )}
               </div>
             ))}
           </div>

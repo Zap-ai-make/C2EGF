@@ -2,7 +2,7 @@ import { useState, useEffect, useContext, createContext, useMemo } from 'react'
 import { STORAGE_KEYS } from '../constants'
 import { firestoreService, normaliserChampsAgent } from '../services/firestore'
 import { parsefrenchDate } from '../utils/helpers.js'
-import { messageDoublonAgent, trouverFicheAgent } from '../utils/agentFields.js'
+import { messageDoublonAgent, messageNumeroPersonnelPris, porteurNumeroPersonnel, trouverFicheAgent } from '../utils/agentFields.js'
 import { CLIENT, SIM } from '../services/fileEnvoi.js'
 import { executerCommandeSim } from '../services/simService.js'
 import { AuthContext } from './AuthContext'
@@ -166,6 +166,12 @@ export function ClientsProvider({ children }) {
         registeredByEmail: user?.email,
         registeredStoreId: userProfile?.storeId,
         registeredStoreName: activeStore?.name || userProfile?.storeName
+      }
+      // Les numéros personnels ne se répètent pas (retours de l'essai du
+      // 2026-12-09) : refusés ici, sur la liste en mémoire, avant tout envoi.
+      for (const numero of [donnees.numeroPersonnel, ...(donnees.autresNumerosPersonnels ?? [])]) {
+        const autre = porteurNumeroPersonnel(clientsAffiches, numero)
+        if (autre) throw Object.assign(new Error(messageNumeroPersonnelPris(autre)), { code: 'NUMERO_PERSONNEL_PRIS' })
       }
       const deplacementVers = (fiche) => ({
         action: 'deplacer',
