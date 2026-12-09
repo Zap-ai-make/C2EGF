@@ -9,7 +9,8 @@
 
 import { describe, it, expect } from 'vitest'
 import {
-  cleNumeroPersonnel, messageFicheExistante, messageNumeroPersonnelPris, porteurNumeroPersonnel,
+  cleNumeroIdentite, cleNumeroPersonnel, messageFicheExistante, messageNumeroIdentitePris, messageNumeroPersonnelPris,
+  porteurNumeroIdentite, porteurNumeroPersonnel,
 } from '../../src/utils/agentFields.js'
 
 const AWA = { id: 'f1', nom: 'OUEDRAOGO', prenom: 'Awa', numeroPersonnel: '70 12 34 56', autresNumerosPersonnels: ['+226 76 44 55 66'], registeredStoreId: 'store-a' }
@@ -42,6 +43,32 @@ describe('TC-449 — numéros personnels', () => {
     expect(porteurNumeroPersonnel([AWA], '61000009 / 70123456')).toBe(AWA)
   })
 
+  it('[TC-449-06] un numéro personnel d’un seul chiffre répété n’est pas un numéro (plan 9, valeurs de remplissage)', () => {
+    expect(cleNumeroPersonnel('00000000')).toBe('')
+    expect(porteurNumeroPersonnel([{ id: 'f9', nom: 'X', prenom: 'Y', numeroPersonnel: '00 00 00 00' }], '00000000')).toBeNull()
+  })
+})
+
+describe('TC-449 — numéros d’identité (plan 9)', () => {
+  const ISSA = { id: 'f4', nom: 'SANOU', prenom: 'Issa', numeroIdentite: 'b 1234-5678' }
+
+  it('[TC-449-07] la clé : majuscules, lettres et chiffres seuls ; les valeurs de remplissage ne comptent pas', () => {
+    expect(cleNumeroIdentite('b 1234-5678')).toBe('B12345678')
+    expect(cleNumeroIdentite('B12345678')).toBe('B12345678')
+    for (const rien of ['', '0', 'N/A', '1234', '00000000', 'xxxxxx', 'Néant', 'NEANT', 'aucun', 'AUCUNE', 'Inconnu', 'none']) {
+      expect(cleNumeroIdentite(rien)).toBe('')
+    }
+  })
+
+  it('[TC-449-08] le porteur et son message ; la fiche ouverte exclue', () => {
+    expect(porteurNumeroIdentite([AWA, ISSA], 'B12345678')).toBe(ISSA)
+    expect(porteurNumeroIdentite([AWA, ISSA], 'B12345678', 'f4')).toBeNull()
+    expect(porteurNumeroIdentite([AWA, ISSA], 'NEANT')).toBeNull()
+    expect(messageNumeroIdentitePris(ISSA)).toBe('Ce numéro d’identité est déjà celui de « SANOU Issa ».')
+  })
+})
+
+describe('TC-449 — messages', () => {
   it('[TC-449-04] les messages : « Ce code agent », « Ce numéro agent », « Ce numéro personnel »', () => {
     expect(messageFicheExistante(AWA, 'store-a', 'code agent')).toBe(
       'Ce code agent est déjà celui de « OUEDRAOGO Awa », dans cette boutique. Ouvrir sa fiche plutôt que d\'en créer une seconde.',

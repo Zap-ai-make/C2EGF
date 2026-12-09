@@ -188,7 +188,42 @@ export function messageFicheExistante(existant, storeIdCourant, sorte = 'code ag
  */
 export function cleNumeroPersonnel(numero) {
   const chiffres = texte(numero).replace(/\D/g, '')
-  return chiffres.length < 8 ? '' : chiffres.slice(-8)
+  if (chiffres.length < 8) return ''
+  const cle = chiffres.slice(-8)
+  // « 00000000 » remplit une case, il ne désigne personne (plan 9).
+  return /^(.)\1*$/.test(cle) ? '' : cle
+}
+
+/** Ce qu'on tape faute de mieux dans la case d'identité : pas un numéro. */
+const IDENTITES_DE_REMPLISSAGE = new Set(['NEANT', 'AUCUN', 'AUCUNE', 'INCONNU', 'NONE'])
+
+/**
+ * Un numéro d'identité (CNIB, passeport), réduit à ses lettres et chiffres,
+ * en majuscules : « b 1234-5678 » et « B12345678 » sont la même pièce.
+ *
+ * ⚠ LES VALEURS DE REMPLISSAGE NE COMPTENT PAS (plan 9) : moins de 5
+ *   caractères, un seul caractère répété, « NEANT »… Sinon, une valeur commune
+ *   à cent fiches bloquerait cent créations.
+ */
+export function cleNumeroIdentite(valeur) {
+  const cle = texte(valeur).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+  if (cle.length < 5 || /^(.)\1*$/.test(cle) || IDENTITES_DE_REMPLISSAGE.has(cle)) return ''
+  return cle
+}
+
+/**
+ * La fiche qui porte DÉJÀ ce numéro d'identité (plan 9 : avec le numéro
+ * personnel, ce qui reconnaît une personne déjà connue).
+ */
+export function porteurNumeroIdentite(fiches, valeur, idExclu = null) {
+  const cle = cleNumeroIdentite(valeur)
+  if (!cle || !Array.isArray(fiches)) return null
+  return fiches.find((fiche) => fiche && fiche.id !== idExclu && cleNumeroIdentite(fiche.numeroIdentite) === cle) ?? null
+}
+
+export function messageNumeroIdentitePris(fiche) {
+  const nom = `${fiche?.nom ?? ''} ${fiche?.prenom ?? ''}`.trim()
+  return `Ce numéro d’identité est déjà celui de ${nom ? `« ${nom} »` : 'une fiche sans nom'}.`
 }
 
 /**

@@ -169,6 +169,37 @@ Demandés par l'utilisateur après son premier essai ; les choix marqués
   rien (choix : la fiche n'existe pas encore). Changer ensuite le code ou le
   numéro agent annule la prise.
 
+### Une personne déjà connue : ajouter la SIM à sa fiche (2026-12-09)
+
+Demande de l'utilisateur : quand la caissière enregistre un « nouveau » client
+qui a déjà une fiche, sans le savoir, il faut seulement ajouter la nouvelle SIM
+à sa fiche. Décisions de l'utilisateur : la personne est reconnue par son
+**numéro personnel** et son **numéro d'identité**, et par eux seuls (« ne tiens
+pas compte de nom et prénom, on s'en sortira pas ») ; ce lot part avec le
+plan 8.
+
+- **Le numéro d'identité ne se répète pas** non plus, comme le numéro
+  personnel : signalé pendant la saisie, bloque Enregistrer (création,
+  « Modifier la fiche » pour un numéro changé, ajout, import). Comparé en
+  majuscules, lettres et chiffres seuls (choix). Ignorés (choix, contre les
+  valeurs de remplissage) : moins de 5 caractères, un seul caractère répété
+  (« 00000000 »), « NEANT », « AUCUN », « AUCUNE », « INCONNU », « NONE ». Même
+  garde pour le numéro personnel : un seul chiffre répété ne compte pas.
+- **« C'est elle : ajouter la SIM à sa fiche »** : dans l'alerte du numéro
+  personnel ou d'identité, à la création seulement (et dans une transaction,
+  à la place du texte « Ajoutez cette SIM… »). Un clic fait basculer le
+  formulaire : « Nouvelle SIM pour OUEDRAOGO Awa », les champs de la personne
+  se cachent, restent ceux de la SIM (code, numéro, localité, commercial), et
+  « Annuler » revient à la création. « Ajouter la SIM » ajoute la SIM à sa
+  fiche (geste `ajouter`) ; si la SIM a été prise à une autre fiche
+  (« Déplacer la SIM dans cette fiche »), elle y est déplacée (geste
+  `deplacer`). Aucune fiche n'est créée, la personne n'est pas modifiée.
+- Une SIM déjà sur la fiche de cette personne : l'alerte de doublon habituelle,
+  sans « Déplacer » ; Enregistrer reste bloqué.
+- **Dans une transaction**, l'opération part sur cette nouvelle SIM de la
+  personne.
+- Front seul : `commandeSim` sait déjà ajouter et déplacer.
+
 ### Nettoyage
 
 - `TableRow` : plus de bouton « Modifier » dans le tableau des clients (caisse).
