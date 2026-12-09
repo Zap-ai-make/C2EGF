@@ -28,11 +28,10 @@ function Clients() {
     setEdition({ id: ligneOuFiche.id, focus: focus !== undefined ? focus : (ligneOuFiche.simId ?? null) })
   }
 
-  // `envoi` : la fiche, et les options de « Créer la fiche avec cette SIM »
-  // (spec 2026-12-06), dont le message se voit avant la fermeture.
+  // `envoi` : la fiche, et la SIM prise à une autre fiche (`simDe`,
+  // « Déplacer la SIM dans cette fiche », spec 2026-12-06).
   const handleAddSubmit = async (...envoi) => {
     await addClient(...envoi)
-    await envoi[1]?.avantFermeture?.()
     setIsAddingClient(false)
   }
 

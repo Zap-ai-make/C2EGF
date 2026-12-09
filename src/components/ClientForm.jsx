@@ -2,15 +2,16 @@ import { useState, useEffect, useMemo, useContext } from 'react'
 import PageHeader from './ui/PageHeader'
 import { useToast } from '../hooks/useToast'
 import { getStorageKey } from '../config/clientIsolation'
-import { champsAgent, libelleAgent, trouverFicheAgent, messageFicheExistante } from '../utils/agentFields.js'
-import { porteurAilleurs } from '../utils/simsFiche.js'
+import {
+  champsAgent, cleNumeroPersonnel, libelleAgent, messageFicheExistante, messageNumeroPersonnelPris, porteurNumeroPersonnel,
+} from '../utils/agentFields.js'
+import { porteurDe, simsDe } from '../utils/simsFiche.js'
 import { ClientsContext } from '../context/ClientsContext.jsx'
 import { AuthContext } from '../context/AuthContext'
 import Toast from './Toast'
 import { SimDeplacee, nomDeFiche } from './clients/DeplacerSim.jsx'
 
-// Le temps de voir la SIM arriver, mouvement ou pas : rien n'attend l'animation.
-const FERMETURE_MS = 600
+const chiffresDe = (valeur) => String(valeur ?? '').replace(/\D/g, '')
 
 const EMPTY_CLIENT_FORM = {
   nom: '',
@@ -93,8 +94,17 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
     }
   }, [initialData])
 
+  /**
+   * La SIM prise à une autre fiche (« Déplacer la SIM dans cette fiche »,
+   * retours de l'essai du 2026-12-09) : elle part avec la fiche, à
+   * l'enregistrement. Fermer le formulaire sans enregistrer ne déplace rien.
+   */
+  const [simPrise, setSimPrise] = useState(null)
+
   const handleChange = (e) => {
     const { name, value } = e.target
+    // Un autre code ou numéro tapé : ce n'est plus la SIM prise.
+    if (name === 'codeAgent' || name === 'numeroAgent') setSimPrise(null)
     setFormData(prev => ({
       ...prev,
       [name]: value
@@ -119,32 +129,72 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
    *
    *   On cherche les DEUX champs, et chacun dans les deux colonnes : la boutique
    *   qui tape un numéro agent dans la case code agent doit être arrêtée aussi.
+   *
+   *   Avec la SIM trouvée (`porteurDe`, la règle même du serveur) : le message
+   *   dit si c'est son code ou son numéro agent, et la ligne d'identité la
+   *   montre elle, pas la principale (retours de l'essai du 2026-12-09).
    */
   const codeAgentSaisi = formData.codeAgent
   const numeroAgentSaisi = formData.numeroAgent
 
   const doublonAgent = useMemo(() => {
+    const autres = (clientsConnus ?? []).filter((fiche) => fiche && fiche.id !== (initialData?.id ?? null))
     for (const [champ, saisieBrute] of [['codeAgent', codeAgentSaisi], ['numeroAgent', numeroAgentSaisi]]) {
       const saisie = String(saisieBrute ?? '').trim()
       if (!saisie) continue
-      const existant = trouverFicheAgent(clientsConnus ?? [], saisie, initialData?.id ?? null)
-      if (existant) return { champ, saisie, existant }
+      const trouve = porteurDe(autres, saisie)
+      if (!trouve) continue
+      const numero = chiffresDe(trouve.sim.numeroAgent)
+      const sorte = numero !== '' && numero === chiffresDe(saisie) ? 'numéro agent' : 'code agent'
+      return { champ, saisie, existant: trouve.fiche, sim: trouve.sim, sorte }
     }
     return null
   }, [codeAgentSaisi, numeroAgentSaisi, clientsConnus, initialData?.id])
 
+  // La SIM prise n'est plus un doublon : elle part avec cette fiche.
+  const doublonBloquant = doublonAgent && !(simPrise && doublonAgent.existant.id === simPrise.fiche.id) ? doublonAgent : null
+
   /**
-   * « Créer la fiche avec cette SIM » (spec 2026-12-06, ajout du 2026-12-07) :
-   * la SIM tapée est sur la fiche d'une autre personne. En création seulement —
-   * une fiche ouverte en modification garde l'alerte seule.
+   * « Déplacer la SIM dans cette fiche » : la SIM tapée est sur la fiche d'une
+   * autre personne. En création seulement — une fiche ouverte en modification
+   * garde l'alerte seule.
    */
-  const porteur = useMemo(
-    () => (initialData || !doublonAgent
-      ? null
-      : porteurAilleurs(clientsConnus ?? [], { codeAgent: codeAgentSaisi, numeroAgent: numeroAgentSaisi }, null)),
-    [initialData, doublonAgent, clientsConnus, codeAgentSaisi, numeroAgentSaisi],
+  const porteur = !initialData && doublonAgent
+    ? { fiche: doublonAgent.existant, sim: doublonAgent.sim, derniere: simsDe(doublonAgent.existant).length === 1 }
+    : null
+
+  /** La SIM entière remplit ses cases ; la localité et le commercial, s'ils sont vides. */
+  const prendreLaSim = () => {
+    if (!porteur) return
+    const { fiche, sim } = porteur
+    setFormData((prev) => ({
+      ...prev,
+      codeAgent: sim.codeAgent ?? '',
+      numeroAgent: sim.numeroAgent ?? '',
+      localite: prev.localite || sim.localite || '',
+      agentCommercial: prev.agentCommercial || sim.agentCommercial || '',
+    }))
+    setSimPrise({ fiche, sim, code: sim.codeAgent || sim.numeroAgent, nom: nomDeFiche(fiche) })
+  }
+
+  /**
+   * Un numéro personnel tapé qui est déjà celui d'une autre fiche (retours de
+   * l'essai du 2026-12-09). En modification, un numéro que la fiche portait
+   * déjà n'est pas contrôlé : un doublon d'avant ne bloque pas la fiche.
+   */
+  const numerosSaisis = [formData.numeroPersonnel, ...formData.autresNumerosPersonnels]
+  const numerosDeDepart = new Set(
+    [initialData?.numeroPersonnel, ...(initialData?.autresNumerosPersonnels ?? [])].map(cleNumeroPersonnel).filter(Boolean),
   )
-  const [deplacee, setDeplacee] = useState(null)
+  let numeroPris = null
+  for (const [index, numero] of numerosSaisis.entries()) {
+    if (numerosDeDepart.has(cleNumeroPersonnel(numero))) continue
+    const fiche = porteurNumeroPersonnel(clientsConnus ?? [], numero, initialData?.id ?? null)
+    if (fiche) {
+      numeroPris = { index, fiche }
+      break
+    }
+  }
 
   /** Les données à envoyer, ou `null` après avoir dit ce qui ne va pas. */
   const donneesAEnvoyer = () => {
@@ -186,46 +236,18 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
     return autres.length > 0 ? { ...donnees, autresNumerosPersonnels: autres } : donnees
   }
 
-  /**
-   * La fiche part sans code, puis la SIM y est déplacée (`addClient`, option
-   * `simDe`). L'écran qui a ouvert le formulaire attend `avantFermeture` avant
-   * de se fermer : le message de la SIM arrivée a le temps de se voir.
-   */
-  const creerAvecLaSim = async () => {
-    const aEnvoyer = donneesAEnvoyer()
-    if (!aEnvoyer || !porteur) return
-    const arrivee = { code: porteur.sim.codeAgent || porteur.sim.numeroAgent, nom: nomDeFiche(porteur.fiche) }
-    try {
-      setIsSubmitting(true)
-      await onSubmit(aEnvoyer, {
-        simDe: { sourceId: porteur.fiche.id, sourceSimId: porteur.sim.id },
-        avantFermeture: () => {
-          setDeplacee(arrivee)
-          return new Promise((resolve) => { setTimeout(resolve, FERMETURE_MS) })
-        },
-      })
-      showToast('Client enregistré avec succès', 'success')
-      setFormData(EMPTY_CLIENT_FORM)
-      // Un écran qui ne se ferme pas retrouve un formulaire vide : le message
-      // ne masque pas l'alerte de la saisie suivante (relecture du plan 7, M-6).
-      setDeplacee(null)
-    } catch (error) {
-      console.error('Erreur formulaire client:', error)
-      setDeplacee(null)
-      showToast(error.message || 'Impossible d’enregistrer le client', 'error')
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
-
   const handleSubmit = async (e) => {
     e.preventDefault()
 
     // ⚠ LE BLOCAGE EST ICI AUSSI, et pas seulement sur le bouton désactivé. Un
     //   formulaire se soumet aussi par la touche Entrée, et un bouton grisé ne
     //   l'en empêche pas dans tous les navigateurs.
-    if (doublonAgent) {
-      showToast(messageFicheExistante(doublonAgent.existant, storeIdCourant), 'error')
+    if (doublonBloquant) {
+      showToast(messageFicheExistante(doublonBloquant.existant, storeIdCourant, doublonBloquant.sorte), 'error')
+      return
+    }
+    if (numeroPris) {
+      showToast(messageNumeroPersonnelPris(numeroPris.fiche), 'error')
       return
     }
 
@@ -234,12 +256,16 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
 
     try {
       setIsSubmitting(true)
-      await onSubmit(aEnvoyer)
+      // La SIM prise part avec la fiche : la fiche sans code, puis le
+      // déplacement vers elle (`addClient`, option `simDe`).
+      if (simPrise) await onSubmit(aEnvoyer, { simDe: { sourceId: simPrise.fiche.id, sourceSimId: simPrise.sim.id } })
+      else await onSubmit(aEnvoyer)
       showToast(initialData ? 'Client modifié avec succès' : 'Client enregistré avec succès', 'success')
 
       // Reset du formulaire seulement si on n'est pas en mode modification
       if (!initialData) {
         setFormData(EMPTY_CLIENT_FORM)
+        setSimPrise(null)
       }
     } catch (error) {
       console.error('Erreur formulaire client:', error)
@@ -252,12 +278,20 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
   const inputClasses = "w-full rounded border border-line px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
   const inputEnDoublon = "w-full rounded border-2 border-warn/60 bg-warn-soft px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-warn"
 
-  /** « OUEDRAOGO SALIF · Code 0123456 · N° 01234567 · POUYTENGA » — de quoi reconnaître la fiche. */
-  const ligneIdentite = (fiche) => [
+  /**
+   * « OUEDRAOGO SALIF · Code 0123456 · N° 01234567 · POUYTENGA » — de quoi
+   * reconnaître la fiche, par la SIM trouvée quand il y en a une.
+   */
+  const ligneIdentite = (fiche, sim = null) => [
     `${fiche?.nom ?? ''} ${fiche?.prenom ?? ''}`.trim() || '(sans nom)',
-    libelleAgent(fiche),
-    fiche?.localite,
+    libelleAgent(sim ?? fiche),
+    sim?.localite || fiche?.localite,
   ].filter(Boolean).join(' · ')
+
+  /** Le numéro personnel déjà pris ailleurs se voit dans sa case. */
+  const champNumero = (index) => (numeroPris?.index === index
+    ? { className: inputEnDoublon, 'aria-invalid': true, 'aria-describedby': 'client-doublon-numero' }
+    : { className: inputClasses })
 
   const formContent = (
     <>
@@ -316,7 +350,7 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
             name="numeroPersonnel"
             value={formData.numeroPersonnel}
             onChange={handleChange}
-            className={inputClasses}
+            {...champNumero(0)}
           />
         </div>
 
@@ -331,10 +365,32 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
               value={formData.autresNumerosPersonnels[index]}
               onChange={(e) => changerAutreNumero(index, e.target.value)}
               placeholder="facultatif"
-              className={inputClasses}
+              {...champNumero(index + 1)}
             />
           </div>
         ))}
+
+        {/* Les nom, prénom, localité et commercial peuvent se répéter, pas les
+            numéros personnels (retours de l'essai du 2026-12-09). */}
+        {numeroPris && (
+          <div
+            id="client-doublon-numero"
+            role="alert"
+            className={`${embedded ? 'md:col-span-2' : ''} rounded border border-warn/40 bg-warn-soft p-3`}
+          >
+            <p className="text-sm font-semibold text-gray-900">{messageNumeroPersonnelPris(numeroPris.fiche)}</p>
+            <p className="mt-1 text-sm text-gray-700">{ligneIdentite(numeroPris.fiche)}</p>
+            {onOuvrirFiche && (
+              <button
+                type="button"
+                onClick={() => onOuvrirFiche(numeroPris.fiche)}
+                className="mt-2 rounded bg-brand-500 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+              >
+                Ouvrir sa fiche pour la modifier
+              </button>
+            )}
+          </div>
+        )}
 
         <div>
           <label htmlFor="client-code-agent" className="block text-sm font-medium text-gray-700 mb-1">
@@ -347,9 +403,9 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
             inputMode="numeric"
             value={formData.codeAgent}
             onChange={handleChange}
-            className={doublonAgent?.champ === 'codeAgent' ? inputEnDoublon : inputClasses}
-            aria-invalid={doublonAgent?.champ === 'codeAgent' || undefined}
-            aria-describedby={doublonAgent ? 'client-doublon-agent' : undefined}
+            className={doublonBloquant?.champ === 'codeAgent' ? inputEnDoublon : inputClasses}
+            aria-invalid={doublonBloquant?.champ === 'codeAgent' || undefined}
+            aria-describedby={doublonBloquant ? 'client-doublon-agent' : undefined}
           />
         </div>
 
@@ -364,31 +420,31 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
             inputMode="numeric"
             value={formData.numeroAgent}
             onChange={handleChange}
-            className={doublonAgent?.champ === 'numeroAgent' ? inputEnDoublon : inputClasses}
-            aria-invalid={doublonAgent?.champ === 'numeroAgent' || undefined}
-            aria-describedby={doublonAgent ? 'client-doublon-agent' : undefined}
+            className={doublonBloquant?.champ === 'numeroAgent' ? inputEnDoublon : inputClasses}
+            aria-invalid={doublonBloquant?.champ === 'numeroAgent' || undefined}
+            aria-describedby={doublonBloquant ? 'client-doublon-agent' : undefined}
           />
         </div>
 
         {/* ⚠ L'AVERTISSEMENT OCCUPE LES DEUX COLONNES, juste sous les deux champs
             qu'il concerne. Relégué en bas près du bouton, il arrive après que le
             reste du formulaire a été rempli — c'est-à-dire trop tard pour servir. */}
-        {/* La SIM prise à l'autre fiche remplace l'alerte, le temps que l'écran se ferme. */}
-        {deplacee ? (
+        {/* La SIM prise à l'autre fiche remplace l'alerte : elle partira avec cette fiche. */}
+        {simPrise ? (
           <div className={embedded ? 'md:col-span-2' : ''}>
-            <SimDeplacee code={deplacee.code} nom={deplacee.nom} />
+            <SimDeplacee code={simPrise.code} nom={simPrise.nom} />
           </div>
-        ) : doublonAgent && (
+        ) : doublonBloquant && (
           <div
             id="client-doublon-agent"
             role="alert"
             className={`${embedded ? 'md:col-span-2' : ''} rounded border border-warn/40 bg-warn-soft p-3`}
           >
             <p className="text-sm font-semibold text-gray-900">
-              {messageFicheExistante(doublonAgent.existant, storeIdCourant)}
+              {messageFicheExistante(doublonBloquant.existant, storeIdCourant, doublonBloquant.sorte)}
             </p>
             <p className="mt-1 text-sm text-gray-700">
-              {ligneIdentite(doublonAgent.existant)}
+              {ligneIdentite(doublonBloquant.existant, doublonBloquant.sim)}
             </p>
             {porteur?.derniere && (
               <p className="mt-1 text-sm text-gray-700">La fiche de {nomDeFiche(porteur.fiche)} sera supprimée.</p>
@@ -397,10 +453,8 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
               {onOuvrirFiche ? (
                 <button
                   type="button"
-                  onClick={() => onOuvrirFiche(doublonAgent.existant)}
-                  // Pendant une création, la fiche ouverte perdrait la SIM sous les yeux (M-6).
-                  disabled={isSubmitting}
-                  className="rounded bg-brand-500 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-600 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                  onClick={() => onOuvrirFiche(doublonBloquant.existant)}
+                  className="rounded bg-brand-500 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
                 >
                   Ouvrir sa fiche pour la modifier
                 </button>
@@ -412,11 +466,10 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
               {porteur && (
                 <button
                   type="button"
-                  onClick={creerAvecLaSim}
-                  disabled={isSubmitting}
-                  className="rounded border border-brand-500 px-4 py-1.5 text-sm font-medium text-brand-500 hover:bg-brand-50 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                  onClick={prendreLaSim}
+                  className="rounded border border-brand-500 px-4 py-1.5 text-sm font-medium text-brand-500 hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
                 >
-                  {isSubmitting ? 'Création…' : 'Créer la fiche avec cette SIM'}
+                  Déplacer la SIM dans cette fiche
                 </button>
               )}
             </div>
@@ -453,7 +506,7 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
 
         <button
           type="submit"
-          disabled={isSubmitting || Boolean(doublonAgent)}
+          disabled={isSubmitting || Boolean(doublonBloquant) || Boolean(numeroPris)}
           className={`${embedded ? 'md:col-span-2 md:justify-self-end' : 'mt-6'} rounded bg-brand-500 px-6 py-2 font-medium text-white transition-colors hover:bg-brand-600 disabled:bg-gray-300 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400`}
         >
           {isSubmitting ? 'Enregistrement...' : initialData ? 'Modifier' : 'Enregistrer'}

@@ -295,11 +295,10 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
    * transaction. Un refus laisse la fenêtre ouverte : ClientForm affiche la
    * raison, et rien n'est choisi à la place de la caissière.
    */
-  // `envoi` : la fiche, et les options de « Créer la fiche avec cette SIM »
-  // (spec 2026-12-06), dont le message se voit avant la fermeture.
+  // `envoi` : la fiche, et la SIM prise à une autre fiche (`simDe`,
+  // « Déplacer la SIM dans cette fiche », spec 2026-12-06).
   const enregistrerNouveauClient = useCallback(async (...envoi) => {
     const cree = await onAddClient(...envoi)
-    await envoi[1]?.avantFermeture?.()
     setClientACreer(null)
     if (cree?.id) {
       setSelectedClient(cree)
