@@ -9,7 +9,7 @@
  * Comportement protégé :
  *   code         : une SIM de la fiche (code ou numéro), sinon code_inconnu ;
  *                  obligatoire quand la fiche en a plusieurs ; pour rembourser,
- *                  la SIM de la ligne visée.
+ *                  la SIM qui paie (TC-451).
  *   pointDeVente, demandeur : gardés et rendus tels qu'arrivés ; une forme
  *                  fausse est une panne de l'appelant (400) et rien ne s'écrit.
  *   fiche à une SIM, sans code : comme avant.
@@ -107,10 +107,12 @@ describe('TC-436 — demander, rembourser, rembourserSiege en v11', () => {
     expect((await demander(UNE_SIM, { cle: 'k-3', code: '1234567' })).corps).toEqual({ ok: false, raison: 'code_inconnu' })
   })
 
-  it('[TC-436-04] rembourser : la SIM de la ligne visée ; une ligne au code corrigé compte à la principale', async () => {
+  it('[TC-436-04] rembourser : une SIM de la fiche paie (spec 2026-12-10) ; une ligne au code corrigé compte à la principale', async () => {
     expect((await rembourser({ code: '76445566' })).corps).toMatchObject({ ok: true, demande: { code: '76445566' } })
-    expect((await rembourser({ cle: 'r-2', operationId: 'op-p', code: '76445566' })).corps).toEqual({ ok: false, raison: 'code_inconnu' })
-    expect((await rembourser({ cle: 'r-3', operationId: 'op-p' })).corps).toEqual({ ok: false, raison: 'code_inconnu' })
+    expect((await rembourser({ cle: 'r-2', operationId: 'op-p', code: '76445566' })).corps).toMatchObject({ ok: true })
+    expect((await demandeDoc('r-2')).payePar).toBe('76445566')
+    expect((await rembourser({ cle: 'r-5', operationId: 'op-p', code: '9999999', mode: 'Orange Money' })).corps).toEqual({ ok: false, raison: 'code_inconnu' })
+    expect((await rembourser({ cle: 'r-3', operationId: 'op-p', mode: 'Orange Money' })).corps).toEqual({ ok: false, raison: 'code_inconnu' })
     expect((await rembourser({ cle: 'r-4', operationId: 'op-corrige', code: '1234567' })).corps).toMatchObject({ ok: true })
     expect((await demandeDoc('r-4')).agent.code).toBe('1234567')
   })

@@ -770,16 +770,26 @@ function codeDeLaDemande(fiche, reseau, code) {
 }
 
 /**
- * Le code d'un remboursement : la SIM de la ligne visée (v11 §12.2). Le code
- * de la ligne elle-même, ou de la SIM à laquelle elle est comptée — un code
- * corrigé depuis compte à la principale (`simDeLigne`).
+ * Le code d'un remboursement : la SIM qui paie (spec 2026-12-10). Toute SIM
+ * actuellement sur la fiche — la dette est celle du patron —, ou le code de la
+ * ligne elle-même : une SIM partie paie encore son propre crédit.
+ *
+ * `code` rendu : la SIM de la ligne, comme avant (`agent.code`, ce que la
+ * caissière lit). `payePar` : le numéro de la SIM qui paie, à défaut son code,
+ * quand elle ne porte pas le code de la ligne — l'Orange Money arrivera de lui.
+ *
+ * @returns {{ code: string, payePar?: string } | { refus: 'code_inconnu' }}
  */
 function codeDuRemboursement(fiche, ligne, reseau, code) {
   if (code === undefined) return codeDeLaDemande(fiche, reseau, undefined)
+  const payeuse = simDeCode(fiche, code)
+  const duCode = chiffres(ligne.code)
+  if (!payeuse && chiffres(code) !== duCode) return { refus: 'code_inconnu' }
   const simLigne = simDeLigne(fiche, ligne.code)
-  const deLaLigne = chiffres(code) === chiffres(ligne.code) || (simLigne !== null && simDeCode(fiche, code)?.id === simLigne.id)
-  if (!deLaLigne) return { refus: 'code_inconnu' }
-  return { code: simLigne ? codeReseauDeSim(fiche, simLigne, reseau) : codeReseauDeFiche(fiche, reseau) }
+  const designee = { code: simLigne ? codeReseauDeSim(fiche, simLigne, reseau) : codeReseauDeFiche(fiche, reseau) }
+  const porteLaLigne = payeuse && duCode !== '' && [payeuse.codeAgent, payeuse.numeroAgent].some((v) => chiffres(v) === duCode)
+  if (!payeuse || porteLaLigne) return designee
+  return { ...designee, payePar: payeuse.numeroAgent || payeuse.codeAgent }
 }
 
 /** Les champs communs à toute action sur les demandes, plus ceux de l'action. */
@@ -1076,6 +1086,7 @@ async function rembourser(corps, { db, Timestamp, maintenant, oxygen }) {
       code: designee.code || (fiche.exists ? '' : chiffres(ligne.code)),
       sens: 'depot', reseau, montant: corps.montant, saisieLe: corps.saisieLe,
       nature: NATURES_DEMANDE.REMBOURSEMENT, cibleId: operationId, mode: corps.mode, v11,
+      ...(designee.payePar ? { payePar: designee.payePar } : {}),
     })
     t.set(ref, donnees)
     return { ok: true, demande: demandeRendue(ref.id, donnees) }

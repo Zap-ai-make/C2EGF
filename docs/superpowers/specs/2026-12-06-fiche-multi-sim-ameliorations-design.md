@@ -210,6 +210,39 @@ plan 8.
   - une SIM prise à la fiche même de la personne est refusée avant la file ;
   - la page Clients dit ce qui vient d'être enregistré.
 
+### Une SIM paie le crédit d'une autre (2026-12-10)
+
+Demande d'Oxygen après l'essai du 2026-12-09 : un dépôt à crédit pris avec la
+SIM A, que le patron veut rembourser depuis la SIM B de la même fiche. Le
+contrat v11 §12.2 l'interdisait (`code_inconnu`).
+
+Décisions de l'utilisateur :
+
+- **Toute SIM de la fiche peut payer** le crédit d'une autre SIM de la fiche,
+  et celui d'une SIM partie de la fiche. La dette est celle du patron.
+- **En Orange Money, l'argent part du numéro de la SIM qui paie.** La caisse
+  le dit, la caissière le compare à son SMS.
+
+Le contrat (`rembourser`, réponse envoyée à Oxygen) :
+
+- le même champ `code`, qui désigne désormais la SIM qui paie : accepté s'il
+  est une SIM actuellement sur la fiche, ou le code de la ligne elle-même
+  (une SIM partie qui paie son propre crédit, comme avant) ; sinon
+  `code_inconnu` ;
+- `operationId`, sans `code`, `rembourserSiege` : inchangés ;
+- la réponse rendue à Oxygen ne change pas.
+
+Côté C2EGF :
+
+- la demande garde `agent.code` (la SIM du crédit, ce que la caissière lit sur
+  la ligne) et reçoit `payePar` (le numéro de la SIM qui paie, à défaut son
+  code) quand cette SIM ne porte pas le code de la ligne ;
+- sous la ligne de crédit, la demande dit « Payé par la SIM … ». Pas pour
+  « Cash » (choix : les espèces ne viennent d'aucune SIM) ;
+- l'acceptation ne change pas : la tranche va sur la ligne visée, l'argent
+  dans la caisse selon le mode.
+- `pointEntreeOxygen` à redéployer, puis le front. Oxygen ne publie qu'après.
+
 ### Nettoyage
 
 - `TableRow` : plus de bouton « Modifier » dans le tableau des clients (caisse).
