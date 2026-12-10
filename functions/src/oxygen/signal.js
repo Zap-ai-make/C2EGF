@@ -24,7 +24,16 @@ function echec(etape, status) {
  * le jeton ou l'envoi échoue ; c'est à l'appelant de ne pas en souffrir.
  * Sur un projet `demo-*` (émulateurs, tests), rien ne part.
  */
-export async function signalerDemandeFermee(demandeId, { fetch = globalThis.fetch, projet = process.env.GCLOUD_PROJECT, delaiMs = DELAI_SIGNAL_MS } = {}) {
+export function signalerDemandeFermee(demandeId, options) {
+  return envoyerSignal({ action: 'signal', demande: demandeId }, options)
+}
+
+/**
+ * Un signal quelconque sur le même canal, avec la même identité : celui d'une
+ * demande, ou les SIM d'une liaison (`simsPoussees.js`, contrat liaison-agent
+ * §10.6.5). Mêmes règles que `signalerDemandeFermee`.
+ */
+export async function envoyerSignal(corps, { fetch = globalThis.fetch, projet = process.env.GCLOUD_PROJECT, delaiMs = DELAI_SIGNAL_MS } = {}) {
   if (String(projet || '').startsWith('demo-')) return
   const signal = AbortSignal.timeout(delaiMs)
 
@@ -38,7 +47,7 @@ export async function signalerDemandeFermee(demandeId, { fetch = globalThis.fetc
   const reponse = await fetch(URL_SIGNAL, {
     method: 'POST',
     headers: { Authorization: `Bearer ${jeton}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'signal', demande: demandeId }),
+    body: JSON.stringify(corps),
     signal,
   })
   if (!reponse.ok) throw echec('envoi', reponse.status)

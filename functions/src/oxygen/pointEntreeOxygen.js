@@ -61,7 +61,7 @@ import { simsDe } from '../clients/simsFiche.js'
 import {
   FORMAT_CODE_SIM, clesVerrouDe, codesDeFiche, partageUneSim, refusDeNom, simDeCode, simDeLigne, simPartieDe, simsPartiesDe,
 } from './simsOxygen.js'
-import { COLLECTION_JOURNAL_SIMS } from '../clients/commandeSim.js'
+import { departsDuJournal } from '../clients/journalSims.js'
 
 /** Le compte de service qui appelle, créé dans CE projet (docs/deployer-les-functions.md §8). */
 export const COMPTE_APPELANT = 'oxygen-appel'
@@ -185,26 +185,6 @@ function validerCurseurActivite(curseur) {
 
 /** Au plus, les SIM qu'un appel de `lireActivite` peut viser (contrat v6 §10.3). */
 const MAX_CODES_LUS = 20
-
-/** Les entrées du journal des SIM lues par requête : une fiche en a quelques-unes. */
-const LIMITE_JOURNAL_SIMS = 100
-
-/**
- * Les départs de SIM d'une fiche, dans le journal des SIM : ses retraits, et
- * les déplacements depuis elle. Ni ses ajouts, ni les déplacements vers elle.
- * Index : `journalSims (clientId, action)` (firestore.indexes.json).
- */
-async function departsDuJournal(db, clientId) {
-  const journal = db.collection(COLLECTION_JOURNAL_SIMS)
-  const [retraits, departs] = await Promise.all([
-    journal.where('clientId', '==', clientId).where('action', '==', 'retirer').limit(LIMITE_JOURNAL_SIMS).get(),
-    journal.where('sourceId', '==', clientId).limit(LIMITE_JOURNAL_SIMS).get(),
-  ])
-  return [...retraits.docs, ...departs.docs]
-    .map((d) => d.data())
-    .filter((j) => j.action === 'retirer' || j.action === 'deplacer')
-    .map((j) => ({ avant: j.avant, heureMs: enMs(j.heure) }))
-}
 
 /**
  * Les SIM que l'appelant veut lire (v6 §10.3) : de 1 à 20 identifiants, code

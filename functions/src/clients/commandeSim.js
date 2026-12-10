@@ -27,8 +27,11 @@ import { DealerRequestError, HTTP_CODES } from '../errors.js'
 import { readValidatedProfile, validateAuthUid, validateInputPayload } from '../dealerRequests/shared.js'
 import { validerClientId } from './listClientHistory.js'
 import { appliquerGeste, deplacerSim, identifiantsAgentDe, simsDe } from './simsFiche.js'
+import { COLLECTION_JOURNAL_SIMS } from './journalSims.js'
+import { envoyerSignal } from '../oxygen/signal.js'
+import { pousserSimsAOxygen } from '../oxygen/simsPoussees.js'
 
-export const COLLECTION_JOURNAL_SIMS = 'journalSims'
+export { COLLECTION_JOURNAL_SIMS }
 
 const CLES = Object.freeze(['commandeId', 'action', 'clientId', 'simId', 'sim', 'dateAjout', 'ageMs', 'sourceId', 'sourceSimId'])
 const CHAMPS_SIM = Object.freeze(['codeAgent', 'numeroAgent', 'localite', 'agentCommercial'])
@@ -214,7 +217,11 @@ async function deplacerDansLaTransaction(t, { db, Timestamp, maintenant, command
   return resultat
 }
 
-export async function commandeSimHandler(request, { db, Timestamp, maintenant = Date.now }) {
+/**
+ * `signalerSims` : l'envoi d'un signal à Oxygen (`envoyerSignal`), injecté par
+ * les tests ; `logWriter` : où va l'échec d'un envoi.
+ */
+export async function commandeSimHandler(request, { db, Timestamp, maintenant = Date.now, signalerSims = envoyerSignal, logWriter }) {
   const uid = validateAuthUid(request.auth?.uid)
   const commande = validerCommande(request.data ?? {})
   const { profile } = await readValidatedProfile(db, uid, validerProfil(commande.action))
@@ -222,66 +229,73 @@ export async function commandeSimHandler(request, { db, Timestamp, maintenant = 
   const ficheRef = db.doc(`globalClients/${commande.clientId}`)
   const journalRef = db.collection(COLLECTION_JOURNAL_SIMS).doc(commande.commandeId)
   const boutique = { storeId: texte(profile.storeId), storeName: texte(profile.storeName || profile.name) }
+  const contexte = { db, Timestamp, maintenant, commande, ficheRef, journalRef, boutique, uid, profile }
 
-  if (commande.action === 'deplacer') {
-    return db.runTransaction((t) => deplacerDansLaTransaction(t, {
-      db, Timestamp, maintenant, commande, ficheRef, journalRef, boutique, uid, profile,
-    }))
+  const resultat = await db.runTransaction((t) => (
+    commande.action === 'deplacer' ? deplacerDansLaTransaction(t, contexte) : gesteDansLaTransaction(t, contexte)
+  ))
+
+  // Les SIM poussées à Oxygen (spec 2026-12-10), APRÈS la transaction : un
+  // signal ne part que pour un geste écrit, et lit l'état qui en sort. Un
+  // rejeu le renvoie — Oxygen le traite sans effet de plus. Ne lève jamais.
+  const touchees = commande.action === 'deplacer' ? [commande.clientId, commande.sourceId] : [commande.clientId]
+  await pousserSimsAOxygen(db, touchees, { signaler: signalerSims, ...(logWriter ? { logWriter } : {}) })
+  return resultat
+}
+
+/** Ajouter, modifier, retirer : un geste sur une seule fiche. */
+async function gesteDansLaTransaction(t, { db, Timestamp, maintenant, commande, ficheRef, journalRef, boutique, uid, profile }) {
+  const [deja, ficheSnap] = await Promise.all([t.get(journalRef), t.get(ficheRef)])
+  if (deja.exists) return deja.data().resultat
+  if (!ficheSnap.exists) throw new DealerRequestError('CLIENT_NOT_FOUND', 'Fiche introuvable.')
+  const fiche = ficheSnap.data()
+
+  // ⚠ LA DERNIÈRE SIM SUIT LA FICHE. La retirer supprime la fiche, et la
+  //   spec réserve la suppression d'une fiche à sa boutique d'origine — même
+  //   si cette dernière SIM a été ajoutée par une autre boutique (revue
+  //   finale, I2). Les autres SIM se retirent par la boutique qui les a
+  //   enregistrées. Même règle à l'écran : `boutiqueQuiRetire`.
+  if (commande.action === 'retirer' && profile.role !== PATRON) {
+    const sims = simsDe(fiche)
+    const visee = sims.find((sim) => sim.id === commande.simId)
+    if (visee && sims.length === 1 && texte(fiche.registeredStoreId) !== boutique.storeId) {
+      throw new DealerRequestError('RETRAIT_INTERDIT', 'Seule la boutique qui a créé cette fiche peut la supprimer.')
+    }
+    if (visee && sims.length > 1 && visee.registeredStoreId !== boutique.storeId) {
+      throw new DealerRequestError('RETRAIT_INTERDIT', 'Seule la boutique qui a enregistré cette SIM peut la retirer.')
+    }
   }
 
-  return db.runTransaction(async (t) => {
-    const [deja, ficheSnap] = await Promise.all([t.get(journalRef), t.get(ficheRef)])
-    if (deja.exists) return deja.data().resultat
-    if (!ficheSnap.exists) throw new DealerRequestError('CLIENT_NOT_FOUND', 'Fiche introuvable.')
-    const fiche = ficheSnap.data()
+  const ms = maintenant()
+  const dateAjout = DATE_FR.test(texte(commande.dateAjout)) ? texte(commande.dateAjout) : dateDuJour(ms)
+  const { fiche: nouvelle, avant, apres } = gesteApplique(
+    fiche,
+    { action: commande.action, simId: commande.simId, sim: commande.sim, dateAjout },
+    boutique,
+  )
+  if (apres) await refuserDoublons(t, db, commande.clientId, nouvelle, avant, apres)
 
-    // ⚠ LA DERNIÈRE SIM SUIT LA FICHE. La retirer supprime la fiche, et la
-    //   spec réserve la suppression d'une fiche à sa boutique d'origine — même
-    //   si cette dernière SIM a été ajoutée par une autre boutique (revue
-    //   finale, I2). Les autres SIM se retirent par la boutique qui les a
-    //   enregistrées. Même règle à l'écran : `boutiqueQuiRetire`.
-    if (commande.action === 'retirer' && profile.role !== PATRON) {
-      const sims = simsDe(fiche)
-      const visee = sims.find((sim) => sim.id === commande.simId)
-      if (visee && sims.length === 1 && texte(fiche.registeredStoreId) !== boutique.storeId) {
-        throw new DealerRequestError('RETRAIT_INTERDIT', 'Seule la boutique qui a créé cette fiche peut la supprimer.')
-      }
-      if (visee && sims.length > 1 && visee.registeredStoreId !== boutique.storeId) {
-        throw new DealerRequestError('RETRAIT_INTERDIT', 'Seule la boutique qui a enregistré cette SIM peut la retirer.')
-      }
-    }
+  const heure = Timestamp.fromMillis(ms)
+  const resultat = { success: true, clientId: commande.clientId, simId: commande.simId, supprimee: nouvelle === null }
 
-    const ms = maintenant()
-    const dateAjout = DATE_FR.test(texte(commande.dateAjout)) ? texte(commande.dateAjout) : dateDuJour(ms)
-    const { fiche: nouvelle, avant, apres } = gesteApplique(
-      fiche,
-      { action: commande.action, simId: commande.simId, sim: commande.sim, dateAjout },
-      boutique,
-    )
-    if (apres) await refuserDoublons(t, db, commande.clientId, nouvelle, avant, apres)
+  if (nouvelle === null) t.delete(ficheRef)
+  else t.set(ficheRef, { ...nouvelle, updatedAt: heure })
 
-    const heure = Timestamp.fromMillis(ms)
-    const resultat = { success: true, clientId: commande.clientId, simId: commande.simId, supprimee: nouvelle === null }
-
-    if (nouvelle === null) t.delete(ficheRef)
-    else t.set(ficheRef, { ...nouvelle, updatedAt: heure })
-
-    t.set(journalRef, {
-      commandeId: commande.commandeId,
-      action: commande.action,
-      clientId: commande.clientId,
-      simId: commande.simId,
-      avant,
-      apres,
-      identifiants: identifiantsAgentDe([avant, apres].filter(Boolean)),
-      storeId: boutique.storeId,
-      storeName: boutique.storeName,
-      uid,
-      role: profile.role,
-      heure,
-      resultat,
-    })
-
-    return resultat
+  t.set(journalRef, {
+    commandeId: commande.commandeId,
+    action: commande.action,
+    clientId: commande.clientId,
+    simId: commande.simId,
+    avant,
+    apres,
+    identifiants: identifiantsAgentDe([avant, apres].filter(Boolean)),
+    storeId: boutique.storeId,
+    storeName: boutique.storeName,
+    uid,
+    role: profile.role,
+    heure,
+    resultat,
   })
+
+  return resultat
 }

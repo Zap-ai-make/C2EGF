@@ -248,6 +248,34 @@ Côté C2EGF :
   dans la caisse selon le mode.
 - `pointEntreeOxygen` à redéployer, puis le front. Oxygen ne publie qu'après.
 
+### Les SIM poussées à Oxygen (2026-12-10)
+
+Pendant l'essai, une SIM ajoutée à une fiche n'est arrivée dans l'app Oxygen
+que jusqu'à 6 h plus tard : Oxygen relisait la fiche toutes les 6 h. Oxygen
+proposait de relire toutes les 30 min, ce qui coûtait 150 à 250 lectures par
+liaison et par jour sur notre quota gratuit.
+
+Décision de l'utilisateur : **C2EGF prévient Oxygen et lui pousse la SIM tout
+de suite.** Oxygen ne relit plus rien d'automatique (décision prise aussi
+chez eux). Approches écartées : relire toutes les 30 min (coût, retard), et les
+deux à la fois.
+
+- **Quand** : après chaque geste réussi de `commandeSim` (ajouter, modifier,
+  retirer, déplacer), rejeu compris. Fiches touchées : la fiche du geste, et
+  celle de départ pour un déplacement.
+- **À qui** : un signal par liaison active (`finLe` nul) de chaque fiche
+  touchée, sur le canal du signal v9 §10, avec la même identité.
+- **Quoi** : `{ action: 'signal', liaison, codes?, anciennesSims }`, le
+  contenu de la première page de `lireActivite` pour cette liaison, sans le
+  nom. Fiche supprimée : `codes` absent.
+- **Meilleur effort** : un envoi, 3 s au plus, jamais rejoué ; un échec est
+  journalisé et ne fait jamais échouer le geste. Les rattrapages d'Oxygen
+  restent : tirer l'accueil, relecture sur `code_inconnu`.
+- **Coût** : une requête des liaisons par fiche touchée ; quand il y en a,
+  la fiche, deux requêtes du journal, et une requête des périodes par liaison.
+- Contrat Oxygen : liaison-agent §10.6.5. `commandeSim` à redéployer ;
+  Oxygen ne publie qu'après.
+
 ### Nettoyage
 
 - `TableRow` : plus de bouton « Modifier » dans le tableau des clients (caisse).

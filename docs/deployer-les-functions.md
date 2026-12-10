@@ -531,6 +531,28 @@ et la caisse dit « Payé par la SIM … ». Aucun index, aucune règle.
    Avant le déploiement, une SIM qui paie le crédit d'une autre reçoit
    `code_inconnu`.
 
+## 14. Les SIM poussées à Oxygen : `commandeSim` (plan 11)
+
+Spec : `docs/superpowers/specs/2026-12-06-fiche-multi-sim-ameliorations-design.md`,
+« Les SIM poussées à Oxygen (2026-12-10) ». Après chaque geste sur une SIM,
+`commandeSim` envoie à Oxygen les SIM de la fiche, pour chaque liaison active,
+sur le canal du signal v9 §10 (même identité, rien de nouveau à mapper chez
+Oxygen). Aucun index, aucune règle, aucun front.
+
+1. **`commandeSim` seule** (guillemets autour de `--only`, §1 ; découverte à
+   120 s, §2) :
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:commandeSim" --project production
+   ```
+2. **Feu vert à Oxygen** (contrat liaison-agent §10.6.5). Leur ordre : migration,
+   relais déployé par l'utilisateur, puis l'app. Avant le relais, nos signaux
+   de SIM sont refusés ou ignorés chez eux. Ce n'est qu'un avertissement
+   `OXYGEN_SIGNAL_SIMS_ECHEC` dans les journaux, et le geste réussit quand même.
+3. **Vérifier** : ajouter une SIM à la fiche d'un agent relié. Elle doit
+   apparaître dans l'app Oxygen sans attendre. Sinon, chercher
+   `OXYGEN_SIGNAL_SIMS_ECHEC` dans les journaux de `commandeSim`.
+
 ---
 
 ## Ce qu'il n'y a PAS à déployer
