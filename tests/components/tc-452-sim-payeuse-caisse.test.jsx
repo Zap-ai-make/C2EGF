@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { LigneRemboursementAgent } from '../../src/components/transactions/LigneDemandeAgent.jsx'
+import LigneDemandeAgent, { LigneRemboursementAgent } from '../../src/components/transactions/LigneDemandeAgent.jsx'
 import { ligneDeDemande, NATURES_DEMANDE } from '../../src/utils/demandesAgent.js'
 
 /**
@@ -43,5 +43,23 @@ describe('TC-452 — « Payé par la SIM … » sous un remboursement', () => {
     unmount()
     afficher(ligneDeDemande('r-2', donnees()))
     expect(screen.queryByText(/Payé par la SIM/)).not.toBeInTheDocument()
+  })
+
+  it('[TC-452-04] un autre argent électronique qu’Orange Money : rien, `payePar` est une SIM Orange', () => {
+    afficher(ligneDeDemande('r-1', donnees({ payePar: '70112233', mode: 'Moov Money' })))
+    expect(screen.queryByText(/Payé par la SIM/)).not.toBeInTheDocument()
+  })
+
+  it('[TC-452-05] la ligne du crédit pas (encore) à l’écran : la demande seule le dit aussi, « Accepter » restant possible', () => {
+    render(
+      <table><tbody>
+        <LigneDemandeAgent
+          demande={ligneDeDemande('r-1', donnees({ payePar: '70112233' }))}
+          styles={{ textColor: '' }} maintenant={T0 + 60_000} enCours={null} onRepondre={() => {}}
+        />
+      </tbody></table>,
+    )
+    expect(screen.getByText('Payé par la SIM 70112233')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Accepter' })).toBeInTheDocument()
   })
 })

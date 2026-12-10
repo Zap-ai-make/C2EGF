@@ -100,8 +100,18 @@ describe('TC-451 — une SIM paie le crédit d’une autre SIM de la fiche', () 
   it('[TC-451-05] fiche supprimée : seul le code de la ligne paie, comme avant', async () => {
     await db.doc('globalClients/c3').delete()
     expect((await rembourser({ code: '1234567' })).corps).toEqual({ ok: false, raison: 'code_inconnu' })
+    expect(await nbDemandes()).toBe(0)
     expect((await rembourser({ cle: 'r-2', code: '76445566' })).corps.ok).toBe(true)
     expect(await demandeDoc('r-2')).not.toHaveProperty('payePar')
+  })
+
+  // Choix de la relecture (M1) : `payePar` dit de quel numéro l'argent vient
+  // dès que le code affiché sur la ligne ne le dit pas — même quand la ligne
+  // est comptée à la SIM qui paie (sans code, ou code corrigé depuis).
+  it('[TC-451-07] une ligne sans code : la SIM qui paie est dite, même la principale', async () => {
+    await db.doc('clients/b1/drafts/op-sans').set(credit(''))
+    expect((await rembourser({ operationId: 'op-sans', code: '1234567' })).corps.ok).toBe(true)
+    expect(await demandeDoc('r-1')).toMatchObject({ payePar: '70112233' })
   })
 
   it('[TC-451-06] la même clé rejouée rend la même demande, sans doublon', async () => {

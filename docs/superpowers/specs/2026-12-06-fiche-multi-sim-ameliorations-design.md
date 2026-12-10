@@ -237,8 +237,13 @@ Côté C2EGF :
 - la demande garde `agent.code` (la SIM du crédit, ce que la caissière lit sur
   la ligne) et reçoit `payePar` (le numéro de la SIM qui paie, à défaut son
   code) quand cette SIM ne porte pas le code de la ligne ;
-- sous la ligne de crédit, la demande dit « Payé par la SIM … ». Pas pour
-  « Cash » (choix : les espèces ne viennent d'aucune SIM) ;
+- sous la ligne de crédit, la demande dit « Payé par la SIM … », et la
+  demande seule aussi quand la ligne n'est pas à l'écran. En Orange Money
+  seulement (choix : `payePar` est une SIM Orange ; les espèces ne viennent
+  d'aucune SIM) ;
+- relecture (choix) : `payePar` est posé dès que le code affiché sur la ligne
+  ne dit pas d'où vient l'argent — aussi pour une ligne sans code ou au code
+  corrigé depuis, même payée par la SIM à laquelle elle est comptée ;
 - l'acceptation ne change pas : la tranche va sur la ligne visée, l'argent
   dans la caisse selon le mode.
 - `pointEntreeOxygen` à redéployer, puis le front. Oxygen ne publie qu'après.

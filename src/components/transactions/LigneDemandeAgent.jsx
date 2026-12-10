@@ -56,6 +56,16 @@ const classesDeLigne = (arrivee, encadree) => `border-b border-agent-line bg-age
   arrivee ? ` ${ARRIVEE} ${encadree ? '-outline-offset-6' : '-outline-offset-2'}` : ''
 }`
 
+/**
+ * « Payé par la SIM … » : une autre SIM de la fiche paie le crédit (spec
+ * 2026-12-10). En Orange Money seulement : `payePar` est un identifiant de SIM
+ * Orange, et les espèces ne viennent d'aucune SIM.
+ */
+function PayePar({ demande }) {
+  if (!demande.payePar || mapPaymentMethodToNetwork(demande.mode) !== 'Orange') return null
+  return <div className="mt-0.5 text-xs font-semibold text-ink">{`Payé par la SIM ${demande.payePar}`}</div>
+}
+
 /** L'icône de la marque, ou, le temps de la pulsation, un point qui bat à sa place. */
 function MarqueAgent({ arrivee, Icone = Smartphone }) {
   if (!arrivee) return <Icone className="h-3 w-3" aria-hidden="true" />
@@ -136,6 +146,7 @@ export default function LigneDemandeAgent({ demande, styles, maintenant, dejaSai
         {remboursement && (
           <div className="mt-0.5 text-xs font-medium text-ink-muted">Cette ligne n’est plus en attente.</div>
         )}
+        {remboursement && <PayePar demande={demande} />}
       </td>
       <td className="px-4 py-3 text-base">{demande.code || '-'}</td>
       <td className={`px-4 py-3 text-right text-base font-medium tabular-nums ${styles.textColor}`}>
@@ -178,13 +189,10 @@ export default function LigneDemandeAgent({ demande, styles, maintenant, dejaSai
  * `demandeur` : qui l'a faite, quand le bandeau ne peut pas le dire pour
  * toutes (deux personnes sur la même ligne, `demandeurCommun`).
  *
- * `demande.payePar` : une autre SIM de la fiche paie le crédit (spec
- * 2026-12-10) ; l'argent électronique arrivera de ce numéro. Pas en espèces :
- * elles ne viennent d'aucune SIM.
+ * `demande.payePar` : une autre SIM de la fiche paie le crédit (`PayePar`).
  */
 export function LigneRemboursementAgent({ demande, demandeur, maintenant, encaisseLeMs, enCours, onRepondre, arrivee = false }) {
   const attente = attenteDe(demande, maintenant)
-  const payePar = demande.payePar && mapPaymentMethodToNetwork(demande.mode) !== 'Liquidite' ? demande.payePar : null
   return (
     <tr className={classesDeLigne(arrivee, true)} data-testid={`remboursement-agent-${demande.id}`}>
       <td className="relative px-4 pb-3 pt-7 text-base">
@@ -205,7 +213,7 @@ export function LigneRemboursementAgent({ demande, demandeur, maintenant, encais
           {DEPUIS_OXYGEN}
         </div>
         <EtiquetteDemandeur demandeur={demandeur} />
-        {payePar && <div className="mt-0.5 text-xs font-semibold text-ink">{`Payé par la SIM ${payePar}`}</div>}
+        <PayePar demande={demande} />
         {encaisseLeMs != null && (
           <div className="mt-0.5 text-xs font-semibold text-warn">Encaissé à {heure(encaisseLeMs)} ?</div>
         )}

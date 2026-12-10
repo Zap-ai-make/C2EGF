@@ -114,7 +114,8 @@ describe('TC-436 — demander, rembourser, rembourserSiege en v11', () => {
     expect((await rembourser({ cle: 'r-5', operationId: 'op-p', code: '9999999', mode: 'Orange Money' })).corps).toEqual({ ok: false, raison: 'code_inconnu' })
     expect((await rembourser({ cle: 'r-3', operationId: 'op-p', mode: 'Orange Money' })).corps).toEqual({ ok: false, raison: 'code_inconnu' })
     expect((await rembourser({ cle: 'r-4', operationId: 'op-corrige', code: '1234567' })).corps).toMatchObject({ ok: true })
-    expect((await demandeDoc('r-4')).agent.code).toBe('1234567')
+    // Le code affiché sur la ligne (5550000) ne dit pas d'où vient l'argent : `payePar` le dit (TC-451-07).
+    expect(await demandeDoc('r-4')).toMatchObject({ agent: { code: '1234567' }, payePar: '1234567' })
   })
 
   it('[TC-436-05] rembourserSiege : le code est obligatoire sur une fiche à plusieurs SIM, et recopié', async () => {

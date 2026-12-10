@@ -524,9 +524,9 @@ et la caisse dit « Payé par la SIM … ». Aucun index, aucune règle.
    ```
 2. **Sonder sans jeton** : la commande `curl` de `pointEntreeOxygen` (§8,
    étape 4) doit répondre `403`.
-3. **Le front** (push de `feat/espace-patron`, puis Production), et recharger
-   les postes. Un poste non rechargé accepte la demande sans dire quelle SIM
-   paie ; il ne casse rien.
+3. **Le front** (`feat/sim-payeuse` fusionnée dans `feat/espace-patron`,
+   poussée, puis Production), et recharger les postes. Un poste non rechargé
+   accepte la demande sans dire quelle SIM paie ; il ne casse rien.
 4. **Feu vert à Oxygen** (contrat v12 §13) : leur app ne publie qu'après.
    Avant le déploiement, une SIM qui paie le crédit d'une autre reçoit
    `code_inconnu`.
