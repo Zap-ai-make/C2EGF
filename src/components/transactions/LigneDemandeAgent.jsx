@@ -1,6 +1,7 @@
 import { CornerDownRight, Smartphone } from 'lucide-react'
 import { attenteDe } from '../../utils/attente.js'
 import { estRemboursement, etiquetteDemandeur } from '../../utils/demandesAgent.js'
+import { mapPaymentMethodToNetwork } from '../../utils/financialImpact.js'
 import { getClientName, formatTransactionDateTime } from '../../utils/helpers.js'
 
 /**
@@ -176,9 +177,14 @@ export default function LigneDemandeAgent({ demande, styles, maintenant, dejaSai
  *
  * `demandeur` : qui l'a faite, quand le bandeau ne peut pas le dire pour
  * toutes (deux personnes sur la même ligne, `demandeurCommun`).
+ *
+ * `demande.payePar` : une autre SIM de la fiche paie le crédit (spec
+ * 2026-12-10) ; l'argent électronique arrivera de ce numéro. Pas en espèces :
+ * elles ne viennent d'aucune SIM.
  */
 export function LigneRemboursementAgent({ demande, demandeur, maintenant, encaisseLeMs, enCours, onRepondre, arrivee = false }) {
   const attente = attenteDe(demande, maintenant)
+  const payePar = demande.payePar && mapPaymentMethodToNetwork(demande.mode) !== 'Liquidite' ? demande.payePar : null
   return (
     <tr className={classesDeLigne(arrivee, true)} data-testid={`remboursement-agent-${demande.id}`}>
       <td className="relative px-4 pb-3 pt-7 text-base">
@@ -199,6 +205,7 @@ export function LigneRemboursementAgent({ demande, demandeur, maintenant, encais
           {DEPUIS_OXYGEN}
         </div>
         <EtiquetteDemandeur demandeur={demandeur} />
+        {payePar && <div className="mt-0.5 text-xs font-semibold text-ink">{`Payé par la SIM ${payePar}`}</div>}
         {encaisseLeMs != null && (
           <div className="mt-0.5 text-xs font-semibold text-warn">Encaissé à {heure(encaisseLeMs)} ?</div>
         )}

@@ -92,6 +92,8 @@ export function ligneDeDemande(id, donnees) {
     nature,
     ...(donnees.cibleId ? { cibleId: donnees.cibleId } : {}),
     ...(donnees.mode ? { mode: donnees.mode } : {}),
+    // Une autre SIM de la fiche paie le crédit (spec 2026-12-10).
+    ...(donnees.payePar ? { payePar: donnees.payePar } : {}),
     sens: donnees.sens,
     clientId: donnees.clientId,
     client: { nom: donnees.agent?.nom ?? '', prenom: donnees.agent?.prenom ?? '' },

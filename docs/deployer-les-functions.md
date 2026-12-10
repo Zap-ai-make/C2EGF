@@ -509,6 +509,28 @@ et leurs anciennes lignes. Additif pour Oxygen.
      disparaître de l'app du patron (absente de `codesFiche`), et, fiche
      supprimée, `codes` absent ne ferme pas la tenue de la SIM chez lui.
 
+## 13. Une SIM paie le crédit d'une autre : `pointEntreeOxygen` (plan 10)
+
+Spec : `docs/superpowers/specs/2026-12-06-fiche-multi-sim-ameliorations-design.md`,
+« Une SIM paie le crédit d'une autre (2026-12-10) ». `rembourser` accepte
+comme `code` toute SIM actuellement sur la fiche ; la demande garde `payePar`,
+et la caisse dit « Payé par la SIM … ». Aucun index, aucune règle.
+
+1. **`pointEntreeOxygen` seule** (guillemets autour de `--only`, §1 ;
+   découverte à 120 s, §2) :
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:pointEntreeOxygen" --project production
+   ```
+2. **Sonder sans jeton** : la commande `curl` de `pointEntreeOxygen` (§8,
+   étape 4) doit répondre `403`.
+3. **Le front** (push de `feat/espace-patron`, puis Production), et recharger
+   les postes. Un poste non rechargé accepte la demande sans dire quelle SIM
+   paie ; il ne casse rien.
+4. **Feu vert à Oxygen** (contrat v12 §13) : leur app ne publie qu'après.
+   Avant le déploiement, une SIM qui paie le crédit d'une autre reçoit
+   `code_inconnu`.
+
 ---
 
 ## Ce qu'il n'y a PAS à déployer
