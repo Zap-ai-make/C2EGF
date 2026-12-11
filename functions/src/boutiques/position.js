@@ -32,6 +32,8 @@ export function positionSaisie(brute) {
   if (Object.keys(brute).some((cle) => !CLES.includes(cle))) return refus
   const { lat, lng, precisionM, source } = brute
   if (!nombreEntre(lat, -90, 90) || !nombreEntre(lng, -180, 180)) return refus
+  // (0, 0), au large du Gabon : la position de personne, le signe d'une lecture ratée.
+  if (lat === 0 && lng === 0) return refus
   if (precisionM !== undefined && !(nombreEntre(precisionM, 0, Number.MAX_SAFE_INTEGER) && precisionM > 0)) return refus
   if (!SOURCES_POSITION.includes(source)) return refus
   return {

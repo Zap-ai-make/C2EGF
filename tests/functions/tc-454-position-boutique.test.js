@@ -91,6 +91,24 @@ describe('TC-454 — updateStorePosition', () => {
       .toEqual({ position: { lat: 12.37143, lng: -1.519712, source: 'saisie' } })
     expect((await fiche(A.store)).position).toEqual({ lat: 12.37143, lng: -1.519712, source: 'saisie' })
   })
+
+  it('[TC-454-07] (relecture M-5) une clé inconnue, une précision nulle ou infinie, un tableau, (0, 0) : refusés', async () => {
+    for (const position of [
+      { ...ICI, altitude: 1 }, { ...ICI, precisionM: 0 }, { ...ICI, precisionM: null }, { ...ICI, precisionM: Number.POSITIVE_INFINITY },
+      [12.37, -1.52], { lat: 0, lng: 0, source: 'saisie' },
+    ]) {
+      const erreur = await echec(call(A.uid, { action: 'updateStorePosition', position }))
+      expect(erreur?.code).toBe('STORE_TRANSACTION_INVALID')
+    }
+    expect((await fiche(A.store)).position).toBeUndefined()
+  })
+
+  it('[TC-454-08] (relecture M-5) les mêmes coordonnées, collées après avoir été trouvées : écrites', async () => {
+    await call(A.uid, { action: 'updateStorePosition', position: ICI })
+    const collee = { lat: ICI.lat, lng: ICI.lng, source: 'saisie' }
+    expect(await call(A.uid, { action: 'updateStorePosition', position: collee })).toEqual({ position: collee })
+    expect(await journaux(A.store)).toHaveLength(2)
+  })
 })
 
 describe('TC-454 — listerBoutiques rend la position', () => {

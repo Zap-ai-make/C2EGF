@@ -74,8 +74,27 @@ boutique, jamais par la file d'envoi :
 **Pour Oxygen** (`listerBoutiques`, contrat demande-operation §8, ajout) :
 chaque boutique de `servies` et de `boutiques` porte `position: { lat, lng }`
 quand elle en a une. Rien d'autre ne change. L'app trie par distance sur le
-téléphone. Il faut l'accord d'Oxygen sur ce champ, qui est un ajout sans
-risque.
+téléphone. Accord d'Oxygen le 2026-12-11 : nombres JSON, ni précision ni
+date. C'est le contrat des demandes v13, §14.
+
+**Relecture du plan 12** (choix de l'assistant, sauf le premier) :
+
+- **La géolocalisation** : l'en-tête `Permissions-Policy` (`vercel.json`)
+  la fermait (`geolocation=()`). Le navigateur répondait donc « refusé » sans
+  rien demander. Elle est ouverte à notre origine seulement
+  (`geolocation=(self)`, jamais `*`). C'est la condition de la fonction
+  approuvée, signalée à l'utilisateur.
+- (0, 0) est refusé, à l'écran comme au serveur. Un lien d'itinéraire
+  (`/maps/dir/`) est illisible. `q=` passe avant `ll=`. La virgule décimale
+  « 12,3714 -1,5197 » est lue.
+- Un point hors du Burkina Faso (latitude et longitude inversées, par
+  exemple) est signalé, sans bloquer : « Ce point est hors du Burkina Faso :
+  vérifiez-le sur la carte. »
+- « À faire depuis le PC de la boutique : les agents d'Oxygen verront ce
+  point. » Un gérant connecté chez lui y mettrait sinon son domicile.
+- Une position renvoyée inchangée garde sa date. Le champ à coller attend
+  pendant la recherche. Un texte illisible est signalé en quittant le champ.
+  Les deux liens de carte ont chacun leur nom.
 
 ## Non-objectifs
 

@@ -24,6 +24,8 @@ import PositionBoutique from '../../src/components/profil/PositionBoutique.jsx'
 const TROUVER = 'Trouver la position de ce PC'
 const ENREGISTRER = 'Enregistrer cette position'
 const COLLER = 'ou collez un lien Google Maps ou des coordonnées'
+const TROUVEE_SUR_CARTE = 'Voir la position trouvée sur la carte'
+const ENREGISTREE_SUR_CARTE = 'Voir la position enregistrée sur la carte'
 
 let geolocalisation
 const positionDuPc = (accuracy) => {
@@ -50,9 +52,10 @@ describe('TC-456 — Position de la boutique', () => {
   it('[TC-456-01] la position du PC : précision, lien de carte, puis enregistrée au bouton seulement', async () => {
     await monter()
     expect(screen.getByRole('heading', { name: 'Position de la boutique' })).toBeInTheDocument()
+    expect(screen.getByText('À faire depuis le PC de la boutique : les agents d’Oxygen verront ce point.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: TROUVER }))
     expect(await screen.findByText('Trouvée à environ 40 m près')).toBeInTheDocument()
-    const carte = screen.getByRole('link', { name: 'Voir sur la carte' })
+    const carte = screen.getByRole('link', { name: TROUVEE_SUR_CARTE })
     expect(carte).toHaveAttribute('href', 'https://www.google.com/maps?q=12.37143,-1.519712')
     expect(carte).toHaveAttribute('target', '_blank')
     expect(enregistrer).not.toHaveBeenCalled()
@@ -85,12 +88,12 @@ describe('TC-456 — Position de la boutique', () => {
   it('[TC-456-04] des coordonnées collées : enregistrées sans précision, source « saisie »', async () => {
     await monter()
     fireEvent.change(screen.getByLabelText(COLLER), { target: { value: '12.3714, -1.5197' } })
-    expect(screen.getByRole('link', { name: 'Voir sur la carte' })).toHaveAttribute('href', 'https://www.google.com/maps?q=12.3714,-1.5197')
+    expect(screen.getByRole('link', { name: TROUVEE_SUR_CARTE })).toHaveAttribute('href', 'https://www.google.com/maps?q=12.3714,-1.5197')
     fireEvent.click(screen.getByRole('button', { name: ENREGISTRER }))
     await waitFor(() => expect(enregistrer).toHaveBeenCalledWith({ lat: 12.3714, lng: -1.5197, source: 'saisie' }))
   })
 
-  it('[TC-456-05] un lien court : le message dédié, rien à enregistrer', async () => {
+  it('[TC-456-05] un lien court : le message dédié aussitôt, rien à enregistrer', async () => {
     await monter()
     fireEvent.change(screen.getByLabelText(COLLER), { target: { value: 'https://maps.app.goo.gl/AbCdEf123' } })
     expect(screen.getByRole('alert')).toHaveTextContent('Ouvrez ce lien, puis copiez les coordonnées du point.')
@@ -101,7 +104,7 @@ describe('TC-456 — Position de la boutique', () => {
     lire.mockResolvedValue({ position: { lat: 12.37143, lng: -1.519712, source: 'appareil', precisionM: 40 }, positionLe: new Date(2026, 11, 11, 10, 0) })
     await monter()
     expect(screen.getByText('Enregistrée le 11/12/2026')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Voir sur la carte' })).toHaveAttribute('href', 'https://www.google.com/maps?q=12.37143,-1.519712')
+    expect(screen.getByRole('link', { name: ENREGISTREE_SUR_CARTE })).toHaveAttribute('href', 'https://www.google.com/maps?q=12.37143,-1.519712')
   })
 
   it('[TC-456-07] hors ligne : on peut chercher, pas enregistrer', async () => {
@@ -109,5 +112,60 @@ describe('TC-456 — Position de la boutique', () => {
     await monter()
     fireEvent.click(screen.getByRole('button', { name: TROUVER }))
     expect(await screen.findByRole('button', { name: ENREGISTRER })).toBeDisabled()
+  })
+
+  // ─── Relecture du plan 12 ─────────────────────────────────────────────────
+
+  it('[TC-456-08] (M-5) délai dépassé : « Position introuvable »', async () => {
+    geolocalisation.getCurrentPosition.mockImplementation((_ok, ko) => ko({ code: 3 }))
+    await monter()
+    fireEvent.click(screen.getByRole('button', { name: TROUVER }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Position introuvable. Collez plutôt un lien Google Maps ou des coordonnées.')
+  })
+
+  it('[TC-456-09] (M-2) pendant la recherche, le champ à coller attend : une réponse tardive n’écrase rien', async () => {
+    let repondre
+    geolocalisation.getCurrentPosition.mockImplementation((ok) => { repondre = ok })
+    await monter()
+    fireEvent.click(screen.getByRole('button', { name: TROUVER }))
+    expect(screen.getByLabelText(COLLER)).toBeDisabled()
+    repondre({ coords: { latitude: 12.37143, longitude: -1.519712, accuracy: 40 } })
+    expect(await screen.findByText('Trouvée à environ 40 m près')).toBeInTheDocument()
+    expect(screen.getByLabelText(COLLER)).toBeEnabled()
+  })
+
+  it('[TC-456-10] (M-3) une position renvoyée inchangée garde sa date', async () => {
+    lire.mockResolvedValue({ position: { lat: 12.37143, lng: -1.519712, source: 'appareil', precisionM: 40 }, positionLe: new Date(2026, 11, 1, 10, 0) })
+    enregistrer.mockImplementation(async (position) => ({ position, inchange: true }))
+    await monter()
+    fireEvent.click(screen.getByRole('button', { name: TROUVER }))
+    fireEvent.click(await screen.findByRole('button', { name: ENREGISTRER }))
+    await waitFor(() => expect(enregistrer).toHaveBeenCalled())
+    expect(await screen.findByText('Enregistrée le 01/12/2026')).toBeInTheDocument()
+  })
+
+  it('[TC-456-11] (M-4) un texte illisible n’est signalé qu’en quittant le champ, relié au champ', async () => {
+    await monter()
+    const champ = screen.getByLabelText(COLLER)
+    fireEvent.change(champ, { target: { value: '12' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.blur(champ)
+    const erreur = screen.getByRole('alert')
+    expect(erreur).toHaveTextContent('Coordonnées illisibles')
+    expect(champ).toHaveAttribute('aria-invalid', 'true')
+    expect(champ).toHaveAttribute('aria-describedby', erreur.id)
+  })
+
+  it('[TC-456-12] (M-1) hors du Burkina Faso : à vérifier, l’enregistrement reste possible', async () => {
+    await monter()
+    fireEvent.change(screen.getByLabelText(COLLER), { target: { value: '-1.5197, 12.3714' } })
+    expect(screen.getByText('Ce point est hors du Burkina Faso : vérifiez-le sur la carte.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: ENREGISTRER })).toBeEnabled()
+  })
+
+  it('[TC-456-13] (M-4) le résultat de la recherche est annoncé', async () => {
+    await monter()
+    fireEvent.click(screen.getByRole('button', { name: TROUVER }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Trouvée à environ 40 m près')
   })
 })

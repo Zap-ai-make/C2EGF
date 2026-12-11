@@ -37,15 +37,16 @@ describe('TC-211 — durcissement du lot 3B', () => {
     expect(headers['Permissions-Policy']).toContain('camera=()')
   })
 
-  // La dictée de l'assistant a besoin du micro, et de rien d'autre : ouvert à
-  // NOTRE origine seulement (jamais `*`), la caméra et la position restant
-  // fermées tant qu'aucun écran ne s'en sert.
-  it('n’ouvre le micro qu’à notre origine, et rien d’autre', () => {
+  // La dictée de l'assistant a besoin du micro, et la position de la boutique
+  // (Profil → Configuration, 2026-12-11) de la géolocalisation : ouverts à
+  // NOTRE origine seulement (jamais `*`), la caméra restant fermée tant
+  // qu'aucun écran ne s'en sert.
+  it('n’ouvre le micro et la position qu’à notre origine, et rien d’autre', () => {
     const config = JSON.parse(readFileSync('vercel.json', 'utf8'))
     const politique = config.headers[0].headers.find(({ key }) => key === 'Permissions-Policy').value
     expect(politique).toContain('microphone=(self)')
     expect(politique).toContain('camera=()')
-    expect(politique).toContain('geolocation=()')
+    expect(politique).toContain('geolocation=(self)')
     expect(politique).not.toContain('*')
   })
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { coordonneesCollees, lienCarte, SEUIL_PRECISION_M } from '../../src/utils/positionBoutique.js'
+import { coordonneesCollees, horsBurkina, lienCarte, SEUIL_PRECISION_M } from '../../src/utils/positionBoutique.js'
 
 /**
  * TC-455 — Lire une position collée : des coordonnées, ou un lien Google Maps
@@ -37,6 +37,32 @@ describe('TC-455 — coordonneesCollees', () => {
     for (const texte of ['bonjour', '', '   ', '95, 10', '12.3, -190', 'https://www.google.com/maps']) {
       expect(coordonneesCollees(texte)).toEqual({ erreur: 'illisible' })
     }
+  })
+})
+
+describe('TC-455 — relecture du plan 12 (M-1)', () => {
+  it('[TC-455-07] un itinéraire n’a pas de point : illisible', () => {
+    expect(coordonneesCollees('https://www.google.com/maps/dir/Ouaga/Bobo/@12.35,-1.55,13z/data=!4m2')).toEqual({ erreur: 'illisible' })
+  })
+
+  it('[TC-455-08] q= l’emporte sur ll= (le centre de la vue)', () => {
+    expect(coordonneesCollees('https://maps.google.com/?ll=12.30,-1.50&q=12.3714,-1.5197')).toEqual({ lat: 12.3714, lng: -1.5197 })
+  })
+
+  it('[TC-455-09] la virgule décimale à la française', () => {
+    expect(coordonneesCollees('12,3714 -1,5197')).toEqual({ lat: 12.3714, lng: -1.5197 })
+    expect(coordonneesCollees('12,3714; -1,5197')).toEqual({ lat: 12.3714, lng: -1.5197 })
+  })
+
+  it('[TC-455-10] (0, 0) n’est pas une boutique : illisible', () => {
+    expect(coordonneesCollees('0, 0')).toEqual({ erreur: 'illisible' })
+    expect(coordonneesCollees('https://www.google.com/maps/@0,0,3z')).toEqual({ erreur: 'illisible' })
+  })
+
+  it('[TC-455-11] hors du Burkina Faso : à signaler (latitude et longitude inversées, par exemple)', () => {
+    expect(horsBurkina({ lat: 12.3714, lng: -1.5197 })).toBe(false)
+    expect(horsBurkina({ lat: 11.1771, lng: -4.2979 })).toBe(false)
+    expect(horsBurkina({ lat: -1.5197, lng: 12.3714 })).toBe(true)
   })
 })
 

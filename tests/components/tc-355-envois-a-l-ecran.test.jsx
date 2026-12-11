@@ -28,6 +28,16 @@ vi.mock('../../src/context/transactions.jsx', () => ({
 }))
 // Les demandes d'agent ont leur propre écoute (TC-397) : aucune ici.
 vi.mock('../../src/hooks/useDemandesAgent.js', () => ({ useDemandesAgent: () => ({ demandes: [] }) }))
+// La page Profil lit les numéros et la position de la boutique : jamais la
+// vraie base depuis un test (relecture du plan 12, M-6).
+vi.mock('../../src/services/numerosBoutiqueService.js', () => ({
+  lireNumerosBoutique: () => Promise.resolve({ flotte: '', dealerOrange: '' }),
+  enregistrerNumerosBoutique: vi.fn(),
+}))
+vi.mock('../../src/services/positionBoutiqueService.js', () => ({
+  lirePositionBoutique: () => Promise.resolve({ position: null, positionLe: null }),
+  enregistrerPositionBoutique: vi.fn(),
+}))
 vi.mock('../../src/context/AuthContext', () => ({
   useAuth: () => ({
     currentUser: { uid: 'u1', email: 'b1@c2egf.test', metadata: {} },

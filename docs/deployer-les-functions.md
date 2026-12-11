@@ -588,6 +588,12 @@ boutique enregistre sa position dans Profil → Configuration (action
    les postes. Avant le déploiement de `storeTransactionCommand`, le bouton
    « Enregistrer cette position » est refusé (« champs non autorisés ») et
    rien n'est écrit.
+   ⚠ Le front change aussi l'en-tête `Permissions-Policy` (`vercel.json`) :
+   `geolocation=(self)` au lieu de `geolocation=()`. Sans lui, le navigateur
+   répond « refusé » sans rien demander. Un poste qui garde l'ancienne
+   version (application installée) doit être rechargé, une fois connecté.
+   Essai : sur un poste Chrome, « Trouver la position de ce PC » doit
+   demander l'autorisation.
 4. **Prévenir Oxygen** que c'est en service. Leur relais ignore le champ
    jusqu'à leur migration ; leur app ne triera par distance qu'avec un
    prochain build.
