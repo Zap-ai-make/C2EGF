@@ -559,6 +559,17 @@ Oxygen). Aucun index, aucune règle, aucun front.
    la SIM n'arrive pas chez Oxygen. La durée de `commandeSim` dans la console
    doit rester sous quelques secondes.
 
+## 15. Le code de la SIM qui paie : `pointEntreeOxygen` et le front
+
+Retour de l'essai du 2026-12-11 : sous un remboursement payé par une autre
+SIM de la fiche, la caisse dit « Payé par la SIM <code> » (son numéro si elle
+n'en a pas), dans tous les modes. Rien ne change pour Oxygen.
+
+1. **`pointEntreeOxygen` seule** (§13, étape 1), puis la sonde sans jeton
+   (`403`).
+2. **Le front** (push de `feat/espace-patron`, puis Production), et recharger
+   les postes. Une demande déjà en attente garde le numéro qu'elle portait.
+
 ---
 
 ## Ce qu'il n'y a PAS à déployer

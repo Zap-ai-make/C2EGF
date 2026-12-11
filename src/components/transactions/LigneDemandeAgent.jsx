@@ -1,7 +1,6 @@
 import { CornerDownRight, Smartphone } from 'lucide-react'
 import { attenteDe } from '../../utils/attente.js'
 import { estRemboursement, etiquetteDemandeur } from '../../utils/demandesAgent.js'
-import { mapPaymentMethodToNetwork } from '../../utils/financialImpact.js'
 import { getClientName, formatTransactionDateTime } from '../../utils/helpers.js'
 
 /**
@@ -58,11 +57,11 @@ const classesDeLigne = (arrivee, encadree) => `border-b border-agent-line bg-age
 
 /**
  * « Payé par la SIM … » : une autre SIM de la fiche paie le crédit (spec
- * 2026-12-10). En Orange Money seulement : `payePar` est un identifiant de SIM
- * Orange, et les espèces ne viennent d'aucune SIM.
+ * 2026-12-10), dite par son code. Quel que soit le mode, espèces comprises
+ * (demandé par l'utilisateur le 2026-12-11).
  */
 function PayePar({ demande }) {
-  if (!demande.payePar || mapPaymentMethodToNetwork(demande.mode) !== 'Orange') return null
+  if (!demande.payePar) return null
   return <div className="mt-0.5 text-xs font-semibold text-ink">{`Payé par la SIM ${demande.payePar}`}</div>
 }
 

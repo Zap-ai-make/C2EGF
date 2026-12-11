@@ -9,8 +9,8 @@ import { ligneDeDemande, NATURES_DEMANDE } from '../../src/utils/demandesAgent.j
  * crédit d'une autre (2026-12-10) »).
  *
  * Sous la ligne de crédit, la demande dit « Payé par la SIM … » quand une
- * autre SIM de la fiche paie : l'Orange Money arrivera de ce numéro. Rien en
- * Cash — les espèces ne viennent d'aucune SIM —, rien sans `payePar`.
+ * autre SIM de la fiche paie, avec son code, quel que soit le mode (demandé
+ * par l'utilisateur le 2026-12-11) ; rien sans `payePar`.
  */
 
 const T0 = Date.UTC(2026, 11, 10, 9, 0)
@@ -37,17 +37,17 @@ describe('TC-452 — « Payé par la SIM … » sous un remboursement', () => {
     expect(screen.getByText('Payé par la SIM 70112233')).toBeInTheDocument()
   })
 
-  it('[TC-452-03] rien en Cash, rien sans payePar', () => {
-    const { unmount } = afficher(ligneDeDemande('r-1', donnees({ payePar: '70112233', mode: 'Cash' })))
-    expect(screen.queryByText(/Payé par la SIM/)).not.toBeInTheDocument()
+  it('[TC-452-03] en Cash aussi ; rien sans payePar', () => {
+    const { unmount } = afficher(ligneDeDemande('r-1', donnees({ payePar: '1234567', mode: 'Cash' })))
+    expect(screen.getByText('Payé par la SIM 1234567')).toBeInTheDocument()
     unmount()
     afficher(ligneDeDemande('r-2', donnees()))
     expect(screen.queryByText(/Payé par la SIM/)).not.toBeInTheDocument()
   })
 
-  it('[TC-452-04] un autre argent électronique qu’Orange Money : rien, `payePar` est une SIM Orange', () => {
-    afficher(ligneDeDemande('r-1', donnees({ payePar: '70112233', mode: 'Moov Money' })))
-    expect(screen.queryByText(/Payé par la SIM/)).not.toBeInTheDocument()
+  it('[TC-452-04] tout autre mode aussi', () => {
+    afficher(ligneDeDemande('r-1', donnees({ payePar: '1234567', mode: 'Moov Money' })))
+    expect(screen.getByText('Payé par la SIM 1234567')).toBeInTheDocument()
   })
 
   it('[TC-452-05] la ligne du crédit pas (encore) à l’écran : la demande seule le dit aussi, « Accepter » restant possible', () => {

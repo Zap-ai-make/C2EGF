@@ -755,8 +755,9 @@ function codeDeLaDemande(fiche, reseau, code) {
  * ligne elle-même : une SIM partie paie encore son propre crédit.
  *
  * `code` rendu : la SIM de la ligne, comme avant (`agent.code`, ce que la
- * caissière lit). `payePar` : le numéro de la SIM qui paie, à défaut son code,
- * quand elle ne porte pas le code de la ligne — l'Orange Money arrivera de lui.
+ * caissière lit). `payePar` : le code de la SIM qui paie, à défaut son numéro
+ * (demandé par l'utilisateur le 2026-12-11), quand elle ne porte pas le code
+ * de la ligne.
  *
  * @returns {{ code: string, payePar?: string } | { refus: 'code_inconnu' }}
  */
@@ -769,7 +770,7 @@ function codeDuRemboursement(fiche, ligne, reseau, code) {
   const designee = { code: simLigne ? codeReseauDeSim(fiche, simLigne, reseau) : codeReseauDeFiche(fiche, reseau) }
   const porteLaLigne = payeuse && duCode !== '' && [payeuse.codeAgent, payeuse.numeroAgent].some((v) => chiffres(v) === duCode)
   if (!payeuse || porteLaLigne) return designee
-  return { ...designee, payePar: payeuse.numeroAgent || payeuse.codeAgent }
+  return { ...designee, payePar: payeuse.codeAgent || payeuse.numeroAgent }
 }
 
 /** Les champs communs à toute action sur les demandes, plus ceux de l'action. */

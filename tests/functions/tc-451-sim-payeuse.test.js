@@ -8,9 +8,9 @@
  * Comportement protégé :
  *   code     : la SIM qui paie — une SIM actuellement sur la fiche, ou le code
  *              de la ligne elle-même ; sinon code_inconnu, et rien ne s'écrit.
- *   payePar  : gardé sur la demande (le numéro de la SIM, à défaut son code)
- *              quand la SIM qui paie ne porte pas le code de la ligne ; jamais
- *              rendu à Oxygen.
+ *   payePar  : gardé sur la demande — le code de la SIM qui paie, à défaut
+ *              son numéro (demandé par l'utilisateur le 2026-12-11) — quand
+ *              elle ne porte pas le code de la ligne ; jamais rendu à Oxygen.
  *   agent.code : la SIM du crédit, comme avant.
  *
  * Exécution : npm run test:functions (émulateur Firestore, projet demo-akayis-test).
@@ -68,12 +68,12 @@ beforeEach(async () => {
 }, 30000)
 
 describe('TC-451 — une SIM paie le crédit d’une autre SIM de la fiche', () => {
-  it('[TC-451-01] le crédit de la SIM 2, payé par la principale : accepté, payé par son numéro, rien de nouveau pour Oxygen', async () => {
+  it('[TC-451-01] le crédit de la SIM 2, payé par la principale : accepté, payé par son code, rien de nouveau pour Oxygen', async () => {
     const { statut, corps } = await rembourser({ code: '1234567' })
     expect(statut).toBe(200)
     expect(corps).toMatchObject({ ok: true, demande: { code: '1234567', cibleId: 'op-s2' } })
     expect(corps.demande).not.toHaveProperty('payePar')
-    expect(await demandeDoc('r-1')).toMatchObject({ payePar: '70112233', agent: { code: '76445566' } })
+    expect(await demandeDoc('r-1')).toMatchObject({ payePar: '1234567', agent: { code: '76445566' } })
   })
 
   it('[TC-451-02] le crédit de la principale, payé par la SIM 2 ; payé par sa propre SIM, même par son numéro : pas de payePar', async () => {
@@ -105,13 +105,13 @@ describe('TC-451 — une SIM paie le crédit d’une autre SIM de la fiche', () 
     expect(await demandeDoc('r-2')).not.toHaveProperty('payePar')
   })
 
-  // Choix de la relecture (M1) : `payePar` dit de quel numéro l'argent vient
+  // Choix de la relecture (M1) : `payePar` dit quelle SIM paie
   // dès que le code affiché sur la ligne ne le dit pas — même quand la ligne
   // est comptée à la SIM qui paie (sans code, ou code corrigé depuis).
   it('[TC-451-07] une ligne sans code : la SIM qui paie est dite, même la principale', async () => {
     await db.doc('clients/b1/drafts/op-sans').set(credit(''))
     expect((await rembourser({ operationId: 'op-sans', code: '1234567' })).corps.ok).toBe(true)
-    expect(await demandeDoc('r-1')).toMatchObject({ payePar: '70112233' })
+    expect(await demandeDoc('r-1')).toMatchObject({ payePar: '1234567' })
   })
 
   it('[TC-451-06] la même clé rejouée rend la même demande, sans doublon', async () => {
@@ -119,6 +119,6 @@ describe('TC-451 — une SIM paie le crédit d’une autre SIM de la fiche', () 
     const rejouee = await rembourser({ code: '1234567' })
     expect(rejouee.corps).toEqual(premiere.corps)
     expect(await nbDemandes()).toBe(1)
-    expect(await demandeDoc('r-1')).toMatchObject({ payePar: '70112233' })
+    expect(await demandeDoc('r-1')).toMatchObject({ payePar: '1234567' })
   })
 })

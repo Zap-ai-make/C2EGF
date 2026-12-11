@@ -235,12 +235,14 @@ Le contrat (`rembourser`, réponse envoyée à Oxygen) :
 Côté C2EGF :
 
 - la demande garde `agent.code` (la SIM du crédit, ce que la caissière lit sur
-  la ligne) et reçoit `payePar` (le numéro de la SIM qui paie, à défaut son
-  code) quand cette SIM ne porte pas le code de la ligne ;
+  la ligne) et reçoit `payePar` (le code de la SIM qui paie, à défaut son
+  numéro) quand cette SIM ne porte pas le code de la ligne ;
 - sous la ligne de crédit, la demande dit « Payé par la SIM … », et la
-  demande seule aussi quand la ligne n'est pas à l'écran. En Orange Money
-  seulement (choix : `payePar` est une SIM Orange ; les espèces ne viennent
-  d'aucune SIM) ;
+  demande seule aussi quand la ligne n'est pas à l'écran. Quel que soit le
+  mode, espèces comprises ;
+- retour de l'essai (2026-12-11, décision de l'utilisateur) : la caisse dit
+  le **code** de la SIM qui paie, plus son numéro, et dans tous les modes
+  (avant : le numéro, en Orange Money seulement) ;
 - relecture (choix) : `payePar` est posé dès que le code affiché sur la ligne
   ne dit pas d'où vient l'argent — aussi pour une ligne sans code ou au code
   corrigé depuis, même payée par la SIM à laquelle elle est comptée ;
