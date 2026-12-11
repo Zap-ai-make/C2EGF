@@ -570,6 +570,28 @@ n'en a pas), dans tous les modes. Rien ne change pour Oxygen.
 2. **Le front** (push de `feat/espace-patron`, puis Production), et recharger
    les postes. Une demande déjà en attente garde le numéro qu'elle portait.
 
+## 16. La position de la boutique : `storeTransactionCommand` et `pointEntreeOxygen` (plan 12)
+
+Spec : `docs/superpowers/specs/2026-12-11-position-boutique-design.md`. La
+boutique enregistre sa position dans Profil → Configuration (action
+`updateStorePosition`). `listerBoutiques` la rend à Oxygen sous la forme
+`position: { lat, lng }`, d'accord avec eux. Aucun index, aucune règle.
+
+1. **Les deux functions** (guillemets autour de `--only`, §1 ; découverte à
+   120 s, §2) :
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:storeTransactionCommand,functions:pointEntreeOxygen" --project production
+   ```
+2. **Sonder sans jeton** : `pointEntreeOxygen` répond `403` (§8, étape 4).
+3. **Le front** (push de `feat/espace-patron`, puis Production), et recharger
+   les postes. Avant le déploiement de `storeTransactionCommand`, le bouton
+   « Enregistrer cette position » est refusé (« champs non autorisés ») et
+   rien n'est écrit.
+4. **Prévenir Oxygen** que c'est en service. Leur relais ignore le champ
+   jusqu'à leur migration ; leur app ne triera par distance qu'avec un
+   prochain build.
+
 ---
 
 ## Ce qu'il n'y a PAS à déployer

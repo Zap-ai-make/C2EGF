@@ -34,7 +34,7 @@ const enMetres = (precision) => (Number.isFinite(precision) ? Math.max(1, Math.r
 
 function LienCarte({ position }) {
   return (
-    <a href={lienCarte(position)} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 underline hover:text-brand-600">
+    <a href={lienCarte(position)} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-600 underline hover:text-brand-500">
       Voir sur la carte
     </a>
   )
@@ -140,7 +140,7 @@ export default function PositionBoutique({ storeId, sansCadre = false }) {
           )}
         </p>
 
-        <button type="button" onClick={trouver} disabled={recherche} className={`${BOUTON} border-brand-500 bg-surface text-brand-700 hover:bg-brand-50`}>
+        <button type="button" onClick={trouver} disabled={recherche} className={`${BOUTON} border-brand-500 bg-surface text-brand-600 hover:bg-brand-50`}>
           {recherche ? 'Recherche…' : 'Trouver la position de ce PC'}
         </button>
 
