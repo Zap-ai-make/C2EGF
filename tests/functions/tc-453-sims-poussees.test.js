@@ -11,6 +11,7 @@
  *   { action: 'signal', liaison, codes?, anciennesSims } — le contenu de la
  *   première page de `lireActivite` : `anciennesSims` depuis le début des
  *   périodes de CE compte ; fiche supprimée, `codes` absent ;
+ *   `etatLe` : l'instant de la lecture, pour qu'Oxygen ignore un état plus ancien ;
  *   un envoi ou une lecture qui échoue est journalisé, et le geste réussit.
  *
  * Exécution : npm run test:functions (émulateur Firestore, projet demo-akayis-test).
@@ -43,7 +44,7 @@ let journal
 let signaler
 const logWriter = (entree) => journal.push(entree)
 const deps = () => ({ db, Timestamp, maintenant: () => T0, signalerSims: signaler, logWriter })
-const appel = (data) => commandeSimHandler({ auth: { uid: 'u-a' }, data }, deps())
+const appel = (data, uid = 'u-a') => commandeSimHandler({ auth: { uid }, data }, deps())
 
 const ajouter = (over = {}) => appel({
   commandeId: 'c1', action: 'ajouter', clientId: 'f-a', simId: 's2',
@@ -62,6 +63,7 @@ beforeEach(async () => {
   await fetch(`http://${HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: 'DELETE' })
   await Promise.all([
     db.doc('users/u-a').set({ uid: 'u-a', role: 'store_admin', storeId: 'store-a', storeName: 'C2EGF SANKARIARE', active: true }),
+    db.doc('users/u-b').set({ uid: 'u-b', role: 'member', storeId: 'store-b', storeName: 'C2EGF 10YAAR', active: true }),
     db.doc('globalClients/f-a').set({
       nom: 'TRAORÉ', prenom: 'Moussa', codeAgent: '4082157', numeroAgent: '07123456', orange: '4082157',
       registeredStoreId: 'store-a', registeredStoreName: 'C2EGF SANKARIARE', dateAjout: '14/03/2026',
@@ -83,7 +85,7 @@ describe('TC-453 — les SIM poussées à Oxygen', () => {
     expect(signaux).toEqual([{
       action: 'signal', liaison: 'L1',
       codes: [{ code: '4082157', numero: '07123456' }, { code: '4082311' }],
-      anciennesSims: [],
+      anciennesSims: [], etatLe: T0,
     }])
   })
 
@@ -99,7 +101,7 @@ describe('TC-453 — les SIM poussées à Oxygen', () => {
     expect(r).toMatchObject({ success: true, sourceSupprimee: true })
     const { L1, Ls } = parLiaison()
     expect(L1.codes).toEqual([{ code: '4082157', numero: '07123456' }, { code: '5550001' }])
-    expect(Ls).toEqual({ action: 'signal', liaison: 'Ls', anciennesSims: [{ code: '5550001', partieLe: T0 }] })
+    expect(Ls).toEqual({ action: 'signal', liaison: 'Ls', anciennesSims: [{ code: '5550001', partieLe: T0 }], etatLe: T0 })
     expect(signaux).toHaveLength(2)
   })
 
@@ -142,5 +144,77 @@ describe('TC-453 — les SIM poussées à Oxygen', () => {
       sim: { codeAgent: '4082399', numeroAgent: '', localite: '', agentCommercial: '' },
     })
     expect(signaux.at(-1).codes).toEqual([{ code: '4082157', numero: '07123456' }, { code: '4082399' }])
+  })
+
+  // ─── Relecture du plan 11 ─────────────────────────────────────────────────
+
+  it('[TC-453-08] (M1) un rejeu ne signale que la fiche du geste rejoué, pas celle que la requête nomme', async () => {
+    await ajouter()
+    await ajouter({ clientId: 'f-src' })
+    expect(signaux.map((s) => s.liaison)).toEqual(['L1', 'L1'])
+  })
+
+  it('[TC-453-09] (Q3) une modification qui ne touche ni le code ni le numéro : aucun signal', async () => {
+    await ajouter()
+    await appel({
+      commandeId: 'm1', action: 'modifier', clientId: 'f-a', simId: 's2',
+      sim: { codeAgent: '4082311', numeroAgent: '', localite: 'Tanghin', agentCommercial: 'OUÉDRAOGO Paul' },
+    })
+    expect(signaux).toHaveLength(1)
+  })
+
+  it('[TC-453-10] (M3, M4) une fiche illisible n’empêche pas le signal de l’autre ; son code d’erreur est journalisé', async () => {
+    const panne = Object.assign(new Error('quota'), { code: 8 })
+    const partiel = {
+      collection: (chemin) => db.collection(chemin),
+      doc: (chemin) => (chemin === 'globalClients/f-src' ? { get: async () => { throw panne } } : db.doc(chemin)),
+    }
+    await pousserSimsAOxygen(partiel, ['f-a', 'f-src'], { signaler, logWriter })
+    expect(signaux.map((s) => s.liaison)).toEqual(['L1'])
+    expect(journal).toEqual([expect.objectContaining({ event: 'OXYGEN_SIGNAL_SIMS_ECHEC', clientId: 'f-src', code: 8 })])
+  })
+
+  it('[TC-453-11] (T1) un geste refusé n’envoie rien', async () => {
+    await expect(ajouter({ sim: { codeAgent: '5550001', numeroAgent: '', localite: '', agentCommercial: '' } }))
+      .rejects.toMatchObject({ code: 'SIM_DEJA_PRISE' })
+    expect(signaux).toEqual([])
+  })
+
+  it('[TC-453-12] (T2) Oxygen éteint dans le profil : aucune lecture, aucun signal', async () => {
+    const enPanne = { collection: () => { throw new Error('lu') }, doc: () => { throw new Error('lu') } }
+    await pousserSimsAOxygen(enPanne, ['f-a'], { signaler, logWriter, oxygen: { actif: false } })
+    expect(signaux).toEqual([])
+    expect(journal).toEqual([])
+  })
+
+  it('[TC-453-13] (T3) un compte revenu sur la fiche : ses SIM parties depuis sa PREMIÈRE période', async () => {
+    await Promise.all([
+      db.doc('liaisonsOxygen/L1ancienne').set(liaison('cpt-1', 'f-a', T0 - 6 * H, { finLe: ts(T0 - 5 * H) })),
+      db.doc('journalSims/r0').set({
+        action: 'retirer', clientId: 'f-a', simId: 's9', avant: { id: 's9', codeAgent: '6660001', numeroAgent: '' }, apres: null, heure: ts(T0 - 4 * H),
+      }),
+    ])
+    await ajouter()
+    expect(signaux).toEqual([expect.objectContaining({ liaison: 'L1', anciennesSims: [{ code: '6660001', partieLe: T0 - 4 * H }] })])
+  })
+
+  it('[TC-453-14] (T4) la dernière SIM retirée : la fiche supprimée, la SIM partie, sans codes', async () => {
+    expect(await appel({ commandeId: 'r1', action: 'retirer', clientId: 'f-src', simId: 'p' }, 'u-b')).toMatchObject({ supprimee: true })
+    expect(signaux).toEqual([{ action: 'signal', liaison: 'Ls', anciennesSims: [{ code: '5550001', partieLe: T0 }], etatLe: T0 }])
+  })
+
+  it('[TC-453-15] (T5) un rejeu après un changement porte l’état d’après', async () => {
+    await ajouter()
+    await appel({
+      commandeId: 'm1', action: 'modifier', clientId: 'f-a', simId: 's2',
+      sim: { codeAgent: '4082399', numeroAgent: '', localite: '', agentCommercial: '' },
+    })
+    await ajouter()
+    expect(signaux.at(-1).codes).toEqual([{ code: '4082157', numero: '07123456' }, { code: '4082399' }])
+  })
+
+  it('[TC-453-16] (M2) etatLe : l’heure de la lecture, pour qu’Oxygen ignore un état plus ancien', async () => {
+    await pousserSimsAOxygen(db, ['f-a'], { signaler, logWriter, maintenant: () => T0 + 5000 })
+    expect(signaux).toEqual([expect.objectContaining({ liaison: 'L1', etatLe: T0 + 5000 })])
   })
 })

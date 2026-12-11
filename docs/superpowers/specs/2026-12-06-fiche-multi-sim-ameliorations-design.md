@@ -265,14 +265,20 @@ deux à la fois.
   celle de départ pour un déplacement.
 - **À qui** : un signal par liaison active (`finLe` nul) de chaque fiche
   touchée, sur le canal du signal v9 §10, avec la même identité.
-- **Quoi** : `{ action: 'signal', liaison, codes?, anciennesSims }`, le
+- **Quoi** : `{ action: 'signal', liaison, codes?, anciennesSims, etatLe }`, le
   contenu de la première page de `lireActivite` pour cette liaison, sans le
-  nom. Fiche supprimée : `codes` absent.
+  nom. Fiche supprimée : `codes` absent. `etatLe` : l'heure de la lecture ;
+  Oxygen ignore un état qui n'est pas plus récent que le dernier appliqué.
 - **Meilleur effort** : un envoi, 3 s au plus, jamais rejoué ; un échec est
   journalisé et ne fait jamais échouer le geste. Les rattrapages d'Oxygen
   restent : tirer l'accueil, relecture sur `code_inconnu`.
 - **Coût** : une requête des liaisons par fiche touchée ; quand il y en a,
   la fiche, deux requêtes du journal, et une requête des périodes par liaison.
+- Relecture (choix) : une modification qui ne touche ni le code ni le numéro
+  (localité, commercial) n'envoie rien ; les fiches signalées sont celles du
+  résultat du geste, pas de la requête (un rejeu forgé ne vise rien d'autre) ;
+  chaque fiche et chaque liaison échouent seules, avec le code de l'erreur
+  dans le journal ; le délai reste celui du signal v9 (3 s), à surveiller.
 - Contrat Oxygen : liaison-agent §10.6.5. `commandeSim` à redéployer ;
   Oxygen ne publie qu'après.
 

@@ -551,7 +551,13 @@ Oxygen). Aucun index, aucune règle, aucun front.
    `OXYGEN_SIGNAL_SIMS_ECHEC` dans les journaux, et le geste réussit quand même.
 3. **Vérifier** : ajouter une SIM à la fiche d'un agent relié. Elle doit
    apparaître dans l'app Oxygen sans attendre. Sinon, chercher
-   `OXYGEN_SIGNAL_SIMS_ECHEC` dans les journaux de `commandeSim`.
+   `OXYGEN_SIGNAL_SIMS_ECHEC` dans les journaux de `commandeSim`. Le champ
+   `code` donne la cause d'une lecture en échec ; le champ `statut`, celle
+   d'un envoi refusé.
+4. **Les jours suivants** : `erreur: 'TimeoutError'` dans ces avertissements
+   veut dire que les 3 s ne suffisent pas. Le geste réussit quand même, mais
+   la SIM n'arrive pas chez Oxygen. La durée de `commandeSim` dans la console
+   doit rester sous quelques secondes.
 
 ---
 

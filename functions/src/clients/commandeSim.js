@@ -174,7 +174,7 @@ async function refuserDoublons(t, db, clientId, nouvelle, avant, apres, ignores 
 async function deplacerDansLaTransaction(t, { db, Timestamp, maintenant, commande, ficheRef, journalRef, boutique, uid, profile }) {
   const sourceRef = db.doc(`globalClients/${commande.sourceId}`)
   const [deja, cibleSnap, sourceSnap] = await Promise.all([t.get(journalRef), t.get(ficheRef), t.get(sourceRef)])
-  if (deja.exists) return deja.data().resultat
+  if (deja.exists) return { resultat: deja.data().resultat, codesChanges: true }
   if (!cibleSnap.exists) throw new DealerRequestError('CLIENT_NOT_FOUND', 'Fiche introuvable.')
   if (!sourceSnap.exists) throw new DealerRequestError('SIM_INCONNUE', 'Cette SIM n’est plus sur la fiche.')
 
@@ -214,12 +214,16 @@ async function deplacerDansLaTransaction(t, { db, Timestamp, maintenant, command
     heure,
     resultat,
   })
-  return resultat
+  return { resultat, codesChanges: true }
 }
 
 /**
  * `signalerSims` : l'envoi d'un signal à Oxygen (`envoyerSignal`), injecté par
  * les tests ; `logWriter` : où va l'échec d'un envoi.
+ *
+ * Les deux transactions rendent `{ resultat, codesChanges }` : `codesChanges`
+ * faux pour une modification qui ne touche ni le code ni le numéro — Oxygen
+ * n'en reçoit rien ; vrai pour un rejeu, dont on ne sait plus ce qu'il a changé.
  */
 export async function commandeSimHandler(request, { db, Timestamp, maintenant = Date.now, signalerSims = envoyerSignal, logWriter }) {
   const uid = validateAuthUid(request.auth?.uid)
@@ -231,22 +235,27 @@ export async function commandeSimHandler(request, { db, Timestamp, maintenant = 
   const boutique = { storeId: texte(profile.storeId), storeName: texte(profile.storeName || profile.name) }
   const contexte = { db, Timestamp, maintenant, commande, ficheRef, journalRef, boutique, uid, profile }
 
-  const resultat = await db.runTransaction((t) => (
+  const { resultat, codesChanges } = await db.runTransaction((t) => (
     commande.action === 'deplacer' ? deplacerDansLaTransaction(t, contexte) : gesteDansLaTransaction(t, contexte)
   ))
 
   // Les SIM poussées à Oxygen (spec 2026-12-10), APRÈS la transaction : un
   // signal ne part que pour un geste écrit, et lit l'état qui en sort. Un
   // rejeu le renvoie — Oxygen le traite sans effet de plus. Ne lève jamais.
-  const touchees = commande.action === 'deplacer' ? [commande.clientId, commande.sourceId] : [commande.clientId]
-  await pousserSimsAOxygen(db, touchees, { signaler: signalerSims, ...(logWriter ? { logWriter } : {}) })
+  // ⚠ LES FICHES DU RÉSULTAT, PAS DE LA REQUÊTE (relecture, M1) : un rejeu rend
+  //   le résultat gardé sans relire `clientId` ; une requête qui nommerait une
+  //   autre fiche ferait signaler celle-ci à volonté.
+  if (codesChanges) {
+    const touchees = [resultat.clientId, resultat.sourceId].filter(Boolean)
+    await pousserSimsAOxygen(db, touchees, { signaler: signalerSims, maintenant, ...(logWriter ? { logWriter } : {}) })
+  }
   return resultat
 }
 
 /** Ajouter, modifier, retirer : un geste sur une seule fiche. */
 async function gesteDansLaTransaction(t, { db, Timestamp, maintenant, commande, ficheRef, journalRef, boutique, uid, profile }) {
   const [deja, ficheSnap] = await Promise.all([t.get(journalRef), t.get(ficheRef)])
-  if (deja.exists) return deja.data().resultat
+  if (deja.exists) return { resultat: deja.data().resultat, codesChanges: true }
   if (!ficheSnap.exists) throw new DealerRequestError('CLIENT_NOT_FOUND', 'Fiche introuvable.')
   const fiche = ficheSnap.data()
 
@@ -297,5 +306,8 @@ async function gesteDansLaTransaction(t, { db, Timestamp, maintenant, commande, 
     resultat,
   })
 
-  return resultat
+  // La localité ou le commercial seuls : rien de ce qu'Oxygen reçoit ne change.
+  const memes = (champ) => chiffres(avant?.[champ]) === chiffres(apres?.[champ])
+  const codesChanges = commande.action !== 'modifier' || !memes('codeAgent') || !memes('numeroAgent')
+  return { resultat, codesChanges }
 }

@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Lis et applique `AGENTS.md`. Préfixer par `rtk`. Aucun déploiement, aucun push sans demande.
-- Signal : `{ action: 'signal', liaison, codes?, anciennesSims }` — `codes` = `codesDeFiche(fiche)`, `anciennesSims` = `simsPartiesDe(departs, fiche, debutMin)`, comme `lireActivite`. Fiche supprimée : `codes` absent.
+- Signal : `{ action: 'signal', liaison, codes?, anciennesSims, etatLe }` — `codes` = `codesDeFiche(fiche)`, `anciennesSims` = `simsPartiesDe(departs, fiche, debutMin)`, comme `lireActivite`. Fiche supprimée : `codes` absent.
 - Un envoi, 3 s au plus (`DELAI_SIGNAL_MS`), rien sur un projet `demo-*`. Un échec : `WARNING` `OXYGEN_SIGNAL_SIMS_ECHEC`, le geste réussit.
 
 ## Review Focus
