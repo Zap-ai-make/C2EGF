@@ -15,6 +15,10 @@ vi.mock('../../src/services/numerosBoutiqueService.js', () => ({
   lireNumerosBoutique: () => Promise.resolve({ flotte: '', dealerOrange: '' }),
   enregistrerNumerosBoutique: vi.fn(),
 }))
+vi.mock('../../src/services/positionBoutiqueService.js', () => ({
+  lirePositionBoutique: () => Promise.resolve({ position: null, positionLe: null }),
+  enregistrerPositionBoutique: vi.fn(),
+}))
 vi.mock('../../src/hooks/useEnLigne.js', () => ({ useEnLigne: () => true }))
 
 let role = 'store_admin'
@@ -55,6 +59,12 @@ describe('TC-402 — Profil et Configuration', () => {
     monter()
     const carte = screen.getByRole('region', { name: 'Configuration' })
     expect(await within(carte).findByRole('heading', { name: 'Numéros de la boutique', level: 3 })).toBeInTheDocument()
+  })
+
+  it('[TC-402-04] la position de la boutique vit aussi dans la carte Configuration (spec 2026-12-11)', async () => {
+    monter()
+    const carte = screen.getByRole('region', { name: 'Configuration' })
+    expect(await within(carte).findByRole('heading', { name: 'Position de la boutique', level: 3 })).toBeInTheDocument()
   })
 
   it('[TC-402-03] system_manager : pas de carte Configuration', async () => {

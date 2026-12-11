@@ -38,14 +38,17 @@ la saisit elle-même.
 
 ```
 Position de la boutique
-[ Enregistrer la position de ce PC ]
-→ Trouvée à environ 40 m près · Voir sur la carte · [Enregistrer]
+[ Trouver la position de ce PC ]
+→ Trouvée à environ 40 m près · Voir sur la carte · [Enregistrer cette position]
 ou collez un lien Google Maps ou des coordonnées : [______________]
 Enregistrée le 11/12/2026 · Voir sur la carte
 ```
 
-- « Position de ce PC » : la géolocalisation du navigateur (haute précision
-  demandée). Elle donne la précision en mètres, affichée arrondie.
+- « Trouver la position de ce PC » (choix à la construction : le premier bouton
+  ne fait que chercher, le second, « Enregistrer cette position », enregistre ;
+  deux « Enregistrer » qui ne font pas la même chose prêteraient à confusion) :
+  la géolocalisation du navigateur (haute précision demandée). Elle donne la
+  précision en mètres, affichée arrondie.
 - « Voir sur la carte » : ouvre Google Maps sur le point, dans un nouvel
   onglet, pour vérifier avant d'enregistrer.
 - Précision au-delà de 500 m (choix) : un avertissement « Position peu

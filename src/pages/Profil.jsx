@@ -9,6 +9,7 @@ import { AUTH_STYLES } from '../constants/authStyles'
 import PageHeader from '../components/ui/PageHeader'
 import { useEnvois } from '../context/envoisContexte.js'
 import NumerosBoutique from '../components/profil/NumerosBoutique.jsx'
+import PositionBoutique from '../components/profil/PositionBoutique.jsx'
 import CaseTransfertsArgent from '../components/profil/CaseTransfertsArgent.jsx'
 
 function Profil() {
@@ -138,13 +139,15 @@ function Profil() {
 
         {/* Ce qui se règle, regroupé (demande de l'utilisateur, 2026-11-23) :
             les numéros que l'app Oxygen montre aux agents — la boutique seule
-            les saisit (décidé le 2026-11-17). */}
+            les saisit (décidé le 2026-11-17) —, et sa position, d'où Oxygen
+            trouve les boutiques les plus proches (2026-12-11). */}
         {userProfile?.role === AUTH_ROLES.STORE_ADMIN && activeStore?.id && (
           <section aria-labelledby="titre-configuration" className="bg-white rounded-lg shadow-md p-6 space-y-6">
             <h2 id="titre-configuration" className={`text-xl font-bold ${themeClasses.text}`}>
               Configuration
             </h2>
             <NumerosBoutique storeId={activeStore.id} sansCadre />
+            <PositionBoutique storeId={activeStore.id} sansCadre />
             <CaseTransfertsArgent />
           </section>
         )}

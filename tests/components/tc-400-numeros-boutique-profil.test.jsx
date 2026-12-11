@@ -17,6 +17,11 @@ vi.mock('../../src/services/numerosBoutiqueService.js', () => ({
   lireNumerosBoutique: (...a) => lire(...a),
   enregistrerNumerosBoutique: (...a) => enregistrer(...a),
 }))
+// La page Profil monte aussi la position de la boutique (TC-456) : jamais la vraie base.
+vi.mock('../../src/services/positionBoutiqueService.js', () => ({
+  lirePositionBoutique: () => Promise.resolve({ position: null, positionLe: null }),
+  enregistrerPositionBoutique: vi.fn(),
+}))
 let enLigne = true
 vi.mock('../../src/hooks/useEnLigne.js', () => ({ useEnLigne: () => enLigne }))
 

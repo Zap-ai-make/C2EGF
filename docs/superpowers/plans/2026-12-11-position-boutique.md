@@ -15,7 +15,7 @@
 - Lis et applique `AGENTS.md`. Préfixer par `rtk`. Aucun déploiement, aucun push sans demande.
 - Stocké sur `stores/{id}` : `position: { lat, lng, precisionM?, source: 'appareil' | 'saisie' }`, `positionLe` ; coordonnées arrondies à 6 décimales ; `lat` ∈ [-90, 90], `lng` ∈ [-180, 180], `precisionM` > 0 facultatif.
 - Rendu à Oxygen : `position: { lat, lng }` seulement, absent sans position (sous réserve de l'accord d'Oxygen).
-- Textes : titre « Position de la boutique » ; bouton « Enregistrer la position de ce PC » ; « Trouvée à environ {n} m près » ; lien « Voir sur la carte » (`https://www.google.com/maps?q={lat},{lng}`, nouvel onglet) ; bouton « Enregistrer » ; libellé « ou collez un lien Google Maps ou des coordonnées » ; au-delà de 500 m : « Position peu précise : collez plutôt un lien Google Maps pris sur place. » ; lien court : « Ouvrez ce lien, puis copiez les coordonnées du point. » ; enregistrée : « Enregistrée le {JJ/MM/AAAA} ».
+- Textes : titre « Position de la boutique » ; bouton « Trouver la position de ce PC » ; « Trouvée à environ {n} m près » ; lien « Voir sur la carte » (`https://www.google.com/maps?q={lat},{lng}`, nouvel onglet) ; bouton « Enregistrer cette position » ; libellé « ou collez un lien Google Maps ou des coordonnées » ; au-delà de 500 m : « Position peu précise : collez plutôt un lien Google Maps pris sur place. » ; lien court : « Ouvrez ce lien, puis copiez les coordonnées du point. » ; enregistrée : « Enregistrée le {JJ/MM/AAAA} ».
 - Compte boutique (`store_admin`) seulement ; jamais par la file d'envoi ; journal `auditLogs` avec l'avant et l'après.
 
 ## Review Focus
