@@ -1,0 +1,94 @@
+# La position de la boutique, pour Oxygen — design
+
+Date : 2026-12-11. Taille : petit changement (conception courte).
+
+## Pourquoi
+
+Demande de l'utilisateur : chaque boutique enregistre sa position, pour que
+l'app Oxygen trouve, depuis la position de l'agent, les boutiques C2EGF les
+plus proches.
+
+## Ce que l'utilisateur a décidé
+
+- **Depuis le PC de la caisse** : les boutiques travaillent sur PC ; le plus
+  simple est d'enregistrer avec le PC lui-même.
+- **Option C** : le bouton « position de ce PC » d'abord, avec sa précision
+  affichée ; si elle est mauvaise, coller un lien Google Maps ou des
+  coordonnées.
+- **Dans la Configuration seulement** : ni rappel, ni tableau chez le patron.
+
+## Approches
+
+1. **La position sur la fiche de la boutique, servie dans la liste
+   qu'Oxygen reçoit déjà ; le téléphone calcule les distances.** Retenue :
+   aucune lecture de plus, et la position de l'agent ne quitte pas son
+   téléphone.
+2. Oxygen nous envoie la position de l'agent et nous calculons les plus
+   proches : chaque recherche relirait toutes les boutiques (quota gratuit),
+   et la position de l'agent sortirait de son téléphone. Écartée.
+3. Les positions dans une collection à part : n'apporte rien. Écartée.
+
+## Le design
+
+**Où** : Profil → carte « Configuration » (compte boutique, `store_admin`),
+sous les numéros de la boutique. Même règle que les numéros : la boutique
+la saisit elle-même.
+
+**Ce que voit l'administrateur** :
+
+```
+Position de la boutique
+[ Enregistrer la position de ce PC ]
+→ Trouvée à environ 40 m près · Voir sur la carte · [Enregistrer]
+ou collez un lien Google Maps ou des coordonnées : [______________]
+Enregistrée le 11/12/2026 · Voir sur la carte
+```
+
+- « Position de ce PC » : la géolocalisation du navigateur (haute précision
+  demandée). Elle donne la précision en mètres, affichée arrondie.
+- « Voir sur la carte » : ouvre Google Maps sur le point, dans un nouvel
+  onglet, pour vérifier avant d'enregistrer.
+- Précision au-delà de 500 m (choix) : un avertissement « Position peu
+  précise : collez plutôt un lien Google Maps pris sur place ».
+  L'enregistrement reste possible.
+- Coller (choix) : des coordonnées « 12.3714, -1.5197 », ou un lien Google
+  Maps long qui les porte (`@lat,lng`, `q=lat,lng`, `!3d…!4d…`). Un lien
+  court (`maps.app.goo.gl`) ne les porte pas : message « Ouvrez ce lien, puis
+  copiez les coordonnées du point ».
+- Refus du navigateur, PC sans géolocalisation ou hors ligne : un message
+  court, et le champ à coller reste là.
+
+**Enregistrement** : par le serveur, comme les numéros. Nouvelle action
+`updateStorePosition` de `storeTransactionCommand`, réservée au compte
+boutique, jamais par la file d'envoi :
+
+- elle valide `lat` dans [-90, 90] et `lng` dans [-180, 180], et `precisionM`,
+  facultatif, positif. `source` vaut `'appareil'` ou `'saisie'` ;
+- elle écrit sur `stores/{id}` : `position: { lat, lng, precisionM?, source }`
+  et `positionLe`. Les coordonnées sont arrondies à 6 décimales ;
+- elle journalise avec l'avant et l'après (`auditLogs`), comme les numéros.
+
+**Pour Oxygen** (`listerBoutiques`, contrat demande-operation §8, ajout) :
+chaque boutique de `servies` et de `boutiques` porte `position: { lat, lng }`
+quand elle en a une. Rien d'autre ne change. L'app trie par distance sur le
+téléphone. Il faut l'accord d'Oxygen sur ce champ, qui est un ajout sans
+risque.
+
+## Non-objectifs
+
+- Un rappel ou une obligation d'enregistrer (décision de l'utilisateur).
+- Une carte dans le CRM, une bibliothèque de cartes.
+- La position des agents.
+
+## Coût et mise en service
+
+- **Lectures** : aucune de plus. Les fiches des boutiques sont déjà lues par
+  `listerBoutiques`.
+- **Déploiement** : `storeTransactionCommand` et `pointEntreeOxygen`, puis le
+  front (Production) et le rechargement des postes. Ensuite le feu vert à
+  Oxygen, qui ajoute le tri par distance dans son app.
+
+## Laissé au constructeur
+
+Les noms internes, la forme exacte des messages, le format d'affichage de la
+précision.
