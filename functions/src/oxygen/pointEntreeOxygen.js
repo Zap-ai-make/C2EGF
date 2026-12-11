@@ -32,6 +32,7 @@
 import { enMillisecondes, ligneDeDocument } from '../clients/historiqueClient.js'
 import { SIEGE_REPAYMENT_ENABLED, STORE_NETWORKS } from '../config/storeProfile.js'
 import { dealerDe, flotteDe } from '../boutiques/numeros.js'
+import { positionPourOxygen } from '../boutiques/position.js'
 import { estRembSiege } from '../storeTransactions/rembSiege.js'
 import { estTransfertArgent } from '../storeTransactions/transfertArgent.js'
 import {
@@ -860,7 +861,13 @@ function dealersDe(fiche) {
 function boutiqueListee(snap, enPlus = {}, { avecDealer = false } = {}) {
   const flotte = flotteDe(snap.data())
   const dealer = avecDealer ? dealersDe(snap.data()) : undefined
-  return { id: snap.id, nom: snap.get('name') ?? '', ...enPlus, ...(flotte ? { flotte } : {}), ...(dealer ? { dealer } : {}) }
+  // La position (accord d'Oxygen du 2026-12-11) : `{ lat, lng }` seulement,
+  // absente quand la boutique n'en a pas enregistré.
+  const position = positionPourOxygen(snap.data())
+  return {
+    id: snap.id, nom: snap.get('name') ?? '', ...enPlus,
+    ...(flotte ? { flotte } : {}), ...(dealer ? { dealer } : {}), ...(position ? { position } : {}),
+  }
 }
 
 async function demander(corps, { db, Timestamp, maintenant, oxygen }) {

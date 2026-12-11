@@ -62,6 +62,7 @@ import { simDeCode } from '../oxygen/simsOxygen.js'
 import { calculerTranche, ecrireTranche, historyRefDe } from '../settlements/tranche.js'
 import { buildSettlementAuditBase } from '../settlements/settlementShared.js'
 import { dealerDe, flotteDe, numerosSaisis } from '../boutiques/numeros.js'
+import { memePosition, positionDe, positionSaisie } from '../boutiques/position.js'
 import { signalerDemandeFermee } from '../oxygen/signal.js'
 
 const SETTLEMENT_FIELDS = [
@@ -589,7 +590,7 @@ async function readActor(t, db, uid) {
 
 export async function storeTransactionCommandHandler(request, { db, FieldValue, logWriter = write, signalerOxygen = signalerDemandeFermee }) {
   const uid = validateAuthUid(request.auth?.uid)
-  const payload = validateInputPayload(request.data, ['action', 'transaction', 'draftId', 'historyId', 'updates', 'paymentMethod', 'amount', 'network', 'balanceType', 'balanceAmount', 'balances', 'note', 'direct', 'expediteur', 'replenishmentId', 'returnId', 'commandeId', 'ageMs', 'demandeId', 'statut', 'flotte', 'dealer', 'transfertsArgent'])
+  const payload = validateInputPayload(request.data, ['action', 'transaction', 'draftId', 'historyId', 'updates', 'paymentMethod', 'amount', 'network', 'balanceType', 'balanceAmount', 'balances', 'note', 'direct', 'expediteur', 'replenishmentId', 'returnId', 'commandeId', 'ageMs', 'demandeId', 'statut', 'flotte', 'dealer', 'transfertsArgent', 'position'])
   const action = String(payload.action || '')
   const now = FieldValue.serverTimestamp()
   // L'identifiant qu'une file d'envoi hors ligne donne à une saisie ou à une
@@ -691,6 +692,25 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
       t.update(db.doc(`stores/${storeId}`), { ...apres, reglagesModifiesLe: now })
       t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, uid, avant, apres, createdAt: now })
       return apres
+    }
+
+    // ─── La position de la boutique (Profil → Configuration) ─────────────────
+    //
+    // Demandé par l'utilisateur le 2026-12-11 : la boutique enregistre sa
+    // position, qu'Oxygen sert à ses agents pour trouver les plus proches
+    // (docs/superpowers/specs/2026-12-11-position-boutique-design.md). Comme
+    // les numéros : jamais par la file d'envoi, avant la lecture des soldes,
+    // journal avec l'avant et l'après.
+    if (action === 'updateStorePosition') {
+      if (profile.role !== 'store_admin') fail('ROLE_FORBIDDEN', 'Seul le compte boutique modifie sa position.')
+      const saisie = positionSaisie(payload.position)
+      if (!saisie.ok) fail('STORE_TRANSACTION_INVALID', saisie.message)
+      const avant = positionDe(store)
+      const apres = saisie.position
+      if (memePosition(avant, apres)) return { position: apres, inchange: true }
+      t.update(db.doc(`stores/${storeId}`), { position: apres, positionLe: now })
+      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, uid, avant, apres, createdAt: now })
+      return { position: apres }
     }
 
     const balanceSnap = await t.get(balanceRef)
