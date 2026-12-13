@@ -33,10 +33,14 @@ beforeAll(() => {
 
 afterAll(async () => { if (adminApp) await deleteApp(adminApp) })
 
-const effacer = async (chemin) => {
-  const snap = await db.collection(chemin).get()
-  await Promise.all(snap.docs.map((d) => d.ref.delete()))
-}
+// ⚠ TOUTE LA BASE DE L'ÉMULATEUR, PAS SEULEMENT NOS COLLECTIONS. L'historique
+//   se lit sur toutes les boutiques du client : une opération du client c1
+//   laissée par un autre fichier (TC-394, « Boutique D ») ressortait ici dès que
+//   vitest changeait l'ordre des fichiers. Projet demo vérifié plus haut.
+const viderLaBase = () => fetch(
+  `http://${FIRESTORE_HOST}/emulator/v1/projects/${PROJECT_ID}/databases/(default)/documents`,
+  { method: 'DELETE' },
+)
 
 const CAISSIERE = { uid: 'u-caissiere', role: 'member', storeId: 'store-a', active: true, name: 'Awa' }
 const DEALER = { uid: 'u-dealer', role: 'dealer', active: true, name: 'Le dealer' }
@@ -52,11 +56,7 @@ const appel = (uid, data = { clientId: 'c1' }) =>
 const poser = (chemin, id, donnees) => db.doc(`${chemin}/${id}`).set(donnees)
 
 beforeEach(async () => {
-  await Promise.all([
-    effacer('clients/store-a/history'), effacer('clients/store-b/history'),
-    effacer('clients/store-a/drafts'), effacer('clients/store-b/drafts'),
-    effacer('stores'), effacer('users'),
-  ])
+  await viderLaBase()
   // ⚠ EN PARALLÈLE, PAS EN SÉRIE. Chaque aller-retour vers l'émulateur coûte
   //   près d'une seconde sur cette machine : sept écritures enchaînées suffisent
   //   à dépasser le délai d'un hook, et l'échec s'affiche alors sur le PREMIER

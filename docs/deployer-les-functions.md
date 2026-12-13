@@ -603,14 +603,40 @@ boutique enregistre sa position dans Profil → Configuration (action
 Spec : `docs/superpowers/specs/2026-12-11-position-boutique-design.md`,
 « Carte et précision en direct ». Une petite carte (Leaflet, tuiles
 OpenStreetMap), la précision suivie en direct, une épingle qu'on fait glisser.
-Aucune function à déployer.
+Aucune function à déployer. Part avec le §18, dans le même front.
 
-1. **Le front** (push de `feat/espace-patron`, puis Production), et recharger
-   les postes. La CSP s'ouvre à `https://tile.openstreetmap.org` dans
-   `img-src` (`vercel.json`) ; un poste resté sur l'ancienne version
-   afficherait une carte grise.
-2. **Le serveur de dev local** : `npm install` (Leaflet ajouté), puis
-   relancer `npm run dev`.
+1. **Le front** (la branche fusionnée dans `feat/espace-patron`, poussée,
+   puis Production), et recharger les postes. La CSP s'ouvre à
+   `https://tile.openstreetmap.org` dans `img-src` (`vercel.json`) ; un poste
+   resté sur l'ancienne version afficherait une carte grise.
+2. **Le serveur de dev local** : `npm install` (Leaflet et qrcode ajoutés),
+   puis relancer `npm run dev`.
+
+## 18. La position mesurée par un téléphone : règles, `positionParTelephone`, front
+
+Spec : `docs/superpowers/specs/2026-12-13-position-par-telephone-design.md`.
+Le PC affiche un QR code ; un téléphone, sans compte, ouvre `/position/<jeton>`,
+mesure au GPS et dépose le point, qui arrive sur la carte du PC.
+
+**Dans cet ordre** (le front appelle la function et lit `jetonsPosition`) :
+
+1. **Les règles Firestore** (nouvelle règle `jetonsPosition`) :
+   ```powershell
+   npx firebase deploy --only firestore:rules --project production
+   ```
+2. **La function seule** (guillemets autour de `--only`, §1 ; découverte à
+   120 s, §2) :
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:positionParTelephone" --project production
+   ```
+   C'est une function NOUVELLE : une de plus sur le quota CPU (us-central1,
+   une instance, `gcf_gen1`, comme `commandeSim`).
+3. **Le front** (§17), puis recharger les postes.
+4. **Essai** : sur un poste, Profil → Configuration → « Mesurer avec mon
+   téléphone » ; scanner le QR code avec un téléphone, dans la boutique ;
+   « Mesurer ma position », « Envoyer cette position » ; le point arrive sur
+   la carte du PC, puis « Enregistrer cette position ».
 
 ---
 

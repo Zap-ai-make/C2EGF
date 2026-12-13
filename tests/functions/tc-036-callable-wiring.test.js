@@ -136,6 +136,8 @@ describe('TC-036-WRA — exports callable de index.js', () => {
       'pointEntreeOxygen',
       // Les SIM d'une fiche (spec 2026-12-04, WRA-15).
       'commandeSim',
+      // La position de la boutique mesurée par un téléphone (spec 2026-12-13, WRA-16).
+      'positionParTelephone',
     ])
     for (const key of Object.keys(indexModule)) {
       expect(
@@ -173,7 +175,7 @@ describe('TC-036-WRA — exports callable de index.js', () => {
     //
     // ⚠ SAUF LES CALLABLES NÉES APRÈS LE PASSAGE : aucune application ne les a
     //   jamais appelées en europe-west1 (WRA-12).
-    const NEES_APRES_C1 = new Set(['creerBoutique', 'genererCodeLiaison', 'commandeSim'])
+    const NEES_APRES_C1 = new Set(['creerBoutique', 'genererCodeLiaison', 'commandeSim', 'positionParTelephone'])
     const callables = Object.entries(indexModule).filter(([, fn]) => fn.__endpoint?.callableTrigger)
     expect(callables.length).toBeGreaterThanOrEqual(27)
     for (const [name, fn] of callables) {
@@ -206,6 +208,15 @@ describe('TC-036-WRA — exports callable de index.js', () => {
   it('[WRA-15] les gestes sur les SIM pèsent le moins possible sur le quota de la région', () => {
     // Même raison que WRA-12 et WRA-13 : quelques gestes par jour, née après le lot C1.
     const endpoint = indexModule.commandeSim.__endpoint
+    expect(endpoint.callableTrigger).toBeDefined()
+    expect(endpoint.region).toEqual(['us-central1'])
+    expect(endpoint.maxInstances).toBe(1)
+    expect(endpoint.cpu).toBe('gcf_gen1')
+  })
+
+  it('[WRA-16] la mesure par téléphone pèse le moins possible sur le quota de la région', () => {
+    // Même raison que WRA-15 : une mesure par boutique, née après le lot C1.
+    const endpoint = indexModule.positionParTelephone.__endpoint
     expect(endpoint.callableTrigger).toBeDefined()
     expect(endpoint.region).toEqual(['us-central1'])
     expect(endpoint.maxInstances).toBe(1)
