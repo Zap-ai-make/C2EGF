@@ -120,6 +120,9 @@ export const HTTP_CODES = {
   SIM_SANS_IDENTIFIANT:            'invalid-argument',
   SIM_INVALIDE:                    'invalid-argument',
   RETRAIT_INTERDIT:                'permission-denied',
+  // La position de la boutique mesurée par un téléphone (positionParTelephone)
+  JETON_INVALIDE:                  'failed-precondition',
+  POSITION_INVALIDE:               'invalid-argument',
 }
 
 export class DealerRequestError extends Error {

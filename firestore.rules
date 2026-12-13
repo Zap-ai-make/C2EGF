@@ -464,6 +464,14 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // La position de la boutique mesurée par un téléphone (spec 2026-12-13) :
+    // le compte qui a ouvert le jeton l'écoute depuis son PC ; seul le serveur
+    // (positionParTelephone) écrit — le téléphone n'a pas de compte.
+    match /jetonsPosition/{jeton} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
     match /journalLiaisonsOxygen/{ligneId} {
       allow read: if isSystemManager();
       allow write: if false;

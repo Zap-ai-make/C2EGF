@@ -51,6 +51,7 @@ import { majAnnuaireClientsHandler, reconstruireAnnuaireClientsHandler } from '.
 import { creerBoutiqueHandler } from './boutiques/creerBoutique.js'
 import { genererCodeLiaisonHandler } from './oxygen/genererCodeLiaison.js'
 import { commandeSimHandler } from './clients/commandeSim.js'
+import { positionParTelephoneHandler } from './boutiques/positionParTelephone.js'
 import { invokerOxygen, traiterDemandeOxygen } from './oxygen/pointEntreeOxygen.js'
 
 // Garde idempotente : évite "App named '[DEFAULT]' already exists" lors des imports
@@ -299,6 +300,14 @@ export const genererCodeLiaison = onCall(
 export const commandeSim = onCall(
   { ...CALLABLE, region: 'us-central1', maxInstances: 1, cpu: 'gcf_gen1' },
   wrapCallable(commandeSimHandler, { db, Timestamp })
+)
+
+// La position de la boutique mesurée par un téléphone (spec 2026-12-13) : le
+// PC ouvre un jeton, le téléphone — sans compte — y dépose son point. Quelques
+// appels par boutique, une fois : mêmes réglages que commandeSim.
+export const positionParTelephone = onCall(
+  { ...CALLABLE, region: 'us-central1', maxInstances: 1, cpu: 'gcf_gen1' },
+  wrapCallable(positionParTelephoneHandler, { db, Timestamp })
 )
 
 // Le point d'entrée du serveur Oxygen : rechercher, relier,

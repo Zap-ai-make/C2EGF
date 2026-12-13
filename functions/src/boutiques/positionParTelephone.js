@@ -1,0 +1,87 @@
+/**
+ * positionParTelephone.js — la position de la boutique mesurée par un
+ * téléphone, puis renvoyée au PC.
+ *
+ * Spec : docs/superpowers/specs/2026-12-13-position-par-telephone-design.md.
+ *
+ * POURQUOI UN TÉLÉPHONE
+ * ─────────────────────
+ * Un PC n'a pas de GPS : le navigateur devine sa position par le Wi-Fi, à une
+ * centaine de mètres près. Le PC affiche un QR code ; un téléphone le scanne,
+ * mesure au GPS et dépose le point ; le PC le montre sur sa carte, et le
+ * gérant l'enregistre (`updateStorePosition`).
+ *
+ * ⚠ LE TÉLÉPHONE N'A PAS DE COMPTE. Le jeton du QR code est sa seule clé :
+ *   16 octets aléatoires, valable 10 minutes, servi une fois. Il ne permet que
+ *   de PROPOSER un point ; la fiche de la boutique n'est jamais écrite ici.
+ *
+ * ⚠ UN SEUL REFUS POUR UN JETON INCONNU, EXPIRÉ OU SERVI : dire lequel
+ *   renseignerait celui qui en essaie au hasard.
+ */
+
+import { randomBytes } from 'node:crypto'
+import { DealerRequestError } from '../errors.js'
+import { readValidatedProfile, validateAuthUid, validateInputPayload } from '../dealerRequests/shared.js'
+import { positionSaisie } from './position.js'
+
+export const COLLECTION_JETONS_POSITION = 'jetonsPosition'
+export const DUREE_JETON_MS = 10 * 60 * 1000
+
+/** 16 octets en base64url : 22 caractères, sans remplissage. */
+const FORMAT_JETON = /^[A-Za-z0-9_-]{22}$/
+
+const jetonInvalide = () => new DealerRequestError('JETON_INVALIDE', 'Ce QR code n’est plus valable. Recommencez depuis le PC.')
+
+const validerCompteBoutique = (profile) => {
+  if (!profile?.active) throw new DealerRequestError('PROFILE_INACTIVE', 'Votre compte est désactivé.')
+  if (profile.role !== 'store_admin') throw new DealerRequestError('ROLE_FORBIDDEN', 'Seul le compte boutique mesure sa position.')
+  if (typeof profile.storeId !== 'string' || !profile.storeId) {
+    throw new DealerRequestError('STORE_ID_REQUIRED', 'Votre compte n’est rattaché à aucune boutique.')
+  }
+}
+
+/** Le PC ouvre un jeton pour sa boutique : le compte boutique seul. */
+async function ouvrir(request, { db, Timestamp, maintenant, aleatoire }) {
+  const uid = validateAuthUid(request.auth?.uid)
+  const { profile } = await readValidatedProfile(db, uid, validerCompteBoutique)
+  const jeton = aleatoire().toString('base64url')
+  const ms = maintenant()
+  await db.doc(`${COLLECTION_JETONS_POSITION}/${jeton}`).create({
+    storeId: profile.storeId,
+    uid,
+    etat: 'attente',
+    creeLe: Timestamp.fromMillis(ms),
+    expireLe: Timestamp.fromMillis(ms + DUREE_JETON_MS),
+  })
+  return { jeton, expireLe: ms + DUREE_JETON_MS }
+}
+
+/** Le téléphone dépose le point mesuré : sans compte, une seule fois. */
+async function deposer(data, { db, Timestamp, maintenant }) {
+  if (typeof data.jeton !== 'string' || !FORMAT_JETON.test(data.jeton)) throw jetonInvalide()
+  const brute = data.position
+  const lue = brute && typeof brute === 'object' && !Array.isArray(brute) ? brute : null
+  // La source est la nôtre : le téléphone ne choisit que ses mesures.
+  const saisie = positionSaisie(lue && { ...lue, source: 'appareil' })
+  if (!saisie.ok) throw new DealerRequestError('POSITION_INVALIDE', 'Position invalide.')
+
+  const ref = db.doc(`${COLLECTION_JETONS_POSITION}/${data.jeton}`)
+  return db.runTransaction(async (t) => {
+    const snap = await t.get(ref)
+    const ms = maintenant()
+    if (!snap.exists || snap.get('etat') !== 'attente' || ms > snap.get('expireLe')?.toMillis?.()) throw jetonInvalide()
+    t.update(ref, { etat: 'deposee', position: saisie.position, deposeeLe: Timestamp.fromMillis(ms) })
+    return { ok: true }
+  })
+}
+
+/**
+ * `aleatoire` : la source des jetons (`randomBytes(16)`), injectée par les tests.
+ */
+export async function positionParTelephoneHandler(request, { db, Timestamp, maintenant = Date.now, aleatoire = () => randomBytes(16) }) {
+  const data = validateInputPayload(request.data ?? {}, ['action', 'jeton', 'position'])
+  const deps = { db, Timestamp, maintenant, aleatoire }
+  if (data.action === 'ouvrir') return ouvrir(request, deps)
+  if (data.action === 'deposer') return deposer(data, deps)
+  throw new DealerRequestError('INVALID_COMMANDE', 'Action inconnue.')
+}
