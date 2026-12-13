@@ -34,6 +34,7 @@ const Transactions = lazy(() => import('./pages/Transactions.jsx'))
 const Historique = lazy(() => import('./pages/Historique.jsx'))
 const Formulaire = lazy(() => import('./pages/Formulaire.jsx'))
 const Profil = lazy(() => import('./pages/Profil.jsx'))
+const MesurePosition = lazy(() => import('./pages/MesurePosition.jsx'))
 const StoreAdminDealerRequests = lazy(() => import('./pages/store/StoreAdminDealerRequests.jsx'))
 const StoreInternalDebts = lazy(() => import('./pages/store/StoreInternalDebts.jsx'))
 const StoreAdminDealerRequestDetails = lazy(() => import('./pages/store/StoreAdminDealerRequestDetails.jsx'))
@@ -178,6 +179,11 @@ export function AppContent() {
         <Route path="/dealer/history" element={<DealerHistory />} />
         <Route path="/dealer/profile" element={<DealerProfile />} />
       </Route>
+
+      {/* ── Le téléphone qui mesure la position de la boutique ───────────────
+          PUBLIQUE, SANS COMPTE : ouverte en scannant le QR code du PC. Le
+          jeton de l'adresse est la seule clé (spec 2026-12-13). */}
+      <Route path="/position/:jeton" element={<MesurePosition />} />
 
       {/* ── Fallback ──────────────────────────────────────────────────────── */}
       <Route path="*" element={<RoleBasedRedirect />} />

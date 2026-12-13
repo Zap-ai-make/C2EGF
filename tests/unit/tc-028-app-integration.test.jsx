@@ -113,6 +113,10 @@ vi.mock('../../src/pages/Formulaire', () => ({
 vi.mock('../../src/pages/Profil', () => ({
   default: () => <div data-testid="page-profil">Profil</div>,
 }))
+// La page du téléphone (spec 2026-12-13) : publique, sans compte.
+vi.mock('../../src/pages/MesurePosition.jsx', () => ({
+  default: () => <div data-testid="page-mesure-position">Mesure de la position</div>,
+}))
 
 // Pages Patron (shell à deux écrans, lot 3 — AdminDashboard/AdminStores/
 // AdminProfile sont supprimées, remplacées par PatronClients et PatronBoutiques ;
@@ -615,5 +619,24 @@ describe('TC-028-E — Isolation routes Store Admin Dealer (V2-6)', () => {
     renderApp(defaultCtx(), '/dealer-requests/req-abc')
     expect(screen.queryByTestId('store-dealer-request-details-page')).not.toBeInTheDocument()
     expect(screen.getByTestId('auth-page')).toBeInTheDocument()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Section P — La page publique du téléphone (spec 2026-12-13)
+// ---------------------------------------------------------------------------
+
+describe('TC-028-P — la page du téléphone, sans compte', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('P-1 : non authentifié sur "/position/<jeton>" → la page de mesure, pas la connexion', async () => {
+    renderApp(defaultCtx(), '/position/MDEyMzQ1Njc4OWFiY2RlZg')
+    expect(await screen.findByTestId('page-mesure-position')).toBeInTheDocument()
+    expect(screen.queryByTestId('auth-page')).not.toBeInTheDocument()
+  })
+
+  it('P-2 : même pendant le chargement de la session', async () => {
+    renderApp({ ...defaultCtx(), loading: true }, '/position/MDEyMzQ1Njc4OWFiY2RlZg')
+    expect(await screen.findByTestId('page-mesure-position')).toBeInTheDocument()
   })
 })
