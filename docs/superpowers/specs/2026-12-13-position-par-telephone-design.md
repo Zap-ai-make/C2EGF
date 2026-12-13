@@ -44,17 +44,20 @@ PC (Profil → Configuration)                 Téléphone (n'importe lequel)
 
 **Serveur** : une callable `positionParTelephone`, en us-central1 seulement,
 une instance (`cpu: gcf_gen1`, comme `commandeSim` : le quota Cloud Run). Elle
-a deux actions :
+a trois actions :
 
 - `ouvrir` (compte boutique `store_admin`) : crée `jetonsPosition/{jeton}`
   `{ storeId, uid, creeLe, expireLe, etat: 'attente' }` et rend
-  `{ jeton, expireLe }`. Le jeton : 16 octets aléatoires en base64url.
+  `{ jeton, dureeMs }` (relecture finale, I-2). Le jeton : 16 octets aléatoires en base64url.
 - `deposer` (sans compte) : `{ jeton, position: { lat, lng, precisionM? } }`.
   Dans une transaction, elle vérifie un jeton connu, en attente et non expiré,
   et une position valide (`positionSaisie`, source `appareil`). Elle écrit
   `{ etat: 'deposee', position, deposeeLe }`. Un jeton inconnu, expiré ou
   déjà servi reçoit le même refus : « Ce QR code n'est plus valable.
   Recommencez depuis le PC. ». La fiche de la boutique n'est jamais touchée.
+- `fermer` (le compte qui a ouvert le jeton) : un jeton en attente passe à
+  `fermee` ; le téléphone reçoit alors le même refus. Un jeton déjà servi
+  reste tel quel (relecture finale, m-7).
 
 **Règles Firestore** : `jetonsPosition/{jeton}` est lisible par le compte
 qui l'a ouvert seulement (`uid`) ; aucune écriture depuis un navigateur.
@@ -92,3 +95,30 @@ position », puis « Position envoyée. Retournez au PC pour l'enregistrer. »
 ## Laissé au constructeur
 
 Les noms internes, la mise en page du QR code, la forme des messages.
+
+## Relecture finale (2026-12-13)
+
+Corrigé après la relecture indépendante de la branche :
+
+- **I-1** : le service traduit « internal [0] » (pas de réseau, ou callable
+  fermée) en « Cette opération demande une connexion internet. », et retire
+  le statut HTTP (« … [400] ») des refus. Le code reste dans `.code`.
+- **I-2** : `ouvrir` rend une durée, `dureeMs`, que le PC compte depuis la
+  réponse. L'heure du serveur, comparée à l'horloge d'un PC mal réglé,
+  fermait le QR code aussitôt affiché.
+- **m-1** : pendant la préparation, le bouton dit « Préparation du QR code… »
+  et un second clic n'ouvre pas un second jeton.
+- **m-2** : une écoute refusée ou coupée ferme le QR code et le jeton, et dit
+  « Le PC ne reçoit plus le téléphone. Recommencez. ».
+- **m-4** : un jeton sans date d'expiration lisible est refusé.
+- **m-5** : le focus va sur « Fermer le QR code », puis revient au bouton du
+  téléphone ; les zones d'annonce existent avant leur texte ; « Envoi… » et
+  « Enregistrement… » au lieu de « … ».
+- **m-7** : l'action `fermer`, appelée quand le QR code est fermé à la main
+  ou la page quittée.
+- **m-3** : sonde et renvoi au §6 dans le §18 du doc de déploiement.
+
+Laissé tel quel, décidé : `deposer` reste public (le jeton est la clé) ; une
+rafale d'appels avec des jetons bien formés coûte une lecture chacun et
+occupe l'unique instance. C'est borné par `maxInstances: 1`, et rien ne
+s'écrit sans un jeton en attente.

@@ -618,7 +618,8 @@ Spec : `docs/superpowers/specs/2026-12-13-position-par-telephone-design.md`.
 Le PC affiche un QR code ; un téléphone, sans compte, ouvre `/position/<jeton>`,
 mesure au GPS et dépose le point, qui arrive sur la carte du PC.
 
-**Dans cet ordre** (le front appelle la function et lit `jetonsPosition`) :
+**Dans cet ordre, un soir, quand personne ne saisit** (§5 ; le front appelle la
+function et lit `jetonsPosition`) :
 
 1. **Les règles Firestore** (nouvelle règle `jetonsPosition`) :
    ```powershell
@@ -632,11 +633,26 @@ mesure au GPS et dépose le point, qui arrive sur la carte du PC.
    ```
    C'est une function NOUVELLE : une de plus sur le quota CPU (us-central1,
    une instance, `gcf_gen1`, comme `commandeSim`).
-3. **Le front** (§17), puis recharger les postes.
-4. **Essai** : sur un poste, Profil → Configuration → « Mesurer avec mon
-   téléphone » ; scanner le QR code avec un téléphone, dans la boutique ;
-   « Mesurer ma position », « Envoyer cette position » ; le point arrive sur
-   la carte du PC, puis « Enregistrer cette position ».
+3. **Une sonde, sur elle seule** :
+   `curl -X OPTIONS https://us-central1-c2egf-b0b5a.cloudfunctions.net/positionParTelephone -H "Origin: https://c2egf.vercel.app" -H "Access-Control-Request-Method: POST"`.
+   `204` : prête. `403` : la création a buté sur le quota, le remède est au §6,
+   avec le nom `positionpartelephone`. Le téléphone l'appelle sans compte :
+   fermée, sa page dirait seulement « Cette opération demande une connexion
+   internet. »
+4. **Le front** (§17), puis recharger les postes.
+5. **Essai, sur la Production** : une Preview protégée par l'authentification
+   Vercel refuserait le téléphone, qui n'y est pas connecté. Sur un poste,
+   Profil → Configuration → « Mesurer avec mon téléphone » ; scanner le QR code
+   avec un téléphone, dans la boutique (essayer aussi le lien ouvert depuis
+   WhatsApp, et un iPhone si possible) ; « Mesurer ma position », « Envoyer
+   cette position » ; le point arrive sur la carte du PC, puis « Enregistrer
+   cette position ». Vérifier aussi que la carte affiche ses tuiles (CSP
+   `img-src`) : grise, c'est la CSP.
+
+**Pour mémoire** : les jetons restent dans `jetonsPosition` une fois servis ou
+expirés (un petit document par QR code, aucun nettoyage prévu). Si un jour ils
+pèsent, une règle TTL de Firestore sur le champ `expireLe` les effacerait :
+c'est un réglage de la console, pas un déploiement.
 
 ---
 

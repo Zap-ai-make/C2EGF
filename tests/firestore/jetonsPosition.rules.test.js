@@ -40,6 +40,7 @@ beforeEach(async () => {
   await testEnv.clearFirestore()
   await Promise.all([
     seedDocument(testEnv, 'users', 'u-admin-a', { active: true, role: 'store_admin', storeId: 'store-a', storeName: 'A' }),
+    seedDocument(testEnv, 'users', 'u-admin-a2', { active: true, role: 'store_admin', storeId: 'store-a', storeName: 'A' }),
     seedDocument(testEnv, 'users', 'u-admin-b', { active: true, role: 'store_admin', storeId: 'store-b', storeName: 'B' }),
     seedDocument(testEnv, 'jetonsPosition', 'j1', { storeId: 'store-a', uid: 'u-admin-a', etat: 'attente' }),
   ])
@@ -55,6 +56,10 @@ describe('TC-458-R — jetonsPosition', () => {
   it('[TC-458-R2] un autre compte, ou personne, ne le lit pas', async () => {
     await assertFails(getDoc(doc(fs('u-admin-b'), 'jetonsPosition', 'j1')))
     await assertFails(getDoc(doc(fs(null), 'jetonsPosition', 'j1')))
+  })
+
+  it('[TC-458-R4] un autre compte de la même boutique ne le lit pas : la règle suit le compte', async () => {
+    await assertFails(getDoc(doc(fs('u-admin-a2'), 'jetonsPosition', 'j1')))
   })
 
   it('[TC-458-R3] personne n’écrit depuis un navigateur', async () => {

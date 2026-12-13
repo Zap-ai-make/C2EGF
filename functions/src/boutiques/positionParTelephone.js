@@ -15,8 +15,12 @@
  *   16 octets aléatoires, valable 10 minutes, servi une fois. Il ne permet que
  *   de PROPOSER un point ; la fiche de la boutique n'est jamais écrite ici.
  *
- * ⚠ UN SEUL REFUS POUR UN JETON INCONNU, EXPIRÉ OU SERVI : dire lequel
- *   renseignerait celui qui en essaie au hasard.
+ * ⚠ UN SEUL REFUS POUR UN JETON INCONNU, EXPIRÉ, SERVI OU FERMÉ : dire
+ *   lequel renseignerait celui qui en essaie au hasard.
+ *
+ * ⚠ LE PC REÇOIT UNE DURÉE, PAS UNE HEURE (relecture finale, I-2) : une heure
+ *   du serveur comparée à l'horloge d'un PC mal réglé fermait le QR code
+ *   aussitôt affiché.
  */
 
 import { randomBytes } from 'node:crypto'
@@ -53,7 +57,24 @@ async function ouvrir(request, { db, Timestamp, maintenant, aleatoire }) {
     creeLe: Timestamp.fromMillis(ms),
     expireLe: Timestamp.fromMillis(ms + DUREE_JETON_MS),
   })
-  return { jeton, expireLe: ms + DUREE_JETON_MS }
+  return { jeton, dureeMs: DUREE_JETON_MS }
+}
+
+/**
+ * Le PC ferme son QR code (relecture finale, m-7) : un téléphone qui l'a
+ * scanné est alors refusé, au lieu de s'entendre dire « Retournez au PC »
+ * quand le PC n'écoute plus. Un jeton déjà servi reste tel quel.
+ */
+async function fermer(request, data, { db }) {
+  const uid = validateAuthUid(request.auth?.uid)
+  if (typeof data.jeton !== 'string' || !FORMAT_JETON.test(data.jeton)) throw jetonInvalide()
+  const ref = db.doc(`${COLLECTION_JETONS_POSITION}/${data.jeton}`)
+  return db.runTransaction(async (t) => {
+    const snap = await t.get(ref)
+    if (!snap.exists || snap.get('uid') !== uid) throw jetonInvalide()
+    if (snap.get('etat') === 'attente') t.update(ref, { etat: 'fermee' })
+    return { ok: true }
+  })
 }
 
 /** Le téléphone dépose le point mesuré : sans compte, une seule fois. */
@@ -69,7 +90,8 @@ async function deposer(data, { db, Timestamp, maintenant }) {
   return db.runTransaction(async (t) => {
     const snap = await t.get(ref)
     const ms = maintenant()
-    if (!snap.exists || snap.get('etat') !== 'attente' || ms > snap.get('expireLe')?.toMillis?.()) throw jetonInvalide()
+    // Sans date d'expiration lisible, le jeton est refusé (relecture finale, m-4).
+    if (!snap.exists || snap.get('etat') !== 'attente' || !(ms <= snap.get('expireLe')?.toMillis?.())) throw jetonInvalide()
     t.update(ref, { etat: 'deposee', position: saisie.position, deposeeLe: Timestamp.fromMillis(ms) })
     return { ok: true }
   })
@@ -83,5 +105,6 @@ export async function positionParTelephoneHandler(request, { db, Timestamp, main
   const deps = { db, Timestamp, maintenant, aleatoire }
   if (data.action === 'ouvrir') return ouvrir(request, deps)
   if (data.action === 'deposer') return deposer(data, deps)
+  if (data.action === 'fermer') return fermer(request, data, deps)
   throw new DealerRequestError('INVALID_COMMANDE', 'Action inconnue.')
 }

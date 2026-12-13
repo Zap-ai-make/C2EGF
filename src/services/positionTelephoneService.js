@@ -9,28 +9,48 @@ import { db, functions } from '../config/firebase'
  * le point mesuré au GPS. Les deux passent par la callable `positionParTelephone`.
  */
 
-const appeler = (donnees) => httpsCallable(functions, 'positionParTelephone')(donnees)
+// Le statut 0 : la requête n'a pas abouti, et le SDK le dit « internal [0] ».
+// Il ajoute aussi le statut HTTP à tout refus (« … [400] ») : c'est de la
+// tuyauterie, pas une phrase pour le gérant (relecture finale, I-1).
+const SANS_RESEAU = 'internal [0]'
 
-/** Le PC : un jeton pour sa boutique, `{ jeton, expireLe }` (ms). */
-export async function ouvrirMesureTelephone() {
-  const { data } = await appeler({ action: 'ouvrir' })
-  return data
+async function appeler(donnees) {
+  try {
+    const { data } = await httpsCallable(functions, 'positionParTelephone')(donnees)
+    return data
+  } catch (error) {
+    const erreur = new Error(error?.message === SANS_RESEAU
+      ? 'Cette opération demande une connexion internet.'
+      : String(error?.message || 'Le serveur n’a pas répondu. Réessayez.').replace(/\s*\[\d+\]$/, ''))
+    erreur.code = error?.details?.code || error?.code || ''
+    throw erreur
+  }
+}
+
+/** Le PC : un jeton pour sa boutique, `{ jeton, dureeMs }`. */
+export function ouvrirMesureTelephone() {
+  return appeler({ action: 'ouvrir' })
 }
 
 /**
  * Le PC écoute le jeton : `rappel(position)` quand le téléphone a déposé son
- * point. Rend de quoi arrêter l'écoute. Une écoute qui échoue (réseau,
- * règle) se tait : le QR code expire de lui-même.
+ * point. `surErreur()` si l'écoute est refusée ou coupée : le PC ne recevrait
+ * plus rien (relecture finale, m-2). Rend de quoi arrêter l'écoute.
  */
-export function ecouterMesureTelephone(jeton, rappel) {
+export function ecouterMesureTelephone(jeton, rappel, surErreur) {
   return onSnapshot(
     doc(db, 'jetonsPosition', jeton),
     (snap) => {
       const lu = snap.data()
       if (lu?.etat === 'deposee' && lu.position) rappel(lu.position)
     },
-    () => {},
+    () => surErreur?.(),
   )
+}
+
+/** Le PC ferme son QR code : le téléphone qui l'a scanné sera refusé. */
+export async function fermerMesureTelephone(jeton) {
+  await appeler({ action: 'fermer', jeton })
 }
 
 /** Le téléphone : dépose `{ lat, lng, precisionM? }` sur le jeton. */

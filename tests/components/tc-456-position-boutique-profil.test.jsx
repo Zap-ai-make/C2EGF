@@ -21,11 +21,14 @@ let enLigne = true
 vi.mock('../../src/hooks/useEnLigne.js', () => ({ useEnLigne: () => enLigne }))
 // Le téléphone (spec 2026-12-13) : le jeton, l'écoute, le point déposé.
 const ouvrirTelephone = vi.fn()
+const fermerTelephone = vi.fn()
 let deposeParTelephone = null
+let ecouteCoupee = null
 const arreterEcoute = vi.fn()
 vi.mock('../../src/services/positionTelephoneService.js', () => ({
   ouvrirMesureTelephone: (...a) => ouvrirTelephone(...a),
-  ecouterMesureTelephone: (_jeton, rappel) => { deposeParTelephone = rappel; return arreterEcoute },
+  fermerMesureTelephone: (...a) => fermerTelephone(...a),
+  ecouterMesureTelephone: (_jeton, rappel, surErreur) => { deposeParTelephone = rappel; ecouteCoupee = surErreur; return arreterEcoute },
 }))
 // La carte elle-même (Leaflet) est testée à part (TC-457).
 vi.mock('../../src/components/profil/CartePosition.jsx', () => ({
@@ -64,8 +67,10 @@ const echouer = (code) => act(() => { suivi.ko({ code }) })
 beforeEach(() => {
   enLigne = true
   deposeParTelephone = null
+  ecouteCoupee = null
   arreterEcoute.mockReset()
-  ouvrirTelephone.mockReset().mockResolvedValue({ jeton: 'MDEyMzQ1Njc4OWFiY2RlZg', expireLe: Date.now() + 600_000 })
+  fermerTelephone.mockReset().mockResolvedValue(undefined)
+  ouvrirTelephone.mockReset().mockResolvedValue({ jeton: 'MDEyMzQ1Njc4OWFiY2RlZg', dureeMs: 600_000 })
   lire.mockReset().mockResolvedValue({ position: null, positionLe: null })
   enregistrer.mockReset().mockImplementation(async (position) => ({ position }))
   installerGeolocalisation()
@@ -369,31 +374,35 @@ describe('TC-456 — Position de la boutique', () => {
     expect(screen.getByTestId('carte')).toHaveAttribute('data-precision', '8')
     expect(screen.queryByAltText('QR code pour mesurer avec un téléphone')).toBeNull()
     expect(arreterEcoute).toHaveBeenCalled()
+    expect(fermerTelephone).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: ENREGISTRER }))
     await waitFor(() => expect(enregistrer).toHaveBeenCalledWith({ lat: 12.371431, lng: -1.519712, precisionM: 8, source: 'appareil' }))
   })
 
-  it('[TC-456-29] fermé à la main, ou la page quittée : l’écoute s’arrête', async () => {
+  it('[TC-456-29] fermé à la main, ou la page quittée : l’écoute s’arrête, le jeton est fermé', async () => {
     const { unmount } = await monter()
     fireEvent.click(screen.getByRole('button', { name: TELEPHONE }))
     await screen.findByAltText('QR code pour mesurer avec un téléphone')
     fireEvent.click(screen.getByRole('button', { name: 'Fermer le QR code' }))
     expect(arreterEcoute).toHaveBeenCalledTimes(1)
+    expect(fermerTelephone).toHaveBeenCalledWith('MDEyMzQ1Njc4OWFiY2RlZg')
     expect(screen.queryByAltText('QR code pour mesurer avec un téléphone')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: TELEPHONE }))
     await screen.findByAltText('QR code pour mesurer avec un téléphone')
     unmount()
     expect(arreterEcoute).toHaveBeenCalledTimes(2)
+    expect(fermerTelephone).toHaveBeenCalledTimes(2)
   })
 
   it('[TC-456-30] expiré : le QR code se ferme, l’écoute s’arrête, un message', async () => {
-    ouvrirTelephone.mockResolvedValue({ jeton: 'MDEyMzQ1Njc4OWFiY2RlZg', expireLe: Date.now() + 30 })
+    ouvrirTelephone.mockResolvedValue({ jeton: 'MDEyMzQ1Njc4OWFiY2RlZg', dureeMs: 30 })
     await monter()
     fireEvent.click(screen.getByRole('button', { name: TELEPHONE }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Le QR code a expiré. Recommencez.')
     expect(screen.queryByAltText('QR code pour mesurer avec un téléphone')).toBeNull()
     expect(arreterEcoute).toHaveBeenCalled()
+    expect(fermerTelephone).not.toHaveBeenCalled()
   })
 
   it('[TC-456-31] le jeton refusé : le message du serveur', async () => {
@@ -407,5 +416,64 @@ describe('TC-456 — Position de la boutique', () => {
     enLigne = false
     await monter()
     expect(screen.getByRole('button', { name: TELEPHONE })).toBeDisabled()
+  })
+
+  // ─── Relecture finale (2026-12-13) ────────────────────────────────────────
+
+  it('[TC-456-33] la durée du QR code compte depuis la réponse du serveur, pas sur l’horloge du PC (I-2)', async () => {
+    await monter()
+    fireEvent.click(screen.getByRole('button', { name: TELEPHONE }))
+    await screen.findByAltText('QR code pour mesurer avec un téléphone')
+    await act(() => new Promise((fin) => { setTimeout(fin, 50) }))
+    expect(screen.getByAltText('QR code pour mesurer avec un téléphone')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('[TC-456-34] pendant la préparation du QR code, le bouton le dit et un second clic n’ouvre rien (m-1)', async () => {
+    let repondre
+    ouvrirTelephone.mockReturnValue(new Promise((fin) => { repondre = fin }))
+    await monter()
+    fireEvent.click(screen.getByRole('button', { name: TELEPHONE }))
+    fireEvent.click(screen.getByRole('button', { name: 'Préparation du QR code…' }))
+    expect(ouvrirTelephone).toHaveBeenCalledTimes(1)
+    await act(async () => { repondre({ jeton: 'MDEyMzQ1Njc4OWFiY2RlZg', dureeMs: 600_000 }) })
+    expect(await screen.findByAltText('QR code pour mesurer avec un téléphone')).toBeInTheDocument()
+  })
+
+  it('[TC-456-35] une écoute coupée : le QR code se ferme, le jeton aussi, un message (m-2)', async () => {
+    await monter()
+    fireEvent.click(screen.getByRole('button', { name: TELEPHONE }))
+    await screen.findByAltText('QR code pour mesurer avec un téléphone')
+    await act(async () => { ecouteCoupee() })
+    expect(screen.getByRole('alert')).toHaveTextContent('Le PC ne reçoit plus le téléphone. Recommencez.')
+    expect(screen.queryByAltText('QR code pour mesurer avec un téléphone')).toBeNull()
+    expect(fermerTelephone).toHaveBeenCalledWith('MDEyMzQ1Njc4OWFiY2RlZg')
+  })
+
+  it('[TC-456-36] le focus va sur « Fermer le QR code », puis revient au bouton du téléphone (m-5)', async () => {
+    await monter()
+    fireEvent.click(screen.getByRole('button', { name: TELEPHONE }))
+    const fermer = await screen.findByRole('button', { name: 'Fermer le QR code' })
+    expect(fermer).toHaveFocus()
+    fireEvent.click(fermer)
+    expect(screen.getByRole('button', { name: TELEPHONE })).toHaveFocus()
+  })
+
+  it('[TC-456-37] la zone d’annonce existe avant le point : celui du téléphone y est lu (m-5)', async () => {
+    await monter()
+    const annonce = screen.getByRole('status')
+    expect(annonce).toHaveTextContent('')
+    fireEvent.click(screen.getByRole('button', { name: TELEPHONE }))
+    await screen.findByAltText('QR code pour mesurer avec un téléphone')
+    await act(async () => { deposeParTelephone({ lat: 12.371431, lng: -1.519712, precisionM: 8, source: 'appareil' }) })
+    expect(annonce).toHaveTextContent('Mesurée par le téléphone à 8 m près')
+  })
+
+  it('[TC-456-38] pendant l’enregistrement, le bouton dit « Enregistrement… » (m-5)', async () => {
+    enregistrer.mockReturnValue(new Promise(() => {}))
+    await monter()
+    fireEvent.change(screen.getByLabelText(COLLER), { target: { value: '12.3714, -1.5197' } })
+    fireEvent.click(screen.getByRole('button', { name: ENREGISTRER }))
+    expect(await screen.findByRole('button', { name: 'Enregistrement…' })).toBeDisabled()
   })
 })

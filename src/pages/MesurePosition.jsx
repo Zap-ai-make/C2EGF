@@ -52,48 +52,50 @@ export default function MesurePosition() {
   }
 
   const precision = mesure?.precisionM
+  // Ce que la page dit en ce moment, dans une seule zone d'annonce.
+  let annonce = null
+  if (envoyee) annonce = 'Position envoyée. Retournez au PC pour l’enregistrer.'
+  else if (mesure) annonce = precision ? (recherche ? `Précision : ${precision} m` : `Mesurée à environ ${precision} m près`) : 'Position mesurée'
+  else if (recherche) annonce = 'Recherche de la position…'
+
   return (
     <main className="min-h-screen bg-surface px-4 py-8">
       <div className="mx-auto max-w-sm space-y-5 rounded-lg bg-white p-6 shadow-md">
         <h1 className="text-xl font-bold text-ink">Position de la boutique</h1>
 
-        {envoyee ? (
-          <p role="status" className="text-base font-medium text-success">
-            Position envoyée. Retournez au PC pour l’enregistrer.
-          </p>
-        ) : (
-          <>
-            <p className="text-base text-ink">Placez-vous dans la boutique.</p>
+        {!envoyee && <p className="text-base text-ink">Placez-vous dans la boutique.</p>}
 
-            <button
-              type="button"
-              onClick={mesurer}
-              disabled={recherche || envoi}
-              className={`${BOUTON} border-brand-500 bg-surface text-brand-600 hover:bg-brand-50`}
-            >
-              {recherche ? 'Mesure en cours…' : 'Mesurer ma position'}
-            </button>
+        {!envoyee && (
+          <button
+            type="button"
+            onClick={mesurer}
+            disabled={recherche || envoi}
+            className={`${BOUTON} border-brand-500 bg-surface text-brand-600 hover:bg-brand-50`}
+          >
+            {recherche ? 'Mesure en cours…' : 'Mesurer ma position'}
+          </button>
+        )}
 
-            {mesure && (
-              <p role="status" className="text-base text-ink">
-                {precision
-                  ? (recherche ? `Précision : ${precision} m` : `Mesurée à environ ${precision} m près`)
-                  : 'Position mesurée'}
-              </p>
-            )}
-            {recherche && !mesure && <p role="status" className="text-base text-ink-muted">Recherche de la position…</p>}
+        {/* ⚠ LA ZONE D'ANNONCE EXISTE DÈS L'OUVERTURE (relecture finale, m-5) :
+            montée avec son texte, « Position envoyée » n'était pas toujours lue. */}
+        <p
+          role="status"
+          className={annonce
+            ? `text-base ${envoyee ? 'font-medium text-success' : (mesure ? 'text-ink' : 'text-ink-muted')}`
+            : 'sr-only'}
+        >
+          {annonce}
+        </p>
 
-            {mesure && (
-              <button
-                type="button"
-                onClick={envoyer}
-                disabled={envoi}
-                className={`${BOUTON} border-brand-500 bg-brand-500 text-white hover:bg-brand-600`}
-              >
-                {envoi ? '…' : 'Envoyer cette position'}
-              </button>
-            )}
-          </>
+        {!envoyee && mesure && (
+          <button
+            type="button"
+            onClick={envoyer}
+            disabled={envoi}
+            className={`${BOUTON} border-brand-500 bg-brand-500 text-white hover:bg-brand-600`}
+          >
+            {envoi ? 'Envoi…' : 'Envoyer cette position'}
+          </button>
         )}
 
         {message && (

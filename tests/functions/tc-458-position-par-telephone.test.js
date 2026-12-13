@@ -10,7 +10,9 @@
  *             valable 10 minutes, en attente ;
  *   deposer : sans compte ; un jeton connu, en attente, non expiré, servi une
  *             fois ; une position valide ; la fiche de la boutique jamais
- *             touchée ; sinon JETON_INVALIDE, et rien ne s'écrit.
+ *             touchée ; sinon JETON_INVALIDE, et rien ne s'écrit ;
+ *   fermer  : le compte qui a ouvert le jeton ; un jeton fermé ne reçoit plus
+ *             rien (relecture finale, m-7).
  *
  * Exécution : npm run test:functions (émulateur Firestore, projet demo-akayis-test).
  */
@@ -52,15 +54,20 @@ beforeEach(async () => {
   await fetch(`http://${HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: 'DELETE' })
   await Promise.all([
     db.doc('users/u-admin').set({ role: 'store_admin', active: true, storeId: 'store-a', name: 'Awa' }),
+    db.doc('users/u-admin2').set({ role: 'store_admin', active: true, storeId: 'store-a', name: 'Moussa' }),
     db.doc('users/u-membre').set({ role: 'member', active: true, storeId: 'store-a', name: 'Issa' }),
     db.doc('users/u-inactif').set({ role: 'store_admin', active: false, storeId: 'store-b', name: 'Ali' }),
     db.doc('stores/store-a').set({ active: true, name: 'Boutique A' }),
   ])
-})
+// 30 s : le premier passage attend le démarrage de firebase-admin, près de
+// 10 s sur cette machine (même raison que TC-256).
+}, 30000)
 
 describe('TC-458 — positionParTelephone', () => {
   it('[TC-458-01] ouvrir : un jeton de 16 octets, en attente, valable 10 minutes, pour la boutique du compte', async () => {
-    expect(await appel('u-admin', { action: 'ouvrir' })).toEqual({ jeton: JETON, expireLe: T0 + DUREE_JETON_MS })
+    // Une DURÉE, pas une heure : le PC la compte depuis la réponse, quelle que
+    // soit son horloge (relecture finale, I-2).
+    expect(await appel('u-admin', { action: 'ouvrir' })).toEqual({ jeton: JETON, dureeMs: DUREE_JETON_MS })
     expect(DUREE_JETON_MS).toBe(600_000)
     const lu = await jeton()
     expect(lu).toMatchObject({ storeId: 'store-a', uid: 'u-admin', etat: 'attente' })
@@ -111,6 +118,49 @@ describe('TC-458 — positionParTelephone', () => {
 
   it('[TC-458-06] une action inconnue, ou un champ en trop, est refusée', async () => {
     expect((await echec(appel('u-admin', { action: 'effacer' })))?.code).toBe('INVALID_COMMANDE')
-    expect((await echec(appel('u-admin', { action: 'ouvrir', storeId: 'store-b' })))).not.toBeNull()
+    expect((await echec(appel('u-admin', { action: 'ouvrir', storeId: 'store-b' })))?.code).toBe('INVALID_REQUEST_ID')
+  })
+
+  it('[TC-458-07] deux dépôts au même instant : un seul passe, l’autre est refusé', async () => {
+    await appel('u-admin', { action: 'ouvrir' })
+    const LA = { ...ICI, lat: 12.4 }
+    const resultats = await Promise.all([
+      echec(appel(null, { action: 'deposer', jeton: JETON, position: ICI })).then((e) => e?.code ?? 'ok'),
+      echec(appel(null, { action: 'deposer', jeton: JETON, position: LA })).then((e) => e?.code ?? 'ok'),
+    ])
+    expect([...resultats].sort()).toEqual(['JETON_INVALIDE', 'ok'])
+    const gagnant = resultats[0] === 'ok' ? ICI : LA
+    expect((await jeton()).position.lat).toBe(gagnant.lat)
+  })
+
+  it('[TC-458-08] la source vient du serveur : « saisie » envoyée par le téléphone devient « appareil »', async () => {
+    await appel('u-admin', { action: 'ouvrir' })
+    await appel(null, { action: 'deposer', jeton: JETON, position: { ...ICI, source: 'saisie' } })
+    expect((await jeton()).position.source).toBe('appareil')
+  })
+
+  it('[TC-458-09] un jeton sans date d’expiration est refusé', async () => {
+    await db.doc(`${COLLECTION_JETONS_POSITION}/${JETON}`).set({ storeId: 'store-a', uid: 'u-admin', etat: 'attente' })
+    expect((await echec(appel(null, { action: 'deposer', jeton: JETON, position: ICI })))?.code).toBe('JETON_INVALIDE')
+    expect((await jeton()).etat).toBe('attente')
+  })
+
+  it('[TC-458-10] fermer : le compte qui l’a ouvert ; ensuite, le téléphone est refusé', async () => {
+    await appel('u-admin', { action: 'ouvrir' })
+    expect((await echec(appel(null, { action: 'fermer', jeton: JETON })))?.code).toBe('UNAUTHENTICATED')
+    expect((await echec(appel('u-admin2', { action: 'fermer', jeton: JETON })))?.code).toBe('JETON_INVALIDE')
+    expect((await jeton()).etat).toBe('attente')
+
+    expect(await appel('u-admin', { action: 'fermer', jeton: JETON })).toEqual({ ok: true })
+    expect((await jeton()).etat).toBe('fermee')
+    expect((await echec(appel(null, { action: 'deposer', jeton: JETON, position: ICI })))?.code).toBe('JETON_INVALIDE')
+    expect((await jeton()).position).toBeUndefined()
+  })
+
+  it('[TC-458-11] fermer un jeton déjà servi ne change rien, sans erreur', async () => {
+    await appel('u-admin', { action: 'ouvrir' })
+    await appel(null, { action: 'deposer', jeton: JETON, position: ICI })
+    expect(await appel('u-admin', { action: 'fermer', jeton: JETON })).toEqual({ ok: true })
+    expect(await jeton()).toMatchObject({ etat: 'deposee', position: { ...ICI, source: 'appareil' } })
   })
 })

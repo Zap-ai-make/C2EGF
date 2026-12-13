@@ -95,4 +95,39 @@ describe('TC-459 — la page du téléphone', () => {
     fireEvent.click(screen.getByRole('button', { name: MESURER }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Ce téléphone ne donne pas sa position.')
   })
+
+  // ─── Relecture finale (2026-12-13) ────────────────────────────────────────
+
+  it('[TC-459-06] une minute sans aucune mesure : le dire, et comment réessayer (m-8)', () => {
+    vi.useFakeTimers()
+    try {
+      ouvrir()
+      fireEvent.click(screen.getByRole('button', { name: MESURER }))
+      act(() => { vi.advanceTimersByTime(60_000) })
+      expect(screen.getByRole('alert')).toHaveTextContent('Position introuvable. Sortez devant la boutique, puis réessayez.')
+      expect(geolocalisation.clearWatch).toHaveBeenCalledWith(3)
+      expect(screen.getByRole('button', { name: MESURER })).toBeEnabled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('[TC-459-07] la zone d’annonce existe dès l’ouverture : « Position envoyée » y est lue (m-5)', async () => {
+    ouvrir()
+    const annonce = screen.getByRole('status')
+    fireEvent.click(screen.getByRole('button', { name: MESURER }))
+    await mesurer(8)
+    expect(annonce).toHaveTextContent('Mesurée à environ 8 m près')
+    fireEvent.click(screen.getByRole('button', { name: ENVOYER }))
+    await waitFor(() => expect(annonce).toHaveTextContent('Position envoyée. Retournez au PC pour l’enregistrer.'))
+  })
+
+  it('[TC-459-08] pendant l’envoi, le bouton dit « Envoi… » (m-5)', async () => {
+    deposer.mockReturnValue(new Promise(() => {}))
+    ouvrir()
+    fireEvent.click(screen.getByRole('button', { name: MESURER }))
+    await mesurer(8)
+    fireEvent.click(screen.getByRole('button', { name: ENVOYER }))
+    expect(await screen.findByRole('button', { name: 'Envoi…' })).toBeDisabled()
+  })
 })

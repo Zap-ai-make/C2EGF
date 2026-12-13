@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { enregistrerPositionBoutique, lirePositionBoutique } from '../../services/positionBoutiqueService.js'
-import { ecouterMesureTelephone, ouvrirMesureTelephone } from '../../services/positionTelephoneService.js'
+import { ecouterMesureTelephone, fermerMesureTelephone, ouvrirMesureTelephone } from '../../services/positionTelephoneService.js'
 import { useEnLigne } from '../../hooks/useEnLigne.js'
 import { useRechercheEnDirect } from '../../hooks/useRechercheEnDirect.js'
 import { DUREE_RECHERCHE_MS, SEUIL_PRECISION_M, coordonneesCollees, horsBurkina, lienCarte } from '../../utils/positionBoutique.js'
@@ -31,7 +31,9 @@ import CartePosition from './CartePosition.jsx'
  * pas de GPS. « Mesurer avec mon téléphone » affiche un QR code — produit ici,
  * jamais par un service extérieur — qu'un téléphone scanne ; son point arrive
  * sur la carte. L'écoute s'arrête à la réception, à la fermeture, à
- * l'expiration et en quittant la page.
+ * l'expiration et en quittant la page. Fermé à la main, ou la page quittée, le
+ * jeton est fermé au serveur : le téléphone est refusé au lieu de s'entendre
+ * dire « Retournez au PC » (relecture finale, m-7).
  */
 
 const CHAMP = 'w-full rounded border border-line px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:bg-surface disabled:text-ink-muted'
@@ -48,6 +50,9 @@ const COLLE_ILLISIBLE = {
   lien_court: 'Ouvrez ce lien, puis copiez les coordonnées du point.',
   illisible: 'Coordonnées illisibles : collez un lien Google Maps ou « 12.3714, -1.5197 ».',
 }
+
+// Au mieux : un jeton resté ouvert expire de lui-même en 10 minutes.
+const fermerJeton = (jeton) => { fermerMesureTelephone(jeton).catch(() => {}) }
 
 /** Deux liens peuvent se côtoyer (l'enregistrée et la trouvée) : chacun son nom. */
 function LienCarte({ position, nom }) {
@@ -94,10 +99,15 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
   const [quitte, setQuitte] = useState(false)
   const [envoi, setEnvoi] = useState(false)
   const [message, setMessage] = useState(null)
-  // Le QR code du téléphone : `{ jeton, expireLe, lien, image }`, ou `null`.
+  // Le QR code du téléphone : `{ jeton, dureeMs, lien, image }`, ou `null`.
   const [qr, setQr] = useState(null)
+  const [ouverture, setOuverture] = useState(false)
   const boutonTrouver = useRef(null)
   const focusSurArreter = useRef(false)
+  const boutonTelephone = useRef(null)
+  const boutonFermerQr = useRef(null)
+  const focusDansQr = useRef(false)
+  const jetonOuvert = useRef(null)
 
   const surMesure = useCallback((mesure) => {
     setColle('')
@@ -124,6 +134,8 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
   }, [recherche])
 
   // Le QR code ouvert : on écoute le point du téléphone jusqu'à l'expiration.
+  // ⚠ UNE DURÉE COMPTÉE D'ICI, PAS L'HEURE DU SERVEUR (relecture finale, I-2) :
+  //   comparée à l'horloge d'un PC mal réglé, elle fermait le QR code aussitôt.
   useEffect(() => {
     if (!qr) return undefined
     const arreterEcoute = ecouterMesureTelephone(qr.jeton, ({ lat, lng, precisionM }) => {
@@ -133,32 +145,68 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
       setMessage(null)
       setTrouvee({ lat, lng, ...(precisionM ? { precisionM } : {}), source: 'appareil', origine: 'telephone' })
       setQr(null)
+    }, () => {
+      // Le PC n'entendrait plus le téléphone (relecture finale, m-2).
+      fermerJeton(qr.jeton)
+      setQr(null)
+      setMessage({ texte: 'Le PC ne reçoit plus le téléphone. Recommencez.', erreur: true })
     })
     const expiration = setTimeout(() => {
       setQr(null)
       setMessage({ texte: 'Le QR code a expiré. Recommencez.', erreur: true })
-    }, Math.max(0, qr.expireLe - Date.now()))
+    }, qr.dureeMs)
     return () => {
       arreterEcoute()
       clearTimeout(expiration)
     }
   }, [qr, arreter])
 
+  // Le QR code ouvert, le focus va sur « Fermer le QR code » ; refermé, il
+  // revient au bouton du téléphone au lieu de tomber sur la page (relecture
+  // finale, m-5 ; même chose que M-7 pour « Arrêter »).
+  useEffect(() => {
+    jetonOuvert.current = qr?.jeton ?? null
+    if (qr) {
+      boutonFermerQr.current?.focus()
+      return
+    }
+    if (!focusDansQr.current) return
+    focusDansQr.current = false
+    boutonTelephone.current?.focus()
+  }, [qr])
+
+  // La page quittée, QR code ouvert : le jeton est fermé. Le ref, pas l'état :
+  // ce nettoyage ne court qu'une fois, au départ.
+  useEffect(() => () => {
+    if (jetonOuvert.current) fermerJeton(jetonOuvert.current)
+  }, [])
+
   const lancer = () => {
     setMessage(null)
     trouver()
   }
 
+  // Le bouton reste focalisable pendant la préparation ; un second clic n'ouvre
+  // pas un second jeton, qui changerait le QR code sous les yeux (relecture finale, m-1).
   const mesurerAvecTelephone = async () => {
+    if (ouverture) return
+    setOuverture(true)
     setMessage(null)
     try {
-      const { jeton, expireLe } = await ouvrirMesureTelephone()
+      const { jeton, dureeMs } = await ouvrirMesureTelephone()
       const lien = `${window.location.origin}/position/${jeton}`
       const svg = await QRCode.toString(lien, { type: 'svg', margin: 1 })
-      setQr({ jeton, expireLe, lien, image: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` })
+      setQr({ jeton, dureeMs, lien, image: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` })
     } catch (error) {
       setMessage({ texte: error?.message || 'QR code indisponible pour l’instant.', erreur: true })
+    } finally {
+      setOuverture(false)
     }
+  }
+
+  const fermerQr = () => {
+    fermerJeton(qr.jeton)
+    setQr(null)
   }
 
   /** L'épingle lâchée, ou un clic sur la carte : un point saisi, sans précision. */
@@ -278,12 +326,14 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
             </button>
           )}
           <button
+            ref={boutonTelephone}
             type="button"
             onClick={mesurerAvecTelephone}
             disabled={!enLigne || qr !== null}
+            aria-busy={ouverture || undefined}
             className={`${BOUTON} border-brand-500 bg-surface text-brand-600 hover:bg-brand-50`}
           >
-            Mesurer avec mon téléphone
+            {ouverture ? 'Préparation du QR code…' : 'Mesurer avec mon téléphone'}
           </button>
         </div>
 
@@ -298,15 +348,18 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
                 </a>
               </p>
               <p className="text-ink-muted">Le point s’affichera ici dès que le téléphone l’aura envoyé.</p>
-              <button type="button" onClick={() => setQr(null)} className={`${BOUTON} border-line bg-surface text-ink hover:bg-brand-50`}>
+              <button
+                ref={boutonFermerQr}
+                type="button"
+                onClick={fermerQr}
+                onFocus={() => { focusDansQr.current = true }}
+                onBlur={() => { focusDansQr.current = false }}
+                className={`${BOUTON} border-line bg-surface text-ink hover:bg-brand-50`}
+              >
                 Fermer le QR code
               </button>
             </div>
           </div>
-        )}
-
-        {recherche && !trouvee && (
-          <p role="status" className="text-sm text-ink-muted">Recherche de la position…</p>
         )}
 
         <div>
@@ -330,34 +383,43 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
           )}
         </div>
 
-        {trouvee && (
-          <div className="space-y-2 rounded-md border border-line px-3 py-2">
-            <p role="status" className="text-sm text-ink">
-              <span>{texteDuPoint(trouvee, recherche)}</span>
-              {' · '}
-              <LienCarte position={trouvee} nom="Voir la position trouvée sur la carte" />
-            </p>
-            {trouvee.precisionM > SEUIL_PRECISION_M && (
-              <p className="text-sm font-medium text-warn">{IMPRECISE}</p>
-            )}
-            {horsBurkina(trouvee) && (
-              <p className="text-sm font-medium text-warn">{HORS_BURKINA}</p>
-            )}
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={enregistrer}
-                disabled={!enLigne || envoi}
-                className={`${BOUTON} border-brand-500 bg-brand-500 text-white hover:bg-brand-600`}
-              >
-                {envoi ? '…' : 'Enregistrer cette position'}
-              </button>
-              <button type="button" onClick={annuler} disabled={envoi} className={`${BOUTON} border-line bg-surface text-ink hover:bg-brand-50`}>
-                Annuler
-              </button>
-            </div>
-          </div>
-        )}
+        {/* ⚠ LA ZONE D'ANNONCE EXISTE TOUJOURS (relecture finale, m-5) : montée
+            avec son texte, un lecteur d'écran ne la lit pas toujours. Vide,
+            elle ne prend aucune place. */}
+        <div className={trouvee ? 'space-y-2 rounded-md border border-line px-3 py-2' : (recherche ? undefined : 'contents')}>
+          <p role="status" className={trouvee ? 'text-sm text-ink' : (recherche ? 'text-sm text-ink-muted' : 'sr-only')}>
+            {trouvee ? (
+              <>
+                <span>{texteDuPoint(trouvee, recherche)}</span>
+                {' · '}
+                <LienCarte position={trouvee} nom="Voir la position trouvée sur la carte" />
+              </>
+            ) : (recherche ? 'Recherche de la position…' : null)}
+          </p>
+          {trouvee && (
+            <>
+              {trouvee.precisionM > SEUIL_PRECISION_M && (
+                <p className="text-sm font-medium text-warn">{IMPRECISE}</p>
+              )}
+              {horsBurkina(trouvee) && (
+                <p className="text-sm font-medium text-warn">{HORS_BURKINA}</p>
+              )}
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={enregistrer}
+                  disabled={!enLigne || envoi}
+                  className={`${BOUTON} border-brand-500 bg-brand-500 text-white hover:bg-brand-600`}
+                >
+                  {envoi ? 'Enregistrement…' : 'Enregistrer cette position'}
+                </button>
+                <button type="button" onClick={annuler} disabled={envoi} className={`${BOUTON} border-line bg-surface text-ink hover:bg-brand-50`}>
+                  Annuler
+                </button>
+              </div>
+            </>
+          )}
+        </div>
 
         {message && (
           <p role={message.erreur ? 'alert' : 'status'} className={`text-sm font-medium ${message.erreur ? 'text-danger' : 'text-success'}`}>
