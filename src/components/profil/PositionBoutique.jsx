@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import QRCode from 'qrcode'
 import { enregistrerPositionBoutique, lirePositionBoutique } from '../../services/positionBoutiqueService.js'
+import { ecouterMesureTelephone, ouvrirMesureTelephone } from '../../services/positionTelephoneService.js'
 import { useEnLigne } from '../../hooks/useEnLigne.js'
 import { useRechercheEnDirect } from '../../hooks/useRechercheEnDirect.js'
 import { DUREE_RECHERCHE_MS, SEUIL_PRECISION_M, coordonneesCollees, horsBurkina, lienCarte } from '../../utils/positionBoutique.js'
@@ -24,6 +26,12 @@ import CartePosition from './CartePosition.jsx'
  *
  * ⚠ UNE RECHERCHE N'EFFACE RIEN AVANT SA PREMIÈRE MESURE (relecture, M-5) :
  *   un point collé ou glissé reste si elle échoue.
+ *
+ * LE TÉLÉPHONE (spec 2026-12-13-position-par-telephone-design.md) : un PC n'a
+ * pas de GPS. « Mesurer avec mon téléphone » affiche un QR code — produit ici,
+ * jamais par un service extérieur — qu'un téléphone scanne ; son point arrive
+ * sur la carte. L'écoute s'arrête à la réception, à la fermeture, à
+ * l'expiration et en quittant la page.
  */
 
 const CHAMP = 'w-full rounded border border-line px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:bg-surface disabled:text-ink-muted'
@@ -58,6 +66,9 @@ function LienCarte({ position, nom }) {
 
 /** Ce que dit la ligne du point : la mesure, l'épingle ou le texte collé. */
 function texteDuPoint(point, recherche) {
+  if (point.origine === 'telephone') {
+    return point.precisionM ? `Mesurée par le téléphone à ${point.precisionM} m près` : 'Mesurée par le téléphone'
+  }
   if (point.source === 'appareil') {
     if (!point.precisionM) return 'Position trouvée'
     return recherche ? `Précision : ${point.precisionM} m` : `Trouvée à environ ${point.precisionM} m près`
@@ -83,6 +94,8 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
   const [quitte, setQuitte] = useState(false)
   const [envoi, setEnvoi] = useState(false)
   const [message, setMessage] = useState(null)
+  // Le QR code du téléphone : `{ jeton, expireLe, lien, image }`, ou `null`.
+  const [qr, setQr] = useState(null)
   const boutonTrouver = useRef(null)
   const focusSurArreter = useRef(false)
 
@@ -110,9 +123,42 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
     boutonTrouver.current?.focus()
   }, [recherche])
 
+  // Le QR code ouvert : on écoute le point du téléphone jusqu'à l'expiration.
+  useEffect(() => {
+    if (!qr) return undefined
+    const arreterEcoute = ecouterMesureTelephone(qr.jeton, ({ lat, lng, precisionM }) => {
+      arreter()
+      setColle('')
+      setErreurColle(null)
+      setMessage(null)
+      setTrouvee({ lat, lng, ...(precisionM ? { precisionM } : {}), source: 'appareil', origine: 'telephone' })
+      setQr(null)
+    })
+    const expiration = setTimeout(() => {
+      setQr(null)
+      setMessage({ texte: 'Le QR code a expiré. Recommencez.', erreur: true })
+    }, Math.max(0, qr.expireLe - Date.now()))
+    return () => {
+      arreterEcoute()
+      clearTimeout(expiration)
+    }
+  }, [qr, arreter])
+
   const lancer = () => {
     setMessage(null)
     trouver()
+  }
+
+  const mesurerAvecTelephone = async () => {
+    setMessage(null)
+    try {
+      const { jeton, expireLe } = await ouvrirMesureTelephone()
+      const lien = `${window.location.origin}/position/${jeton}`
+      const svg = await QRCode.toString(lien, { type: 'svg', margin: 1 })
+      setQr({ jeton, expireLe, lien, image: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` })
+    } catch (error) {
+      setMessage({ texte: error?.message || 'QR code indisponible pour l’instant.', erreur: true })
+    }
   }
 
   /** L'épingle lâchée, ou un clic sur la carte : un point saisi, sans précision. */
@@ -231,7 +277,33 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
               Arrêter
             </button>
           )}
+          <button
+            type="button"
+            onClick={mesurerAvecTelephone}
+            disabled={!enLigne || qr !== null}
+            className={`${BOUTON} border-brand-500 bg-surface text-brand-600 hover:bg-brand-50`}
+          >
+            Mesurer avec mon téléphone
+          </button>
         </div>
+
+        {qr && (
+          <div className="flex flex-wrap items-start gap-4 rounded-md border border-line px-3 py-3">
+            <img src={qr.image} alt="QR code pour mesurer avec un téléphone" className="h-40 w-40 bg-white" />
+            <div className="min-w-0 flex-1 space-y-2 text-sm">
+              <p className="text-ink">Scannez ce QR code avec un téléphone, dans la boutique. Valable 10 minutes.</p>
+              <p className="break-all">
+                <a href={qr.lien} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-600 underline hover:text-brand-500">
+                  {qr.lien}
+                </a>
+              </p>
+              <p className="text-ink-muted">Le point s’affichera ici dès que le téléphone l’aura envoyé.</p>
+              <button type="button" onClick={() => setQr(null)} className={`${BOUTON} border-line bg-surface text-ink hover:bg-brand-50`}>
+                Fermer le QR code
+              </button>
+            </div>
+          </div>
+        )}
 
         {recherche && !trouvee && (
           <p role="status" className="text-sm text-ink-muted">Recherche de la position…</p>
