@@ -598,6 +598,20 @@ boutique enregistre sa position dans Profil → Configuration (action
    jusqu'à leur migration ; leur app ne triera par distance qu'avec un
    prochain build.
 
+## 17. La carte de la position de la boutique : le front seul
+
+Spec : `docs/superpowers/specs/2026-12-11-position-boutique-design.md`,
+« Carte et précision en direct ». Une petite carte (Leaflet, tuiles
+OpenStreetMap), la précision suivie en direct, une épingle qu'on fait glisser.
+Aucune function à déployer.
+
+1. **Le front** (push de `feat/espace-patron`, puis Production), et recharger
+   les postes. La CSP s'ouvre à `https://tile.openstreetmap.org` dans
+   `img-src` (`vercel.json`) ; un poste resté sur l'ancienne version
+   afficherait une carte grise.
+2. **Le serveur de dev local** : `npm install` (Leaflet ajouté), puis
+   relancer `npm run dev`.
+
 ---
 
 ## Ce qu'il n'y a PAS à déployer

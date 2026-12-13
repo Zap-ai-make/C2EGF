@@ -9,6 +9,10 @@
 /** Au-delà, la position du PC est trop vague : mieux vaut coller un lien pris sur place. */
 export const SEUIL_PRECISION_M = 500
 
+/** La recherche en direct s'arrête seule à cette précision, ou au bout de ce temps. */
+export const PRECISION_SUFFISANTE_M = 20
+export const DUREE_RECHERCHE_MS = 60_000
+
 const NOMBRE = String.raw`-?\d+(?:\.\d+)?`
 
 /**

@@ -1,0 +1,86 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen } from '@testing-library/react'
+
+/**
+ * TC-457 — La petite carte de la position de la boutique (spec
+ * 2026-12-11-position-boutique-design.md, « Carte et précision en direct »).
+ *
+ * Leaflet est simulé : on vérifie ce que la carte lui demande — le point, le
+ * cercle de la précision, l'épingle qu'on fait glisser —, pas son dessin.
+ */
+
+const L = vi.hoisted(() => {
+  const marqueur = { gestionnaires: {} }
+  marqueur.addTo = vi.fn(() => marqueur)
+  marqueur.setLatLng = vi.fn(() => marqueur)
+  marqueur.getLatLng = vi.fn(() => ({ lat: 12.3801, lng: -1.5302 }))
+  marqueur.on = vi.fn((evenement, fn) => { marqueur.gestionnaires[evenement] = fn; return marqueur })
+  const cercle = {}
+  cercle.addTo = vi.fn(() => cercle)
+  cercle.setLatLng = vi.fn(() => cercle)
+  cercle.setRadius = vi.fn(() => cercle)
+  cercle.remove = vi.fn()
+  cercle.getBounds = vi.fn(() => 'bornes')
+  const carte = {}
+  carte.setView = vi.fn(() => carte)
+  carte.fitBounds = vi.fn(() => carte)
+  carte.remove = vi.fn()
+  const tuiles = {}
+  tuiles.addTo = vi.fn(() => tuiles)
+  return {
+    marqueur, cercle, carte, tuiles,
+    map: vi.fn(() => carte),
+    tileLayer: vi.fn(() => tuiles),
+    marker: vi.fn(() => marqueur),
+    circle: vi.fn(() => cercle),
+    icon: vi.fn(() => ({})),
+  }
+})
+vi.mock('leaflet', () => ({ default: L }))
+
+import CartePosition from '../../src/components/profil/CartePosition.jsx'
+
+const ICI = { lat: 12.37143, lng: -1.519712 }
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  L.marqueur.gestionnaires = {}
+})
+
+describe('TC-457 — CartePosition', () => {
+  it('[TC-457-01] la carte sur le point, les tuiles d’OpenStreetMap, une épingle qu’on peut faire glisser', () => {
+    render(<CartePosition position={ICI} onDeplacer={() => {}} />)
+    expect(screen.getByRole('region', { name: 'Carte de la position' })).toBeInTheDocument()
+    expect(L.map).toHaveBeenCalledTimes(1)
+    expect(L.carte.setView).toHaveBeenCalledWith([ICI.lat, ICI.lng], 17)
+    expect(L.tileLayer).toHaveBeenCalledWith('https://tile.openstreetmap.org/{z}/{x}/{y}.png', expect.objectContaining({ attribution: expect.stringContaining('OpenStreetMap') }))
+    expect(L.marker).toHaveBeenCalledWith([ICI.lat, ICI.lng], expect.objectContaining({ draggable: true }))
+  })
+
+  it('[TC-457-02] la précision dessine un cercle, qui suit chaque nouvelle mesure', () => {
+    const { rerender } = render(<CartePosition position={ICI} precisionM={118} onDeplacer={() => {}} />)
+    expect(L.circle).toHaveBeenCalledWith([ICI.lat, ICI.lng], expect.objectContaining({ radius: 118 }))
+    expect(L.carte.fitBounds).toHaveBeenCalledWith('bornes', expect.anything())
+
+    rerender(<CartePosition position={{ lat: 12.3715, lng: -1.5198 }} precisionM={64} onDeplacer={() => {}} />)
+    expect(L.cercle.setRadius).toHaveBeenLastCalledWith(64)
+    expect(L.cercle.setLatLng).toHaveBeenLastCalledWith([12.3715, -1.5198])
+    expect(L.marqueur.setLatLng).toHaveBeenLastCalledWith([12.3715, -1.5198])
+    expect(L.map).toHaveBeenCalledTimes(1)
+  })
+
+  it('[TC-457-03] l’épingle lâchée donne son nouveau point', () => {
+    const onDeplacer = vi.fn()
+    render(<CartePosition position={ICI} onDeplacer={onDeplacer} />)
+    L.marqueur.gestionnaires.dragend()
+    expect(onDeplacer).toHaveBeenCalledWith(12.3801, -1.5302)
+  })
+
+  it('[TC-457-04] sans précision, pas de cercle ; fermée, la carte est détruite', () => {
+    const { rerender, unmount } = render(<CartePosition position={ICI} precisionM={118} onDeplacer={() => {}} />)
+    rerender(<CartePosition position={ICI} onDeplacer={() => {}} />)
+    expect(L.cercle.remove).toHaveBeenCalled()
+    unmount()
+    expect(L.carte.remove).toHaveBeenCalled()
+  })
+})

@@ -63,6 +63,16 @@ describe('TC-211 — durcissement du lot 3B', () => {
     for (const source of externes) expect(source).toMatch(/^https:\/\/[a-z.]+\.(google|gstatic)\.com\/recaptcha\/$/)
   })
 
+  // La petite carte de la position de la boutique (2026-12-13) : les tuiles
+  // d'OpenStreetMap, et rien de plus large.
+  it('img-src n’ouvre que les tuiles d’OpenStreetMap en plus de Google', () => {
+    const config = JSON.parse(readFileSync('vercel.json', 'utf8'))
+    const csp = config.headers[0].headers.find(({ key }) => key === 'Content-Security-Policy').value
+    const sources = csp.split(';').map((d) => d.trim().split(/\s+/)).find(([nom]) => nom === 'img-src')?.slice(1) ?? []
+    expect(sources).toContain('https://tile.openstreetmap.org')
+    expect(sources.filter((s) => s.includes('*'))).toEqual([])
+  })
+
   it('rejette les fichiers Excel trop gros et les tableaux démesurés', () => {
     expect(validateExcelFile({
       name: 'clients.xlsx',

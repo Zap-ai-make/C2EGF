@@ -96,6 +96,34 @@ date. C'est le contrat des demandes v13, §14.
   pendant la recherche. Un texte illisible est signalé en quittant le champ.
   Les deux liens de carte ont chacun leur nom.
 
+## Carte et précision en direct (2026-12-13)
+
+Retour de l'essai : la position du PC tombait à 118 m de la boutique, sans
+rien à voir. L'utilisateur veut l'expérience de WhatsApp : la précision qui
+s'affine sous les yeux, et une petite carte directement dans la carte
+« Position de la boutique ».
+
+Décidé avec l'utilisateur :
+
+- **Une petite carte** (Leaflet, fonds OpenStreetMap, sans compte ni clé)
+  montre le point et un cercle de la précision. Approches écartées : Google
+  Maps intégré (on ne peut pas y déplacer l'épingle) et l'API Google Maps
+  (clé payante).
+- **La précision en direct** : la recherche suit le navigateur
+  (`watchPosition`) jusqu'à 60 s. La carte et « Précision : N m » suivent la
+  meilleure mesure. On peut arrêter la recherche, qui s'arrête aussi seule à
+  20 m ou moins.
+- **L'épingle se déplace** : on la fait glisser sur la boutique. Le point
+  devient une position saisie (`source: 'saisie'`, sans précision), que le
+  serveur accepte déjà. Une position déjà enregistrée s'affiche sur la carte
+  et se corrige de la même façon.
+- **Sécurité** : `img-src` s'ouvre à `https://tile.openstreetmap.org`
+  seulement. La bibliothèque n'est chargée qu'avec le Profil.
+- **Rien côté serveur** : seul le front change.
+
+Reste ouvert (à proposer à l'utilisateur) : la position réelle depuis un PC
+sans GPS, par exemple un téléphone qui la mesure et l'envoie au PC.
+
 ## Non-objectifs
 
 - Un rappel ou une obligation d'enregistrer (décision de l'utilisateur).

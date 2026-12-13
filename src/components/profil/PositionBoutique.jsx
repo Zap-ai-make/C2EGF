@@ -1,24 +1,31 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { enregistrerPositionBoutique, lirePositionBoutique } from '../../services/positionBoutiqueService.js'
 import { useEnLigne } from '../../hooks/useEnLigne.js'
-import { SEUIL_PRECISION_M, coordonneesCollees, horsBurkina, lienCarte } from '../../utils/positionBoutique.js'
+import {
+  DUREE_RECHERCHE_MS, PRECISION_SUFFISANTE_M, SEUIL_PRECISION_M, coordonneesCollees, horsBurkina, lienCarte,
+} from '../../utils/positionBoutique.js'
+import CartePosition from './CartePosition.jsx'
 
 /**
  * La position de la boutique, dans son Profil
  * (docs/superpowers/specs/2026-12-11-position-boutique-design.md).
  *
  * Décidé par l'utilisateur le 2026-12-11 : la boutique l'enregistre depuis son
- * PC. La position du PC d'abord, avec sa précision ; un lien Google Maps ou
- * des coordonnées collés si elle est mauvaise. L'app Oxygen s'en sert pour
- * montrer aux agents les boutiques les plus proches.
+ * PC. Puis, le 2026-12-13, comme sur WhatsApp : la précision qui s'affine sous
+ * les yeux, une petite carte, et une épingle qu'on fait glisser sur la
+ * boutique — un PC sans GPS se trompe souvent de cent mètres. Un lien Google
+ * Maps ou des coordonnées collés restent possibles. L'app Oxygen s'en sert
+ * pour montrer aux agents les boutiques les plus proches.
  *
- * ⚠ RIEN NE S'ENREGISTRE SANS LE BOUTON. Un PC mal situé par le navigateur
- *   placerait la boutique à plusieurs kilomètres : on la voit sur la carte
- *   avant d'enregistrer.
+ * ⚠ RIEN NE S'ENREGISTRE SANS LE BOUTON.
  *
  * ⚠ LA GÉOLOCALISATION EST OUVERTE À NOTRE ORIGINE SEULEMENT
  *   (`Permissions-Policy: geolocation=(self)`, vercel.json, TC-211). Fermée,
  *   le navigateur répond aussitôt « refusé » sans rien demander.
+ *
+ * ⚠ LE SUIVI S'ARRÊTE TOUJOURS : à la précision suffisante, au bout du temps,
+ *   au bouton « Arrêter », à l'épingle déplacée, et en quittant la page. Un
+ *   suivi oublié garderait le Wi-Fi du PC en éveil.
  */
 
 const CHAMP = 'w-full rounded border border-line px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:bg-surface disabled:text-ink-muted'
@@ -27,7 +34,7 @@ const BOUTON = 'rounded-md border px-4 py-2 font-semibold transition-colors focu
 const SANS_GEOLOCALISATION = 'Ce PC ne donne pas sa position. Collez un lien Google Maps ou des coordonnées.'
 const REFUSEE = 'Position refusée par le navigateur. Collez plutôt un lien Google Maps ou des coordonnées.'
 const INTROUVABLE = 'Position introuvable. Collez plutôt un lien Google Maps ou des coordonnées.'
-const IMPRECISE = 'Position peu précise : collez plutôt un lien Google Maps pris sur place.'
+const IMPRECISE = 'Position peu précise : faites glisser l’épingle sur la boutique, ou collez un lien Google Maps pris sur place.'
 const HORS_BURKINA = 'Ce point est hors du Burkina Faso : vérifiez-le sur la carte.'
 const COLLE_ILLISIBLE = {
   lien_court: 'Ouvrez ce lien, puis copiez les coordonnées du point.',
@@ -52,13 +59,27 @@ function LienCarte({ position, nom }) {
   )
 }
 
-/** `sansCadre` : rendu dans la carte Configuration du Profil, qui porte déjà le cadre. */
-export default function PositionBoutique({ storeId, sansCadre = false }) {
+/** Ce que dit la ligne du point : la mesure, l'épingle ou le texte collé. */
+function texteDuPoint(point, recherche) {
+  if (point.source === 'appareil') {
+    if (!point.precisionM) return 'Position trouvée'
+    return recherche ? `Précision : ${point.precisionM} m` : `Trouvée à environ ${point.precisionM} m près`
+  }
+  if (point.origine === 'carte') return 'Point placé à la main'
+  return `Coordonnées lues : ${point.lat}, ${point.lng}`
+}
+
+/**
+ * `sansCadre` : rendu dans la carte Configuration du Profil, qui porte déjà le cadre.
+ * `dureeRechercheMs` : le temps de la recherche en direct (les tests l'abrègent).
+ */
+export default function PositionBoutique({ storeId, sansCadre = false, dureeRechercheMs = DUREE_RECHERCHE_MS }) {
   const enLigne = useEnLigne()
   const idColle = useId()
   const idErreurColle = useId()
   // `undefined` : en lecture ; `null` : illisible.
   const [lue, setLue] = useState(undefined)
+  // Le point à enregistrer : `{ lat, lng, precisionM?, source, origine? }`.
   const [trouvee, setTrouvee] = useState(null)
   const [recherche, setRecherche] = useState(false)
   const [colle, setColle] = useState('')
@@ -66,6 +87,8 @@ export default function PositionBoutique({ storeId, sansCadre = false }) {
   const [quitte, setQuitte] = useState(false)
   const [envoi, setEnvoi] = useState(false)
   const [message, setMessage] = useState(null)
+  // Le suivi en cours, lu par ses propres rappels : un état y serait périmé.
+  const suivi = useRef(null)
 
   useEffect(() => {
     let actif = true
@@ -75,30 +98,69 @@ export default function PositionBoutique({ storeId, sansCadre = false }) {
     return () => { actif = false }
   }, [storeId])
 
-  // ⚠ PENDANT LA RECHERCHE, LE CHAMP À COLLER ATTEND (relecture, M-2) : la
-  //   réponse du navigateur écraserait une position collée entre-temps.
+  const arreter = () => {
+    const encours = suivi.current
+    if (!encours) return
+    suivi.current = null
+    clearTimeout(encours.minuterie)
+    encours.geolocalisation.clearWatch(encours.id)
+    setRecherche(false)
+  }
+
+  // En quittant la page pendant la recherche.
+  useEffect(() => () => {
+    const encours = suivi.current
+    if (!encours) return
+    suivi.current = null
+    clearTimeout(encours.minuterie)
+    encours.geolocalisation.clearWatch(encours.id)
+  }, [])
+
   const trouver = () => {
     setMessage(null)
     const geolocalisation = typeof navigator === 'undefined' ? undefined : navigator.geolocation
-    if (typeof geolocalisation?.getCurrentPosition !== 'function') {
+    if (typeof geolocalisation?.watchPosition !== 'function') {
       setMessage({ texte: SANS_GEOLOCALISATION, erreur: true })
       return
     }
+    arreter()
+    setTrouvee(null)
+    setColle('')
+    setErreurColle(null)
     setRecherche(true)
-    geolocalisation.getCurrentPosition(
+    const encours = { geolocalisation, id: null, minuterie: null, mesuree: false }
+    suivi.current = encours
+    encours.id = geolocalisation.watchPosition(
       ({ coords }) => {
-        setRecherche(false)
-        setColle('')
-        setErreurColle(null)
+        if (suivi.current !== encours) return
+        encours.mesuree = true
         const precisionM = enMetres(coords.accuracy)
-        setTrouvee({ lat: coords.latitude, lng: coords.longitude, ...(precisionM ? { precisionM } : {}), source: 'appareil' })
+        const mesure = { lat: coords.latitude, lng: coords.longitude, ...(precisionM ? { precisionM } : {}), source: 'appareil' }
+        // La meilleure mesure reste : une mesure moins précise ne la remplace pas.
+        setTrouvee((avant) => (
+          avant?.source === 'appareil' && (avant.precisionM ?? Infinity) <= (precisionM ?? Infinity) ? avant : mesure
+        ))
+        if (precisionM && precisionM <= PRECISION_SUFFISANTE_M) arreter()
       },
       (erreur) => {
-        setRecherche(false)
+        if (suivi.current !== encours) return
+        // Une erreur après une mesure n'efface rien : la meilleure mesure reste.
+        if (erreur?.code !== 1 && encours.mesuree) return
+        arreter()
         setMessage({ texte: erreur?.code === 1 ? REFUSEE : INTROUVABLE, erreur: true })
       },
-      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: dureeRechercheMs },
     )
+    encours.minuterie = setTimeout(arreter, dureeRechercheMs)
+  }
+
+  /** L'épingle lâchée sur la boutique : un point saisi, sans précision. */
+  const deplacer = (lat, lng) => {
+    arreter()
+    setColle('')
+    setErreurColle(null)
+    setMessage(null)
+    setTrouvee({ lat, lng, source: 'saisie', origine: 'carte' })
   }
 
   const coller = (event) => {
@@ -118,17 +180,20 @@ export default function PositionBoutique({ storeId, sansCadre = false }) {
       setTrouvee(oublierLaSaisie)
     } else {
       setErreurColle(null)
-      setTrouvee({ lat: lu.lat, lng: lu.lng, source: 'saisie' })
+      setTrouvee({ lat: lu.lat, lng: lu.lng, source: 'saisie', origine: 'colle' })
     }
   }
 
   const enregistrer = async () => {
+    arreter()
     setEnvoi(true)
     setMessage(null)
+    const { lat, lng, precisionM, source } = trouvee
+    const aEnvoyer = { lat, lng, ...(precisionM ? { precisionM } : {}), source }
     try {
-      const { position, inchange } = await enregistrerPositionBoutique(trouvee)
-      // Inchangée, elle garde sa date (relecture, M-3) : le serveur n'a rien écrit.
-      setLue((avant) => (inchange && avant?.position ? avant : { position: position ?? trouvee, positionLe: new Date() }))
+      const { position, inchange } = await enregistrerPositionBoutique(aEnvoyer)
+      // Inchangée, elle garde sa date : le serveur n'a rien écrit.
+      setLue((avant) => (inchange && avant?.position ? avant : { position: position ?? aEnvoyer, positionLe: new Date() }))
       setTrouvee(null)
       setColle('')
       setMessage({ texte: inchange ? 'Déjà enregistrée.' : 'Enregistrée.', erreur: false })
@@ -140,8 +205,12 @@ export default function PositionBoutique({ storeId, sansCadre = false }) {
   }
 
   // Un lien court se voit d'un coup ; un texte illisible se tape peut-être
-  // encore : on le dit en quittant le champ (relecture, M-4).
+  // encore : on le dit en quittant le champ.
   const erreurVisible = erreurColle === 'lien_court' || (erreurColle !== null && quitte)
+
+  // La carte montre le point en cours, sinon l'enregistré.
+  const surLaCarte = trouvee ?? lue?.position ?? null
+  const precisionSurLaCarte = trouvee ? trouvee.precisionM : lue?.position?.precisionM
 
   const Cadre = sansCadre ? 'section' : 'div'
   const Titre = sansCadre ? 'h3' : 'h2'
@@ -163,9 +232,27 @@ export default function PositionBoutique({ storeId, sansCadre = false }) {
           )}
         </p>
 
-        <button type="button" onClick={trouver} disabled={recherche} className={`${BOUTON} border-brand-500 bg-surface text-brand-600 hover:bg-brand-50`}>
-          {recherche ? 'Recherche…' : 'Trouver la position de ce PC'}
-        </button>
+        {surLaCarte && (
+          <div className="space-y-1">
+            <CartePosition position={surLaCarte} precisionM={precisionSurLaCarte} onDeplacer={deplacer} />
+            <p className="text-xs text-ink-muted">Faites glisser l’épingle sur la boutique si besoin.</p>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" onClick={trouver} disabled={recherche} className={`${BOUTON} border-brand-500 bg-surface text-brand-600 hover:bg-brand-50`}>
+            {recherche ? 'Recherche…' : 'Trouver la position de ce PC'}
+          </button>
+          {recherche && (
+            <button type="button" onClick={arreter} className={`${BOUTON} border-line bg-surface text-ink hover:bg-brand-50`}>
+              Arrêter
+            </button>
+          )}
+        </div>
+
+        {recherche && !trouvee && (
+          <p role="status" className="text-sm text-ink-muted">Recherche de la position…</p>
+        )}
 
         <div>
           <label htmlFor={idColle} className="block text-sm font-medium text-gray-700 mb-2">
@@ -191,11 +278,7 @@ export default function PositionBoutique({ storeId, sansCadre = false }) {
         {trouvee && (
           <div className="space-y-2 rounded-md border border-line px-3 py-2">
             <p role="status" className="text-sm text-ink">
-              <span>
-                {trouvee.source === 'appareil' && trouvee.precisionM
-                  ? `Trouvée à environ ${trouvee.precisionM} m près`
-                  : `Coordonnées lues : ${trouvee.lat}, ${trouvee.lng}`}
-              </span>
+              <span>{texteDuPoint(trouvee, recherche)}</span>
               {' · '}
               <LienCarte position={trouvee} nom="Voir la position trouvée sur la carte" />
             </p>
