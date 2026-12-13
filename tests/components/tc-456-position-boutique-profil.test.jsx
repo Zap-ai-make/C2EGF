@@ -21,8 +21,9 @@ let enLigne = true
 vi.mock('../../src/hooks/useEnLigne.js', () => ({ useEnLigne: () => enLigne }))
 // La carte elle-même (Leaflet) est testée à part (TC-457).
 vi.mock('../../src/components/profil/CartePosition.jsx', () => ({
-  default: ({ position, precisionM, onDeplacer }) => (
+  default: ({ position, precisionM, onDeplacer, onDebutDeplacement }) => (
     <div data-testid="carte" data-lat={position.lat} data-lng={position.lng} data-precision={precisionM ?? ''}>
+      <button type="button" onClick={() => onDebutDeplacement?.()}>saisir l’épingle</button>
       <button type="button" onClick={() => onDeplacer(12.3801, -1.5302)}>glisser l’épingle</button>
     </div>
   ),
@@ -243,5 +244,93 @@ describe('TC-456 — Position de la boutique', () => {
     chercher()
     unmount()
     expect(geolocalisation.clearWatch).toHaveBeenCalledWith(7)
+  })
+
+  // ─── Relecture de la carte ────────────────────────────────────────────────
+
+  it('[TC-456-18] (I-1) le temps écoulé sans aucune mesure : « Position introuvable »', async () => {
+    await monter({ dureeRechercheMs: 30 })
+    chercher()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Position introuvable. Collez plutôt un lien Google Maps ou des coordonnées.')
+    expect(geolocalisation.clearWatch).toHaveBeenCalledWith(7)
+  })
+
+  it('[TC-456-19] (M-1) l’épingle glissée pendant l’envoi n’est pas perdue', async () => {
+    let repondre
+    enregistrer.mockImplementation(() => new Promise((ok) => { repondre = ok }))
+    await monter()
+    chercher()
+    await mesurer(15)
+    fireEvent.click(screen.getByRole('button', { name: ENREGISTRER }))
+    fireEvent.click(screen.getByRole('button', { name: 'glisser l’épingle' }))
+    await act(async () => { repondre({ position: { lat: 12.37143, lng: -1.519712, precisionM: 15, source: 'appareil' } }) })
+    expect(screen.getByText('Point placé à la main')).toBeInTheDocument()
+    expect(screen.getByTestId('carte')).toHaveAttribute('data-lat', '12.3801')
+  })
+
+  it('[TC-456-20] (M-2) saisir l’épingle arrête le suivi avant qu’elle bouge', async () => {
+    await monter()
+    chercher()
+    await mesurer(118)
+    fireEvent.click(screen.getByRole('button', { name: 'saisir l’épingle' }))
+    expect(geolocalisation.clearWatch).toHaveBeenCalledWith(7)
+  })
+
+  it('[TC-456-21] (M-5) un point collé reste si la recherche échoue', async () => {
+    await monter()
+    fireEvent.change(screen.getByLabelText(COLLER), { target: { value: '12.3714, -1.5197' } })
+    chercher()
+    await echouer(1)
+    expect(screen.getByText('Coordonnées lues : 12.3714, -1.5197')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: ENREGISTRER })).toBeInTheDocument()
+  })
+
+  it('[TC-456-22] (M-6) une mesure suffisante donnée tout de suite arrête quand même le suivi', async () => {
+    geolocalisation.watchPosition.mockImplementation((ok) => {
+      ok({ coords: { latitude: 12.37143, longitude: -1.519712, accuracy: 15 } })
+      return 7
+    })
+    await monter()
+    chercher()
+    expect(geolocalisation.clearWatch).toHaveBeenCalledWith(7)
+    expect(screen.getByText('Trouvée à environ 15 m près')).toBeInTheDocument()
+  })
+
+  it('[TC-456-23] (M-7) « Arrêter » parti, le focus revient sur « Trouver la position de ce PC »', async () => {
+    await monter()
+    chercher()
+    const arreter = screen.getByRole('button', { name: ARRETER })
+    arreter.focus()
+    fireEvent.click(arreter)
+    await waitFor(() => expect(screen.getByRole('button', { name: TROUVER })).toHaveFocus())
+  })
+
+  it('[TC-456-24] un refus après une mesure : le message, et le point garde son bouton', async () => {
+    await monter()
+    chercher()
+    await mesurer(80)
+    await echouer(1)
+    expect(screen.getByRole('alert')).toHaveTextContent('Position refusée par le navigateur.')
+    expect(screen.getByRole('button', { name: ENREGISTRER })).toBeInTheDocument()
+  })
+
+  it('[TC-456-25] « Enregistrer » pendant la recherche l’arrête et envoie la meilleure mesure', async () => {
+    await monter()
+    chercher()
+    await mesurer(118)
+    await mesurer(64, 12.3715, -1.5198)
+    fireEvent.click(screen.getByRole('button', { name: ENREGISTRER }))
+    expect(geolocalisation.clearWatch).toHaveBeenCalledWith(7)
+    await waitFor(() => expect(enregistrer).toHaveBeenCalledWith({ lat: 12.3715, lng: -1.5198, precisionM: 64, source: 'appareil' }))
+  })
+
+  it('[TC-456-26] « Annuler » rend la carte à la position enregistrée', async () => {
+    lire.mockResolvedValue({ position: { lat: 12.37143, lng: -1.519712, source: 'appareil', precisionM: 40 }, positionLe: new Date(2026, 11, 11, 10, 0) })
+    await monter()
+    fireEvent.click(screen.getByRole('button', { name: 'glisser l’épingle' }))
+    expect(screen.getByTestId('carte')).toHaveAttribute('data-lat', '12.3801')
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler' }))
+    expect(screen.getByTestId('carte')).toHaveAttribute('data-lat', '12.37143')
+    expect(screen.queryByRole('button', { name: ENREGISTRER })).toBeNull()
   })
 })

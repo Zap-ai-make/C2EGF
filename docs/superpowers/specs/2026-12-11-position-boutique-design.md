@@ -121,8 +121,23 @@ Décidé avec l'utilisateur :
   seulement. La bibliothèque n'est chargée qu'avec le Profil.
 - **Rien côté serveur** : seul le front change.
 
-Reste ouvert (à proposer à l'utilisateur) : la position réelle depuis un PC
-sans GPS, par exemple un téléphone qui la mesure et l'envoie au PC.
+Relecture de la carte (choix de l'assistant) :
+
+- **Le temps écoulé sans mesure est dit** : « Position introuvable ». Le délai
+  du navigateur ne court qu'après l'autorisation ; la minuterie, dès le clic.
+- Saisir l'épingle arrête la recherche avant que la carte bouge sous le
+  doigt. Un clic sur la carte y pose l'épingle.
+- **« Annuler »** rend la carte à la position enregistrée.
+- Une recherche n'efface rien avant sa première mesure. Une épingle glissée
+  pendant l'envoi reste à enregistrer.
+- La carte n'est jamais animée : Leaflet 1.9 lève une erreur si on la ferme
+  en plein zoom. Ses liens s'ouvrent dans un nouvel onglet. Les noms sont en
+  français : « Épingle de la boutique », « Zoomer », « Dézoomer ».
+- La recherche en direct est un hook partagé (`useRechercheEnDirect`), que
+  réutilise la page du téléphone.
+
+La position réelle depuis un PC sans GPS : un téléphone qui la mesure et la
+renvoie au PC (`2026-12-13-position-par-telephone-design.md`).
 
 ## Non-objectifs
 

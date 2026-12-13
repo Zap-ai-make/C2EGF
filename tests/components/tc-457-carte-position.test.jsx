@@ -21,12 +21,15 @@ const L = vi.hoisted(() => {
   cercle.setRadius = vi.fn(() => cercle)
   cercle.remove = vi.fn()
   cercle.getBounds = vi.fn(() => 'bornes')
-  const carte = {}
+  const carte = { gestionnaires: {}, attributionControl: { setPrefix: vi.fn() } }
+  carte.on = vi.fn((evenement, fn) => { carte.gestionnaires[evenement] = fn; return carte })
   carte.setView = vi.fn(() => carte)
   carte.fitBounds = vi.fn(() => carte)
   carte.remove = vi.fn()
   const tuiles = {}
   tuiles.addTo = vi.fn(() => tuiles)
+  const zoom = {}
+  zoom.addTo = vi.fn(() => zoom)
   return {
     marqueur, cercle, carte, tuiles,
     map: vi.fn(() => carte),
@@ -34,6 +37,8 @@ const L = vi.hoisted(() => {
     marker: vi.fn(() => marqueur),
     circle: vi.fn(() => cercle),
     icon: vi.fn(() => ({})),
+    zoom,
+    control: { zoom: vi.fn(() => zoom) },
   }
 })
 vi.mock('leaflet', () => ({ default: L }))
@@ -45,6 +50,7 @@ const ICI = { lat: 12.37143, lng: -1.519712 }
 beforeEach(() => {
   vi.clearAllMocks()
   L.marqueur.gestionnaires = {}
+  L.carte.gestionnaires = {}
 })
 
 describe('TC-457 — CartePosition', () => {
@@ -82,5 +88,38 @@ describe('TC-457 — CartePosition', () => {
     expect(L.cercle.remove).toHaveBeenCalled()
     unmount()
     expect(L.carte.remove).toHaveBeenCalled()
+  })
+
+  // ─── Relecture de la carte ────────────────────────────────────────────────
+
+  it('[TC-457-05] (M-2) saisir l’épingle prévient tout de suite : le suivi s’arrête avant qu’elle bouge', () => {
+    const onDebutDeplacement = vi.fn()
+    render(<CartePosition position={ICI} onDeplacer={() => {}} onDebutDeplacement={onDebutDeplacement} />)
+    L.marqueur.gestionnaires.dragstart()
+    expect(onDebutDeplacement).toHaveBeenCalled()
+  })
+
+  it('[TC-457-06] (M-3) un clic sur la carte y place l’épingle ; l’épingle et le zoom ont des noms français', () => {
+    const onDeplacer = vi.fn()
+    render(<CartePosition position={ICI} onDeplacer={onDeplacer} />)
+    L.carte.gestionnaires.click({ latlng: { lat: 12.39, lng: -1.51 } })
+    expect(L.marqueur.setLatLng).toHaveBeenCalledWith([12.39, -1.51])
+    expect(onDeplacer).toHaveBeenCalledWith(12.39, -1.51)
+    expect(L.marker).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ alt: 'Épingle de la boutique' }))
+    expect(L.map).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ zoomControl: false }))
+    expect(L.control.zoom).toHaveBeenCalledWith(expect.objectContaining({ zoomInTitle: 'Zoomer', zoomOutTitle: 'Dézoomer' }))
+  })
+
+  it('[TC-457-07] (M-4) les liens de la carte s’ouvrent dans un nouvel onglet : le point en cours reste', () => {
+    render(<CartePosition position={ICI} onDeplacer={() => {}} />)
+    expect(L.tileLayer).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ attribution: expect.stringContaining('target="_blank"') }))
+    expect(L.carte.attributionControl.setPrefix).toHaveBeenCalledWith(expect.stringContaining('target="_blank"'))
+  })
+
+  it('[TC-457-08] sans animation : Leaflet 1.9 lève si on ferme la carte en plein zoom animé', () => {
+    const { rerender } = render(<CartePosition position={ICI} precisionM={118} onDeplacer={() => {}} />)
+    expect(L.carte.fitBounds).toHaveBeenLastCalledWith('bornes', expect.objectContaining({ animate: false }))
+    rerender(<CartePosition position={{ lat: 12.4, lng: -1.5 }} onDeplacer={() => {}} />)
+    expect(L.carte.setView).toHaveBeenLastCalledWith([12.4, -1.5], undefined, { animate: false })
   })
 })

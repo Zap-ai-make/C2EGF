@@ -1,9 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { enregistrerPositionBoutique, lirePositionBoutique } from '../../services/positionBoutiqueService.js'
 import { useEnLigne } from '../../hooks/useEnLigne.js'
-import {
-  DUREE_RECHERCHE_MS, PRECISION_SUFFISANTE_M, SEUIL_PRECISION_M, coordonneesCollees, horsBurkina, lienCarte,
-} from '../../utils/positionBoutique.js'
+import { useRechercheEnDirect } from '../../hooks/useRechercheEnDirect.js'
+import { DUREE_RECHERCHE_MS, SEUIL_PRECISION_M, coordonneesCollees, horsBurkina, lienCarte } from '../../utils/positionBoutique.js'
 import CartePosition from './CartePosition.jsx'
 
 /**
@@ -12,10 +11,10 @@ import CartePosition from './CartePosition.jsx'
  *
  * Décidé par l'utilisateur le 2026-12-11 : la boutique l'enregistre depuis son
  * PC. Puis, le 2026-12-13, comme sur WhatsApp : la précision qui s'affine sous
- * les yeux, une petite carte, et une épingle qu'on fait glisser sur la
- * boutique — un PC sans GPS se trompe souvent de cent mètres. Un lien Google
- * Maps ou des coordonnées collés restent possibles. L'app Oxygen s'en sert
- * pour montrer aux agents les boutiques les plus proches.
+ * les yeux (`useRechercheEnDirect`), une petite carte, et une épingle qu'on
+ * fait glisser sur la boutique — un PC sans GPS se trompe souvent de cent
+ * mètres. Un lien Google Maps ou des coordonnées collés restent possibles.
+ * L'app Oxygen s'en sert pour montrer aux agents les boutiques les plus proches.
  *
  * ⚠ RIEN NE S'ENREGISTRE SANS LE BOUTON.
  *
@@ -23,26 +22,24 @@ import CartePosition from './CartePosition.jsx'
  *   (`Permissions-Policy: geolocation=(self)`, vercel.json, TC-211). Fermée,
  *   le navigateur répond aussitôt « refusé » sans rien demander.
  *
- * ⚠ LE SUIVI S'ARRÊTE TOUJOURS : à la précision suffisante, au bout du temps,
- *   au bouton « Arrêter », à l'épingle déplacée, et en quittant la page. Un
- *   suivi oublié garderait le Wi-Fi du PC en éveil.
+ * ⚠ UNE RECHERCHE N'EFFACE RIEN AVANT SA PREMIÈRE MESURE (relecture, M-5) :
+ *   un point collé ou glissé reste si elle échoue.
  */
 
 const CHAMP = 'w-full rounded border border-line px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:bg-surface disabled:text-ink-muted'
 const BOUTON = 'rounded-md border px-4 py-2 font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:border-line disabled:bg-surface disabled:text-ink-muted'
 
-const SANS_GEOLOCALISATION = 'Ce PC ne donne pas sa position. Collez un lien Google Maps ou des coordonnées.'
-const REFUSEE = 'Position refusée par le navigateur. Collez plutôt un lien Google Maps ou des coordonnées.'
-const INTROUVABLE = 'Position introuvable. Collez plutôt un lien Google Maps ou des coordonnées.'
+const ERREURS_RECHERCHE = {
+  indisponible: 'Ce PC ne donne pas sa position. Collez un lien Google Maps ou des coordonnées.',
+  refusee: 'Position refusée par le navigateur. Collez plutôt un lien Google Maps ou des coordonnées.',
+  introuvable: 'Position introuvable. Collez plutôt un lien Google Maps ou des coordonnées.',
+}
 const IMPRECISE = 'Position peu précise : faites glisser l’épingle sur la boutique, ou collez un lien Google Maps pris sur place.'
 const HORS_BURKINA = 'Ce point est hors du Burkina Faso : vérifiez-le sur la carte.'
 const COLLE_ILLISIBLE = {
   lien_court: 'Ouvrez ce lien, puis copiez les coordonnées du point.',
   illisible: 'Coordonnées illisibles : collez un lien Google Maps ou « 12.3714, -1.5197 ».',
 }
-
-/** Le navigateur peut répondre 0 m ; le serveur veut une précision positive. */
-const enMetres = (precision) => (Number.isFinite(precision) ? Math.max(1, Math.round(precision)) : undefined)
 
 /** Deux liens peuvent se côtoyer (l'enregistrée et la trouvée) : chacun son nom. */
 function LienCarte({ position, nom }) {
@@ -81,14 +78,21 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
   const [lue, setLue] = useState(undefined)
   // Le point à enregistrer : `{ lat, lng, precisionM?, source, origine? }`.
   const [trouvee, setTrouvee] = useState(null)
-  const [recherche, setRecherche] = useState(false)
   const [colle, setColle] = useState('')
   const [erreurColle, setErreurColle] = useState(null)
   const [quitte, setQuitte] = useState(false)
   const [envoi, setEnvoi] = useState(false)
   const [message, setMessage] = useState(null)
-  // Le suivi en cours, lu par ses propres rappels : un état y serait périmé.
-  const suivi = useRef(null)
+  const boutonTrouver = useRef(null)
+  const focusSurArreter = useRef(false)
+
+  const surMesure = useCallback((mesure) => {
+    setColle('')
+    setErreurColle(null)
+    setTrouvee({ ...mesure, source: 'appareil' })
+  }, [])
+  const surErreur = useCallback((code) => setMessage({ texte: ERREURS_RECHERCHE[code], erreur: true }), [])
+  const { recherche, trouver, arreter } = useRechercheEnDirect({ dureeMs: dureeRechercheMs, onMesure: surMesure, onErreur: surErreur })
 
   useEffect(() => {
     let actif = true
@@ -98,69 +102,34 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
     return () => { actif = false }
   }, [storeId])
 
-  const arreter = () => {
-    const encours = suivi.current
-    if (!encours) return
-    suivi.current = null
-    clearTimeout(encours.minuterie)
-    encours.geolocalisation.clearWatch(encours.id)
-    setRecherche(false)
-  }
+  // « Arrêter » disparaît avec la recherche : le focus revient au bouton qui
+  // la relance, au lieu de tomber sur la page (relecture, M-7).
+  useEffect(() => {
+    if (recherche || !focusSurArreter.current) return
+    focusSurArreter.current = false
+    boutonTrouver.current?.focus()
+  }, [recherche])
 
-  // En quittant la page pendant la recherche.
-  useEffect(() => () => {
-    const encours = suivi.current
-    if (!encours) return
-    suivi.current = null
-    clearTimeout(encours.minuterie)
-    encours.geolocalisation.clearWatch(encours.id)
-  }, [])
-
-  const trouver = () => {
+  const lancer = () => {
     setMessage(null)
-    const geolocalisation = typeof navigator === 'undefined' ? undefined : navigator.geolocation
-    if (typeof geolocalisation?.watchPosition !== 'function') {
-      setMessage({ texte: SANS_GEOLOCALISATION, erreur: true })
-      return
-    }
-    arreter()
-    setTrouvee(null)
-    setColle('')
-    setErreurColle(null)
-    setRecherche(true)
-    const encours = { geolocalisation, id: null, minuterie: null, mesuree: false }
-    suivi.current = encours
-    encours.id = geolocalisation.watchPosition(
-      ({ coords }) => {
-        if (suivi.current !== encours) return
-        encours.mesuree = true
-        const precisionM = enMetres(coords.accuracy)
-        const mesure = { lat: coords.latitude, lng: coords.longitude, ...(precisionM ? { precisionM } : {}), source: 'appareil' }
-        // La meilleure mesure reste : une mesure moins précise ne la remplace pas.
-        setTrouvee((avant) => (
-          avant?.source === 'appareil' && (avant.precisionM ?? Infinity) <= (precisionM ?? Infinity) ? avant : mesure
-        ))
-        if (precisionM && precisionM <= PRECISION_SUFFISANTE_M) arreter()
-      },
-      (erreur) => {
-        if (suivi.current !== encours) return
-        // Une erreur après une mesure n'efface rien : la meilleure mesure reste.
-        if (erreur?.code !== 1 && encours.mesuree) return
-        arreter()
-        setMessage({ texte: erreur?.code === 1 ? REFUSEE : INTROUVABLE, erreur: true })
-      },
-      { enableHighAccuracy: true, maximumAge: 0, timeout: dureeRechercheMs },
-    )
-    encours.minuterie = setTimeout(arreter, dureeRechercheMs)
+    trouver()
   }
 
-  /** L'épingle lâchée sur la boutique : un point saisi, sans précision. */
+  /** L'épingle lâchée, ou un clic sur la carte : un point saisi, sans précision. */
   const deplacer = (lat, lng) => {
     arreter()
     setColle('')
     setErreurColle(null)
     setMessage(null)
     setTrouvee({ lat, lng, source: 'saisie', origine: 'carte' })
+  }
+
+  const annuler = () => {
+    arreter()
+    setTrouvee(null)
+    setColle('')
+    setErreurColle(null)
+    setMessage(null)
   }
 
   const coller = (event) => {
@@ -188,14 +157,16 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
     arreter()
     setEnvoi(true)
     setMessage(null)
-    const { lat, lng, precisionM, source } = trouvee
+    const envoye = trouvee
+    const { lat, lng, precisionM, source } = envoye
     const aEnvoyer = { lat, lng, ...(precisionM ? { precisionM } : {}), source }
     try {
       const { position, inchange } = await enregistrerPositionBoutique(aEnvoyer)
       // Inchangée, elle garde sa date : le serveur n'a rien écrit.
       setLue((avant) => (inchange && avant?.position ? avant : { position: position ?? aEnvoyer, positionLe: new Date() }))
-      setTrouvee(null)
-      setColle('')
+      // Un point changé pendant l'envoi (épingle glissée) reste à enregistrer (relecture, M-1).
+      setTrouvee((actuel) => (actuel === envoye ? null : actuel))
+      setColle((texte) => (envoye.origine === 'colle' ? '' : texte))
       setMessage({ texte: inchange ? 'Déjà enregistrée.' : 'Enregistrée.', erreur: false })
     } catch (error) {
       setMessage({ texte: error?.message || 'Position non enregistrée.', erreur: true })
@@ -234,17 +205,29 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
 
         {surLaCarte && (
           <div className="space-y-1">
-            <CartePosition position={surLaCarte} precisionM={precisionSurLaCarte} onDeplacer={deplacer} />
-            <p className="text-xs text-ink-muted">Faites glisser l’épingle sur la boutique si besoin.</p>
+            <CartePosition position={surLaCarte} precisionM={precisionSurLaCarte} onDeplacer={deplacer} onDebutDeplacement={arreter} />
+            <p className="text-xs text-ink-muted">Faites glisser l’épingle sur la boutique, ou touchez la carte à sa place.</p>
           </div>
         )}
 
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={trouver} disabled={recherche} className={`${BOUTON} border-brand-500 bg-surface text-brand-600 hover:bg-brand-50`}>
+          <button
+            ref={boutonTrouver}
+            type="button"
+            onClick={lancer}
+            disabled={recherche}
+            className={`${BOUTON} border-brand-500 bg-surface text-brand-600 hover:bg-brand-50`}
+          >
             {recherche ? 'Recherche…' : 'Trouver la position de ce PC'}
           </button>
           {recherche && (
-            <button type="button" onClick={arreter} className={`${BOUTON} border-line bg-surface text-ink hover:bg-brand-50`}>
+            <button
+              type="button"
+              onClick={arreter}
+              onFocus={() => { focusSurArreter.current = true }}
+              onBlur={() => { focusSurArreter.current = false }}
+              className={`${BOUTON} border-line bg-surface text-ink hover:bg-brand-50`}
+            >
               Arrêter
             </button>
           )}
@@ -288,14 +271,19 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
             {horsBurkina(trouvee) && (
               <p className="text-sm font-medium text-warn">{HORS_BURKINA}</p>
             )}
-            <button
-              type="button"
-              onClick={enregistrer}
-              disabled={!enLigne || envoi}
-              className={`${BOUTON} border-brand-500 bg-brand-500 text-white hover:bg-brand-600`}
-            >
-              {envoi ? '…' : 'Enregistrer cette position'}
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={enregistrer}
+                disabled={!enLigne || envoi}
+                className={`${BOUTON} border-brand-500 bg-brand-500 text-white hover:bg-brand-600`}
+              >
+                {envoi ? '…' : 'Enregistrer cette position'}
+              </button>
+              <button type="button" onClick={annuler} disabled={envoi} className={`${BOUTON} border-line bg-surface text-ink hover:bg-brand-50`}>
+                Annuler
+              </button>
+            </div>
           </div>
         )}
 
