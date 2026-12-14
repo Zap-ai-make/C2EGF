@@ -202,9 +202,12 @@ pèse presque rien sur le quota du §5.
 1. **Un soir, seule** (§1, §5) :
    `npx firebase deploy --only "functions:creerBoutique"`.
 2. **Une sonde, sur elle seule** :
-   `curl -X OPTIONS https://us-central1-c2egf-b0b5a.cloudfunctions.net/creerBoutique -H "Origin: https://c2egf.vercel.app" -H "Access-Control-Request-Method: POST"`.
+   `curl.exe -X OPTIONS https://us-central1-c2egf-b0b5a.cloudfunctions.net/creerBoutique -H "Origin: https://c2egf.vercel.app" -H "Access-Control-Request-Method: POST"`.
    `204` : prête. `403` : la création a buté sur le quota, le remède est au §6,
    avec le nom `creerboutique`.
+   ⚠ **`curl.exe`, pas `curl`**, dans Windows PowerShell : `curl` y est un alias
+   d'`Invoke-WebRequest`, qui refuse `-H "Origin: …"` (« Impossible de lier le
+   paramètre Headers »). Vécu le 2026-12-14. `curl.exe` marche aussi dans Git Bash.
 3. **Le front ensuite.** Dans l'autre ordre, rien ne casse : le bouton répond que la
    création n'a pas abouti.
 
@@ -251,7 +254,7 @@ Chaque geste ci-dessous est humain, et l'ordre compte.
    npx firebase deploy --only "functions:genererCodeLiaison,functions:pointEntreeOxygen" --project production
    ```
 4. **Deux sondes, pas plus** (chaque sonde occupe une instance) :
-   - `curl -X OPTIONS https://us-central1-c2egf-b0b5a.cloudfunctions.net/genererCodeLiaison -H "Origin: https://c2egf.vercel.app" -H "Access-Control-Request-Method: POST"`
+   - `curl.exe -X OPTIONS https://us-central1-c2egf-b0b5a.cloudfunctions.net/genererCodeLiaison -H "Origin: https://c2egf.vercel.app" -H "Access-Control-Request-Method: POST"`
      doit répondre `204`. Un `403` renvoie au §6, avec le service `generercodeliaison`.
    - `curl -s -o /dev/null -w "%{http_code}" -X POST https://us-central1-c2egf-b0b5a.cloudfunctions.net/pointEntreeOxygen -H "Content-Type: application/json" -d "{\"action\":\"rechercher\",\"identifiant\":\"0000000\"}"`
      doit répondre **`403`**. Ici, 403 est la bonne réponse : sans jeton, Google
@@ -369,7 +372,7 @@ désormais `sims`, `identifiantsAgent` et `autresNumerosPersonnels`.
    npx firebase deploy --only "functions:commandeSim,functions:majAnnuaireClients" --project production
    ```
 3. **Une sonde, sur `commandeSim` seule** :
-   `curl -X OPTIONS https://us-central1-c2egf-b0b5a.cloudfunctions.net/commandeSim -H "Origin: https://c2egf.vercel.app" -H "Access-Control-Request-Method: POST"`.
+   `curl.exe -X OPTIONS https://us-central1-c2egf-b0b5a.cloudfunctions.net/commandeSim -H "Origin: https://c2egf.vercel.app" -H "Access-Control-Request-Method: POST"`.
    `204` : prête. `403` : le remède est au §6, avec le nom `commandesim`.
 4. **Le front ensuite**, puis **recharger tous les postes caisse**. Un poste qui
    n'est pas rechargé ne voit que la SIM principale d'une fiche.
@@ -634,7 +637,7 @@ function et lit `jetonsPosition`) :
    C'est une function NOUVELLE : une de plus sur le quota CPU (us-central1,
    une instance, `gcf_gen1`, comme `commandeSim`).
 3. **Une sonde, sur elle seule** :
-   `curl -X OPTIONS https://us-central1-c2egf-b0b5a.cloudfunctions.net/positionParTelephone -H "Origin: https://c2egf.vercel.app" -H "Access-Control-Request-Method: POST"`.
+   `curl.exe -X OPTIONS https://us-central1-c2egf-b0b5a.cloudfunctions.net/positionParTelephone -H "Origin: https://c2egf.vercel.app" -H "Access-Control-Request-Method: POST"`.
    `204` : prête. `403` : la création a buté sur le quota, le remède est au §6,
    avec le nom `positionpartelephone`. Le téléphone l'appelle sans compte :
    fermée, sa page dirait seulement « Cette opération demande une connexion
