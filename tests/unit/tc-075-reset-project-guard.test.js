@@ -267,3 +267,32 @@ describe('TC-075 — resolveResetProject', () => {
     })
   })
 })
+
+// Relecture du lot E2, m1 : un script qui a son propre verrou le nomme dans le
+// refus. Sans quoi le refus réclamait la variable de la remise à zéro, qui ne
+// déverrouille pas cette opération.
+describe('TC-075 — le refus nomme le verrou de l’opération', () => {
+  const refus = (options) => {
+    try {
+      resolveResetProject({ serviceAccount: sa(PROD), envProjectId: undefined, execute: true, allowProductionFlag: true, ...options })
+    } catch (e) {
+      return e
+    }
+    throw new Error('Aucun refus')
+  }
+
+  it('Cas 16 : par défaut, la remise à zéro et sa variable, comme avant', () => {
+    const e = refus({})
+    expect(e.code).toBe('PRODUCTION_RESET_NOT_UNLOCKED')
+    expect(e.message).toMatch(/^Remise à zéro en PRODUCTION/)
+    expect(e.message).toContain("AKAYIS_ALLOW_PRODUCTION_RESET='true'")
+  })
+
+  it('Cas 17 : une opération et sa variable nommées', () => {
+    const e = refus({ operation: 'Effacement des codes de retrait', variable: 'AKAYIS_ALLOW_EFFACER_CODES' })
+    expect(e.code).toBe('PRODUCTION_RESET_NOT_UNLOCKED')
+    expect(e.message).toMatch(/^Effacement des codes de retrait en PRODUCTION/)
+    expect(e.message).toContain("AKAYIS_ALLOW_EFFACER_CODES='true'")
+    expect(e.message).not.toContain('AKAYIS_ALLOW_PRODUCTION_RESET')
+  })
+})

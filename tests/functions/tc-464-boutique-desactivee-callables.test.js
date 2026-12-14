@@ -112,6 +112,36 @@ describe('TC-464 — une boutique désactivée et les callables', () => {
     expect(await ouvrirMesure()).toHaveProperty('jeton')
   })
 
+  // Relecture du lot E2, m4 : ce que le plan annonçait sans le tester.
+  it('[TC-464-07] commandeSim : un rejeu après la désactivation est refusé, sans rien écrire', async () => {
+    const geste = { commandeId: 'c-rejeu', action: 'ajouter', clientId: 'f1', simId: 's-rejeu', sim: { codeAgent: '4082399', numeroAgent: '', localite: '', agentCommercial: '' }, dateAjout: '14/12/2026' }
+    const envoyer = () => commandeSimHandler({ auth: { uid: 'u-a' }, data: geste }, { db, Timestamp, maintenant: () => T0, signalerSims: async () => {} })
+    await envoyer()
+    const avant = (await db.doc('globalClients/f1').get()).data()
+
+    await desactiver()
+    expect((await refus(envoyer()))?.code).toBe('STORE_INACTIVE')
+    expect((await db.doc('globalClients/f1').get()).data()).toEqual(avant)
+  })
+
+  it('[TC-464-08] commandeSim, deplacer : refusé, les deux fiches ne bougent pas', async () => {
+    await ajouterSim()
+    const source = (await db.doc('globalClients/f1').get()).data()
+    await db.doc('globalClients/f2').set({ ...FICHE, nom: 'KONÉ', prenom: 'Ali', codeAgent: '3981120', numeroAgent: '', orange: '3981120' })
+    const deplacer = () => commandeSimHandler(
+      { auth: { uid: 'u-a' }, data: { commandeId: 'c-dep', action: 'deplacer', clientId: 'f2', simId: 'n1', sourceId: 'f1', sourceSimId: source.sims[1].id, sim: {}, dateAjout: '14/12/2026' } },
+      { db, Timestamp, maintenant: () => T0, signalerSims: async () => {} },
+    )
+
+    await desactiver()
+    expect((await refus(deplacer()))?.code).toBe('STORE_INACTIVE')
+    expect((await db.doc('globalClients/f1').get()).data()).toEqual(source)
+    expect((await db.doc('globalClients/f2').get()).data().sims).toBeUndefined()
+
+    await db.doc('stores/store-a').update({ active: true })
+    expect(await deplacer()).toMatchObject({ success: true })
+  })
+
   it('[TC-464-06] une boutique absente vaut une boutique désactivée', async () => {
     await db.doc('stores/store-a').delete()
     expect((await refus(ajouterSim()))?.code).toBe('STORE_INACTIVE')

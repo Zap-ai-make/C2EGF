@@ -86,6 +86,17 @@ describe('TC-463 — une boutique désactivée et la base clients', () => {
     await assertSucceeds(deleteDoc(doc(fs('u-a'), 'globalClients', 'fiche-a')))
   })
 
+  // Relecture du lot E2, m4. `lastLogin` passe par `hasProfile() || isActiveUser()` :
+  // la caissière (`member`) d'une boutique désactivée est refusée ; le compte
+  // boutique passe encore par `isActiveUser()`, qui ne lit pas la boutique. Le
+  // front ne l'écrit qu'après une connexion réussie, que les règles refusent
+  // déjà à une boutique désactivée (`stores/{id}` illisible).
+  it('[TC-463-06] lastLogin d’une boutique désactivée : la caissière refusée, le compte boutique accepté', async () => {
+    await assertFails(updateDoc(doc(fs('u-b-caisse'), 'users', 'u-b-caisse'), { lastLogin: new Date() }))
+    await assertSucceeds(updateDoc(doc(fs('u-b'), 'users', 'u-b'), { lastLogin: new Date() }))
+    await assertSucceeds(updateDoc(doc(fs('u-a'), 'users', 'u-a'), { lastLogin: new Date() }))
+  })
+
   it('[TC-463-05] un compte dont la boutique n’existe pas ne lit rien', async () => {
     await assertFails(getDoc(doc(fs('u-sans-boutique'), 'globalClients', 'fiche-a')))
     await assertFails(getDoc(doc(fs('u-sans-boutique'), 'annuaireClients', '00')))

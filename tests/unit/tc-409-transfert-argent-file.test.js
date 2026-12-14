@@ -116,3 +116,29 @@ describe('TC-409 — la liste des envois', () => {
       .toMatch(/^Annulation : Retrait de 75\s000 FCFA$/)
   })
 })
+
+// Relecture du lot E2, m3 : la projection a la forme que le serveur donnera,
+// et le serveur efface le code de retrait d'une ligne close (SEC-21).
+describe('TC-409 — le code de retrait hors ligne', () => {
+  const CODE = 'MTCN 4455667788'
+  const avecCode = { ...serveur, codeTransfert: CODE }
+
+  it('[TC-409-07] en cours, la ligne garde son code ; soldée hors ligne, l’historique ne l’a plus', () => {
+    const t1 = tranche('t-1', 'ta-1', 25_000, resumeTransfert(avecCode))
+    expect(appliquerFile([avecCode], [], [t1]).nonTerminees[0].codeTransfert).toBe(CODE)
+
+    const t2 = tranche('t-2', 'ta-1', 50_000, resumeTransfert(avecCode))
+    const { historique } = appliquerFile([avecCode], [], [t1, t2])
+    expect(historique[0]).toMatchObject({ id: 'ta-1', statut: 'Validée', nomClient: 'OUEDRAOGO Paul' })
+    expect(historique[0]).not.toHaveProperty('codeTransfert')
+  })
+
+  it('[TC-409-08] annulée hors ligne, en cours ou déjà validée : la corbeille n’a plus le code', () => {
+    const depuisEnCours = op('a-1', { action: 'trashMoneyTransfer', draftId: 'ta-1' }, { charge: { avant: resumeTransfert(avecCode) } })
+    expect(appliquerFile([avecCode], [], [depuisEnCours]).historique[0]).not.toHaveProperty('codeTransfert')
+
+    const validee = { ...avecCode, statut: 'Validée', montantTraite: 75_000, resteATraiter: 0 }
+    const depuisHistorique = op('a-2', { action: 'trashMoneyTransfer', historyId: 'ta-1' }, { charge: { avant: resumeTransfert(validee) } })
+    expect(appliquerFile([], [validee], [depuisHistorique]).historique[0]).not.toHaveProperty('codeTransfert')
+  })
+})

@@ -43,8 +43,14 @@ export const PRODUCTION_PROJECT_ID = 'c2egf-b0b5a'
  *   envProjectId: string|undefined,
  *   execute: boolean,
  *   allowProductionFlag: boolean,
- *   envAllowProductionReset: string|undefined
+ *   envAllowProductionReset: string|undefined,
+ *   operation?: string,
+ *   variable?: string
  * }} opts
+ *
+ * `operation` et `variable` : ce que le refus nomme. Un script qui a son propre
+ * verrou passe le nom de sa variable, sans quoi le refus réclamerait celle de
+ * la remise à zéro, qui ne le déverrouille pas.
  * @returns {{ projectId: string, isProduction: boolean }}
  * @throws {AssertFirebaseProjectError}
  */
@@ -54,6 +60,8 @@ export function resolveResetProject({
   execute,
   allowProductionFlag = false,
   envAllowProductionReset = undefined,
+  operation = 'Remise à zéro',
+  variable = 'AKAYIS_ALLOW_PRODUCTION_RESET',
 }) {
   let projectId
 
@@ -79,11 +87,11 @@ export function resolveResetProject({
   if (isProduction) {
     const missing = []
     if (!allowProductionFlag) missing.push('le flag --allow-production')
-    if (envAllowProductionReset !== 'true') missing.push("la variable AKAYIS_ALLOW_PRODUCTION_RESET='true'")
+    if (envAllowProductionReset !== 'true') missing.push(`la variable ${variable}='true'`)
     if (missing.length > 0) {
       throw new AssertFirebaseProjectError(
         'PRODUCTION_RESET_NOT_UNLOCKED',
-        `Remise à zéro en PRODUCTION (${PRODUCTION_PROJECT_ID}) bloquée. ` +
+        `${operation} en PRODUCTION (${PRODUCTION_PROJECT_ID}) bloquée. ` +
         `Manque : ${missing.join(' et ')}. ` +
         'La confirmation interactive du projectId sera également exigée.'
       )

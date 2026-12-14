@@ -76,6 +76,8 @@ try {
     execute,
     allowProductionFlag,
     envAllowProductionReset: process.env.AKAYIS_ALLOW_EFFACER_CODES,
+    operation: 'Effacement des codes de retrait',
+    variable: 'AKAYIS_ALLOW_EFFACER_CODES',
   }))
 } catch (error) {
   echouerAvecAide(`Projet refusé : ${error.message}`)
@@ -83,6 +85,15 @@ try {
 
 if (!isProduction && !projectId.startsWith('demo-')) {
   echouer(`Projet refusé : « ${projectId} ».\nCe script ne touche que la production de ce dépôt ou un projet demo-*.`)
+}
+
+// Un émulateur resté dans le shell : le script lirait et écrirait l'émulateur
+// en s'annonçant « PRODUCTION », et dirait « Reste : 0 » de la mauvaise base.
+if (isProduction && process.env.FIRESTORE_EMULATOR_HOST) {
+  echouer(
+    'REFUS : FIRESTORE_EMULATOR_HOST est défini, et le projet est la PRODUCTION.\n'
+    + 'Fermer ce terminal, ou retirer la variable, avant de relancer.',
+  )
 }
 
 // ── Verrou 4 : la confirmation au clavier ───────────────────────────────────
@@ -110,11 +121,22 @@ console.log(`Projet : ${projectId}${isProduction ? '  (PRODUCTION)' : ''}`)
 console.log(`Mode   : ${execute ? '⚠ EXECUTE — les codes vont être effacés' : 'aperçu (aucune écriture)'}`)
 
 // ── Lecture : boutique par boutique ─────────────────────────────────────────
+/**
+ * Les boutiques : leurs fiches `stores`, plus les dossiers `clients/{id}` sans
+ * fiche, comme `resetDataToZero.mjs` (relecture du lot E2, m1). Sans eux, leurs
+ * lignes garderaient leur code, et la relecture finale dirait « Reste : 0 ».
+ */
+async function lesBoutiques() {
+  const [fiches, dossiers] = await Promise.all([db.collection('stores').get(), db.collection('clients').listDocuments()])
+  const noms = new Map(fiches.docs.map((d) => [d.id, d.data()?.name ?? d.id]))
+  for (const dossier of dossiers) if (!noms.has(dossier.id)) noms.set(dossier.id, `${dossier.id}, sans fiche`)
+  return [...noms].map(([id, nom]) => ({ id, nom }))
+}
+
 /** Les documents qui gardent un code, avec les champs à effacer. */
 async function aEffacer() {
-  const boutiques = (await db.collection('stores').get()).docs
   const parBoutique = []
-  for (const boutique of boutiques) {
+  for (const boutique of await lesBoutiques()) {
     const base = `clients/${boutique.id}`
     const [lignes, journaux] = await Promise.all([
       db.collection(`${base}/history`).where('type', '==', TYPE_TRANSFERT_ARGENT).get(),
@@ -125,7 +147,7 @@ async function aEffacer() {
       .filter((d) => d.champs.length > 0)
     parBoutique.push({
       storeId: boutique.id,
-      nom: boutique.data()?.name ?? boutique.id,
+      nom: boutique.nom,
       lignes: garder(lignes.docs, champsLigne),
       journaux: garder(journaux.docs, champsJournal),
     })

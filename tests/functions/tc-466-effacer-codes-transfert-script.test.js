@@ -89,6 +89,42 @@ describe('TC-466-E — le script des codes de retrait', () => {
     expect(lancer().sortie).toMatch(/0 ligne/)
   }, 90_000)
 
+  // Relecture du lot E2, m1.
+  it('[TC-466-E4] une boutique sans fiche `stores` est lue aussi', async () => {
+    await db.doc('clients/orpheline/history/vieille').set(transfert('Validée'))
+    expect(lancer().sortie).toMatch(/3 ligne/)
+
+    expect(lancer('--execute').code).toBe(0)
+    const ligne = (await db.doc('clients/orpheline/history/vieille').get()).data()
+    expect(ligne).not.toHaveProperty('codeTransfert')
+    expect(ligne.nomClient).toBe('DIALLO Awa')
+  }, 90_000)
+
+  // ⚠ Ces deux cas nomment la production sans rien pouvoir y faire : aucun
+  //   identifiant, l'émulateur de test dans l'environnement, et le refus tombe
+  //   avant toute lecture.
+  const versLaProduction = (...options) => {
+    const env = { ...process.env, GCLOUD_PROJECT: 'c2egf-b0b5a' }
+    delete env.GOOGLE_APPLICATION_CREDENTIALS
+    delete env.AKAYIS_ALLOW_EFFACER_CODES
+    const r = spawnSync(process.execPath, ['scripts/effacerCodesTransfert.mjs', ...options], { env, encoding: 'utf8', timeout: 60_000 })
+    return { code: r.status, sortie: `${r.stdout}${r.stderr}` }
+  }
+
+  it('[TC-466-E5] la production avec un émulateur resté dans le shell est refusée, même en aperçu', () => {
+    const { code, sortie } = versLaProduction()
+    expect(code).toBe(1)
+    expect(sortie).toContain('FIRESTORE_EMULATOR_HOST')
+    expect(sortie).not.toContain('Total')
+  }, 90_000)
+
+  it('[TC-466-E6] sans son verrou, le refus nomme AKAYIS_ALLOW_EFFACER_CODES, pas celui de la remise à zéro', () => {
+    const { code, sortie } = versLaProduction('--execute', '--allow-production')
+    expect(code).toBe(1)
+    expect(sortie).toContain("AKAYIS_ALLOW_EFFACER_CODES='true'")
+    expect(sortie).not.toContain('AKAYIS_ALLOW_PRODUCTION_RESET')
+  }, 90_000)
+
   it('[TC-466-E3] un projet qui n’est ni la production ni un demo-* est refusé', () => {
     const env = { ...process.env, GCLOUD_PROJECT: 'un-autre-projet' }
     delete env.GOOGLE_APPLICATION_CREDENTIALS
