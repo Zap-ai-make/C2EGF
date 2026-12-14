@@ -75,7 +75,7 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
 
   // Figées à l'ouverture : voir l'en-tête.
   const [depart] = useState(() => personneDe(fiche))
-  const [simsDepart] = useState(() => simsDe(fiche))
+  const [simsDepart, setSimsDepart] = useState(() => simsDe(fiche))
   // ⚠ LA CARTE D'UNE FICHE SANS CODE NI NUMÉRO N'EST PAS UNE SIM (plan 7). La
   //   remplir AJOUTE la première SIM de la fiche ; « modifier principale »
   //   serait refusé dès qu'une SIM a été déplacée ici entre-temps, la fiche
@@ -204,15 +204,31 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
     setEnCours(true)
     setErreur(null)
     try {
-      const changes = personneChangee(personne, depart)
-      if (Object.keys(changes).length > 0) await editClient(fiche.id, changes)
+      // ⚠ LES SIM D'ABORD, LA PERSONNE ENSUITE (audit du 14 décembre, BUG-14).
+      //   Les SIM partent par la file, sans attendre le réseau ; la personne
+      //   s'écrit en direct, et l'attendre d'abord bloquait tout hors ligne.
+      //   Une SIM partie devient la nouvelle référence : un second
+      //   « Enregistrer » ne la renvoie pas.
+      let parties = 0
       for (const sim of sims) {
         const geste = gesteDe(sim)
-        if (geste) await commandeSim(geste)
+        if (geste) { await commandeSim(geste); parties += 1 }
       }
       for (const nouvelle of nouvelles) {
         if (CHAMPS_SIM.every((c) => !nouvelle[c].trim())) continue
         await commandeSim({ action: 'ajouter', clientId: fiche.id, sim: champsDeSim(nouvelle) })
+        parties += 1
+      }
+      setSimsDepart(sims)
+      setNouvelles([])
+
+      const changes = personneChangee(personne, depart)
+      if (Object.keys(changes).length > 0) {
+        if (!navigator.onLine) {
+          setErreur(`${parties > 0 ? 'SIM enregistrées. ' : ''}Nom et numéros : connexion nécessaire.`)
+          return
+        }
+        await editClient(fiche.id, changes)
       }
       onFermer()
     } catch (err) {

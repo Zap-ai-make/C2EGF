@@ -203,3 +203,76 @@ describe('TC-431 — la création', () => {
     expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('autresNumerosPersonnels')
   })
 })
+
+// Audit du 14 décembre, BUG-14 : la caissière n'attend jamais le réseau. Les SIM
+// partent par la file ; la personne, écrite en direct, demande la connexion.
+describe('TC-431 — hors ligne', () => {
+  const reseau = (enLigne) => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => enLigne })
+  beforeEach(() => reseau(true))
+
+  it('[TC-431-15] en ligne, les SIM partent avant la personne', async () => {
+    const onFermer = vi.fn()
+    monter({ onFermer })
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'TRAORE' } })
+    taper(groupes()[1], 'Localité', 'Kossodo')
+    enregistrer()
+    await waitFor(() => expect(onFermer).toHaveBeenCalled())
+    expect(commandeSim.mock.invocationCallOrder[0]).toBeLessThan(editClient.mock.invocationCallOrder[0])
+  })
+
+  it('[TC-431-16] hors ligne, nom et SIM changés : la SIM part, la personne attend, la fenêtre le dit et reste ouverte', async () => {
+    reseau(false)
+    const onFermer = vi.fn()
+    monter({ onFermer })
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'TRAORE' } })
+    taper(groupes()[1], 'Localité', 'Kossodo')
+    enregistrer()
+    expect(await screen.findByText(/Nom et numéros : connexion nécessaire\./)).toBeInTheDocument()
+    expect(commandeSim).toHaveBeenCalledWith({ action: 'modifier', clientId: 'f1', simId: 's2', sim: { localite: 'Kossodo' } })
+    expect(editClient).not.toHaveBeenCalled()
+    expect(onFermer).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeEnabled()
+  })
+
+  it('[TC-431-17] revenu en ligne, « Enregistrer » écrit la personne sans renvoyer la SIM', async () => {
+    reseau(false)
+    const onFermer = vi.fn()
+    monter({ onFermer })
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'TRAORE' } })
+    taper(groupes()[1], 'Localité', 'Kossodo')
+    fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une SIM' }))
+    taper(groupes()[2], 'Code agent', '4099001')
+    enregistrer()
+    await screen.findByText(/Nom et numéros : connexion nécessaire\./)
+    expect(commandeSim).toHaveBeenCalledTimes(2)
+
+    reseau(true)
+    enregistrer()
+    await waitFor(() => expect(onFermer).toHaveBeenCalled())
+    expect(editClient).toHaveBeenCalledWith('f1', { nom: 'TRAORE' })
+    expect(commandeSim).toHaveBeenCalledTimes(2)
+  })
+
+  it('[TC-431-18] hors ligne, la SIM seule : elle part et la fenêtre se ferme', async () => {
+    reseau(false)
+    const onFermer = vi.fn()
+    monter({ onFermer })
+    taper(groupes()[1], 'Localité', 'Kossodo')
+    enregistrer()
+    await waitFor(() => expect(onFermer).toHaveBeenCalled())
+    expect(editClient).not.toHaveBeenCalled()
+  })
+})
+
+describe('TC-431 — hors ligne, la personne seule', () => {
+  it('[TC-431-19] hors ligne, le nom seul : rien ne part, la fenêtre le dit sans parler des SIM', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
+    monter()
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'TRAORE' } })
+    enregistrer()
+    expect(await screen.findByText('Nom et numéros : connexion nécessaire.')).toBeInTheDocument()
+    expect(editClient).not.toHaveBeenCalled()
+    expect(commandeSim).not.toHaveBeenCalled()
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true })
+  })
+})
