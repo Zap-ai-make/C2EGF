@@ -1301,3 +1301,315 @@ Demande de l'utilisateur, convenue avec la session Oxygen : après une déconnex
 - **Relecture de sécurité automatique (même jour)** : `lireActivite` sert aussi une liaison fermée, qui relit son passé (règle 5). Elle aurait reçu le nom ACTUEL de la fiche, qui a pu changer de main depuis. Corrigé avant tout déploiement : le nom n'est rendu qu'à une liaison active (`finLe` vide).
 - **Tests** : TC-377-44 (première page, fiche corrigée après la liaison), 45 (pas de nom avec curseur ; vérifié en le faisant échouer), 46 (champ vide, fiche disparue), 47 (liaison fermée : le passé, pas le nom).
 - **À déployer, sur décision de l'utilisateur** : `pointEntreeOxygen` seule (`docs/deployer-les-functions.md` §8.3). L'ordre avec Oxygen est libre.
+
+## 12. Audit complet — 14 décembre 2026
+
+Branche `feat/espace-patron`, HEAD `f9d7c38` : la production, plus une note de déploiement locale. L'audit n'a modifié aucun fichier suivi, sauf ce bilan.
+
+**Le périmètre.** Depuis l'audit complet du 18 novembre (`3b397e3`), il y a eu 143 commits. Ils ont touché 114 fichiers dans `src`, `functions/src`, `config`, `scripts`, `firestore.rules`, `firestore.indexes.json` et `vercel.json` : 8 571 lignes ajoutées, 1 063 retirées. Ces commits portent :
+- les transferts d'argent ;
+- le remboursement depuis l'app Oxygen et la SIM qui paie ;
+- la fiche à plusieurs SIM (`commandeSim`), avec les SIM poussées à Oxygen ;
+- la mise en commun des tranches de règlement (`tranche.js`) ;
+- la position de la boutique, sa carte et la mesure par téléphone (`positionParTelephone`, page publique `/position/:jeton`).
+
+**La méthode** est celle d'`ADOPTION.md`, en trois passes : sécurité, cinq piliers, interface.
+- **Relecture.** Cinq relecteurs indépendants (Opus), en lecture seule et en parallèle, ont chacun pris un angle :
+  - la sécurité ;
+  - la logique métier et l'argent ;
+  - le front React ;
+  - l'interface et l'accessibilité ;
+  - les erreurs avalées et la résilience.
+
+  Chaque constat important a ensuite été relu dans le code par l'auteur du bilan. Les contrôles mécaniques ont tourné en même temps.
+- **Hors du périmètre.** Aucun déploiement, aucun accès à la console, aucune lecture ni écriture en production. Les émulateurs ont tourné sur des projets `demo-*`, sur un port à part (8180).
+- **Tests de règles.** Les 24 fichiers de tests de règles écrits avant le 13 décembre n'ont pas tourné : ils visent le port 8080 en dur, celui de l'émulateur de développement de l'utilisateur. Voir QUA-10.
+
+### Synthèse
+
+**Le socle tient toujours.**
+- **Règles.** Les nouveaux blocs sont fermés aux navigateurs : `sims`, `identifiantsAgent`, `anciennesFiches`, `journalSims`, `demandesAgent` et `jetonsPosition`. Avec deux boutiques, il n'y a aucune nouvelle lecture croisée.
+- **Point d'entrée Oxygen.** Il reste réservé à son compte de service. Ce qui sort vers Oxygen passe par des listes blanches : la position se limite à `{ lat, lng }`, et les transferts d'argent sont exclus.
+- **Commandes.**
+  - Elles relisent le profil et la boutique dans leur transaction, valident chaque entrée par liste blanche, journalisent chaque mouvement d'argent avec les soldes avant et après, et se rejouent par `commandeId`.
+  - `tranche.js` fait exactement ce que faisait `addTransactionPayment` le 18 novembre.
+  - Le remboursement depuis Oxygen revérifie le reste à l'acceptation.
+  - Le Total caisse exclut, comme décidé, l'argent du siège et le reste des transferts.
+- **Hygiène.**
+  - Aucune signature de secret dans 2 995 blobs Git.
+  - Aucun HTML brut, et tous les liens externes portent `rel="noopener noreferrer"`.
+  - La CSP ne s'est ouverte qu'aux tuiles OpenStreetMap, avec `geolocation=(self)`.
+  - Leaflet et `qrcode` ne chargent qu'avec le Profil.
+
+**Ce qui inquiète.** Aucun constat critique, mais quatre défauts touchent l'argent. Tous sont rares, et tous sont silencieux :
+- **BUG-10** : une saisie renvoyée par la file, après que sa ligne a été soldée ou annulée ailleurs, est appliquée une seconde fois. Deux relecteurs l'ont trouvé indépendamment.
+- **BUG-11** : corriger une ligne réglée en deux modes la revalide tout entière dans le dernier mode.
+- **BUG-12** : une panne passagère d'un règlement devient un refus définitif, sans trace au serveur.
+- **BUG-13** : un règlement parti en retard est daté de sa réception. La décision G4 n° 3 n'est pas tenue pour les règlements.
+
+**Les autres constats importants :**
+- **SEC-18** : une boutique désactivée garde la base clients et les gestes sur les SIM.
+- **SEC-19** : `check:audit` est rouge. De nouveaux avis touchent `react-router`, `websocket-driver` et `cross-spawn` ; aucun n'est exploitable ici.
+- **BUG-14** : hors ligne, « Modifier la fiche » perd les SIM avec le nom.
+- **UI-07** : Échap sur la confirmation d'une transaction ferme toute la saisie.
+
+S'y ajoutent une quinzaine de constats mineurs, et six points qui attendent une décision de l'utilisateur.
+
+### Vérifications exécutées
+
+| Contrôle | Résultat |
+|---|---|
+| `check:generated` · `check:secrets` · `lint` | Réussis |
+| `check:audit` | **Échoue.** Racine : `react-router` 7.18.4 (2 avis hauts), `websocket-driver` 0.7.5 (1 critique, 7 hauts). `functions` : les mêmes `websocket-driver`, plus `cross-spawn` 7.0.6 (1 critique, 2 hauts). Voir SEC-19 |
+| `npm run build` | `index` **440,64 kB**, gzip 138,61 (426,78 le 18 novembre) ; `jsx-runtime` partagé **682,93 kB**, gzip 205,26 ; `Profil` 202,45 kB, avec Leaflet et qrcode ; `MesurePosition` 2,32 kB ; `Dashboard` 393,39 kB ; xlsx 491,98 kB ; `PanneauAssistant` 115,66 kB. Rolldown avertit d'un morceau de plus de 500 kB |
+| `test:unit` | **170 fichiers, 3 672 tests ; 1 échec sous charge** : GE-02 (TC-206), vert seul (33/33). Voir QUA-11 |
+| `test:components` | **98 fichiers, 1 149 tests réussis** |
+| Functions, `demo-akayis-test` (port 8180) | **51 fichiers, 877 tests réussis** (683 le 18 novembre) |
+| Règle `jetonsPosition` (port 8180) | **4 tests réussis** |
+| `audit/reproduce-rules.mjs` (port 8180) | **6 scénarios fermés** (SEC-01 à SEC-05) |
+| Règles, les 24 autres fichiers | **Non lancés** : port 8080 en dur (QUA-10) |
+| Intégration et functions de bout en bout | **Non lancés** : ports 8080 et 9099 en dur, ou besoin de l'émulateur des functions |
+| `audit/scan-secrets.mjs` | **2 995 blobs texte Git examinés, aucune signature** |
+| `audit/inventory.mjs` | 883 fichiers suivis (763) ; 395 fichiers source (362) ; 70 250 lignes (62 795). **186 fenêtres identiques** (44). Parmi elles, 136 entre les deux `simsFiche.js`, jumeaux voulus et tenus par TC-424, et 7 entre `EnvoiSiegeMenu` et `TrancheTransfertMenu` |
+| `npm outdated` | Aucun retard majeur sur les dépendances d'exécution. `firebase` 13.1 → 13.5, `firebase-admin` 14.5 → 14.6, `react-router-dom` 7.18.4 → 7.18.7 (voir SEC-19) |
+| Production | Bundle et en-têtes lus le 14 décembre : `MesurePosition-*.js` présent, `geolocation=(self)`, `tile.openstreetmap.org` dans la CSP. Sonde `OPTIONS` sur `positionParTelephone` : 204 |
+
+### BUG-10 — Une saisie renvoyée après que sa ligne a quitté les non terminées est appliquée deux fois
+
+**IMPORTANT · effort M · vérifié dans le code · trouvé par deux relecteurs.**
+
+- **Où.** `functions/src/storeTransactions/storeTransactionCommand.js`, dans les gardes de rejeu de :
+  - `add` (vers la ligne 728) ;
+  - `addSiegeRepayment` (vers 1230) ;
+  - `addMoneyTransfer` (vers 1382).
+- **Le défaut.** La garde ne lit que `drafts/{commandeId}`, ou `history/{commandeId}` pour une ligne validée d'un geste. Or une ligne réglée en entier passe dans `history/{même id}`, et une ligne annulée, rouverte ou corrigée part sous un autre identifiant. Un renvoi arrivé ensuite ne trouve plus rien : il recrée la ligne et rejoue l'impact sur les soldes.
+- **Scénario.**
+  1. Le poste 1 saisit un dépôt à crédit de 100 000. Le serveur l'écrit, mais la réponse se perd.
+  2. Le poste 2 encaisse la ligne en entier. On aboutit au même point si la caissière accepte un remboursement Oxygen, qui ne passe pas par la file.
+  3. Le poste 1 renvoie sa saisie : le stock perd encore 100 000. Un crédit déjà payé réapparaît dans les Non Terminées, et chez Oxygen.
+- **Ancienneté.** Le défaut date du lot G3a pour `add` et `addSiegeRepayment` ; `addMoneyTransfer` le recopie. TC-405-12 ne rejoue jamais la saisie après le passage de la ligne à l'historique.
+- **Correction.** Le journal de la commande prend un identifiant fixe, `auditLogs/cmd_{commandeId}`, et la garde le lit à la place de la ligne. Ce journal ne bouge jamais. Cette lecture remplace la lecture actuelle : aucune lecture ni écriture de plus, ce qui respecte la décision G4 n° 2 (pas de lecture supplémentaire à chaque saisie).
+- **Tests rouges d'abord.**
+  - Rejouer la saisie à la fin de TC-405-12.
+  - Rejouer `add` après un encaissement complet, puis après une annulation.
+
+### BUG-11 — Corriger une ligne réglée en deux modes la revalide tout entière dans le dernier mode
+
+**IMPORTANT · effort S pour refuser, M pour rejouer réseau par réseau · vérifié dans le code.**
+
+- **Où.**
+  - `correctHistory` (vers la ligne 1051) défait l'impact réseau par réseau (`reverseHistoryTransactionImpact`, `settlementSummary.netByNetwork`).
+  - `validationDuBrouillon` réapplique ensuite tout le montant dans `history.paymentMethod`, c'est-à-dire le mode de la dernière tranche.
+  - Le même chemin passe par `reopenHistory` puis `validateDraft`.
+  - La nouvelle ligne perd aussi `settlementSummary` et `reglements`.
+- **Scénario.**
+  1. Un crédit de 100 000 est remboursé en deux fois : 40 000 en espèces au comptoir, puis 60 000 en Orange Money depuis Oxygen.
+  2. Le gérant corrige seulement le code de la ligne.
+  3. La ligne devient « 100 000 Encaissé par Orange Money » : le stock gagne 40 000 et les espèces en perdent 40 000.
+  4. Le Total caisse ne bouge pas, mais le livre est faux. S'il reste moins de 40 000 en espèces, la correction est même refusée (« liquidité insuffisante »).
+- **Ancienneté.** Le défaut date du lot G4a, et le remboursement depuis l'app en fait un chemin prévu. TC-358 compare le geste unique à l'enchaînement, mais ne vérifie pas les soldes.
+- **Correction minimale.** Refuser au serveur, et dans `raisonNonModifiable`, toute ligne réglée sur plus d'un réseau, avec le message : « Réglée en plusieurs modes : annulez puis ressaisissez. »
+
+### BUG-12 — Une panne passagère d'un règlement devient un refus définitif, sans trace
+
+**IMPORTANT · effort S · vérifié dans le code.**
+
+- **Où.**
+  - `functions/src/settlements/addTransactionPayment.js` (vers la ligne 178) et `addTransactionRefund.js` (vers 258) : toute erreur qui n'est pas métier devient `TRANSACTION_FAILED`, qu'il s'agisse d'une contention, d'un délai dépassé ou d'une indisponibilité. L'erreur d'origine n'est journalisée nulle part.
+  - `src/services/fileEnvoi.js`, `estRefusDefinitif` : tout code en majuscules y passe pour un refus définitif.
+- **Scénario.**
+  1. Au retour du réseau, deux postes vident leur file en même temps sur `networkBalances/current`, et une tranche tombe sur une contention.
+  2. La caissière lit « 1 opération refusée — La transaction a échoué. Veuillez réessayer. », avec un seul bouton : « Retirer ».
+  3. Si elle ne refait pas le geste, l'argent encaissé n'est pas enregistré, et rien n'apparaît dans Cloud Logging.
+- **Correction.**
+  - Front, déployable seul : `TRANSACTION_FAILED` devient une erreur à retenter, sous la même clé d'idempotence (test dans TC-352).
+  - Serveur : journaliser `err` avant de lever.
+  - Une vingtaine de commandes plus anciennes ont le même `catch` : transferts entre boutiques, collaborations, clôtures, demandes dealer. Elles ne passent pas par la file, donc pour elles seul le journal manque.
+
+### BUG-13 — Un règlement parti en retard est daté de sa réception
+
+**IMPORTANT · effort S · vérifié dans le code.**
+
+- **Où.**
+  - `src/services/settlementService.js` (vers la ligne 39) : `addTransactionPayment` ne transmet pas `ageMs`. Pourtant la file le lui passe (`envois.js`), et le serveur l'accepte (`instantDeLaCaisse`).
+  - TC-353 simule le service : il voit `ageMs` arriver au service, jamais sa perte.
+- **Effet.** La décision G4 n° 3 (« une opération partie en retard garde le jour où elle a eu lieu ») n'est pas tenue pour les règlements :
+  - un encaissement fait lundi soir hors ligne est daté de mardi, sans `recuLe` ;
+  - le délai moyen et l'attente sont faussés ;
+  - Oxygen montre la mauvaise date ;
+  - « Encaissé à … ? » peut s'afficher à tort, et pousser la caissière à rejeter un remboursement légitime.
+- **Correction.** Transmettre `ageMs` quand c'est un entier sûr, et le tester sans simuler le service, sur la charge passée à `httpsCallable`. Front seul.
+
+### SEC-18 — Une boutique désactivée garde la base clients et les gestes sur les SIM
+
+**IMPORTANT · effort S · vérifié dans le code, pas rejoué.**
+
+- **Où.**
+  - `firestore.rules`, `hasProfile()` (lignes 30 à 36) : contrairement à `isStoreMember`, elle ne relit pas `stores/{storeId}.active`. C'est elle qui garde `globalClients` et `annuaireClients`.
+  - `functions/src/clients/commandeSim.js` vérifie le profil actif et le rôle seulement ; la boutique n'est jamais lue.
+  - Même manque, plus ancien : `genererCodeLiaison`, `listClientHistory`, et `positionParTelephone` (`ouvrir`).
+- **Le défaut.** SEC-05 a fixé la règle : une boutique passée à `active: false` perd ses accès, même si ses comptes restent actifs. Les données propres à la boutique respectent cette règle. La fiche commune, l'annuaire et `commandeSim` ne la respectent pas.
+- **Scénario.** Un compte d'une boutique désactivée, qui appelle le SDK directement, peut encore :
+  - lire les 64 tranches de l'annuaire, soit environ 15 700 fiches avec numéro d'identité et numéro personnel ;
+  - modifier n'importe quelle fiche ;
+  - ajouter, déplacer ou effacer des SIM par `commandeSim`.
+- **Correction.**
+  - Ajouter la boutique active à `hasProfile()`. Cela coûte une lecture de règle de plus par requête, pas par document.
+  - Relire la boutique, dans la transaction, dans `commandeSim`, `genererCodeLiaison`, `listClientHistory` et `ouvrir`.
+  - Ajouter un test avec deux boutiques, dont une désactivée.
+
+### SEC-19 — `check:audit` est rouge
+
+**IMPORTANT, parce que la porte de qualité est fermée · effort S · exploitabilité faible, vérifiée.**
+
+- **`react-router` et `react-router-dom` 7.18.4** : deux avis hauts (GHSA-2rq8-3rm6-2w8f, GHSA-qhgm-jj2j-75wj), corrigés en 7.18.5. Ils visent le rendu serveur et le décodeur turbo-stream du mode framework. L'application, elle, utilise `BrowserRouter` en mode déclaratif, sans loader.
+- **`websocket-driver` 0.7.5** : huit avis, dont un critique (GHSA-v36f-rjg3-3v46), corrigés en 0.8.3.
+  - La version est épinglée par `overrides` dans `package.json` depuis `49ffeb3` (23 septembre).
+  - Elle est tirée par `faye-websocket`, donc par `@firebase/database`. Ni Realtime Database ni `getDatabase` ne sont utilisés, et le navigateur sert avec le WebSocket natif.
+  - `faye-websocket` 0.11.4 accepte `websocket-driver >= 0.5.1`.
+- **`cross-spawn` 7.0.6, dans `functions`** : un avis critique et deux hauts, qui ne visent que Windows. Le paquet vient de google-gax, par rimraf, glob et foreground-child. Les functions tournent sous Linux.
+- **Correction.** Un paquet par commit (`AGENTS.md`) :
+  1. `react-router-dom` en 7.18.5 ou plus ;
+  2. l'override `websocket-driver` en 0.8.3, à la racine et dans `functions` ;
+  3. `cross-spawn` en 7.1.1 ou plus.
+
+  Ce qui ne pourrait pas monter prend une exception datée et justifiée dans `scripts/auditWithExceptions.mjs`.
+
+### BUG-14 — Hors ligne, « Modifier la fiche » perd les SIM avec le nom
+
+**IMPORTANT · effort S · ordre des appels vérifié, comportement exact de Firestore probable.**
+
+- **Où.** `src/components/clients/ModifierFiche.jsx` (vers la ligne 207) : `enregistrer` attend `editClient` avant les `commandeSim`, qui passent par la file. `editClient` est une écriture directe : `getDoc` puis `updateDoc`, avec trois nouvelles tentatives.
+- **Ce qui se passe hors ligne.**
+  - Fiche absente du cache : `getDoc` échoue en `unavailable`, que `classifyError` ne range pas en erreur réseau. Après 7 à 10 s, la caissière lit « Une erreur inattendue s'est produite. », et ni le nom ni la SIM ne sont enregistrés.
+  - Fiche en cache : le bouton reste sur « Enregistrement… » jusqu'au retour du réseau.
+  - Les deux contredisent la règle « la caissière n'attend jamais le réseau ».
+- **Correction.**
+  - Envoyer d'abord les gestes sur les SIM, par la file, puis la personne.
+  - Hors ligne, si la personne a changé, dire « Nom et numéros : connexion nécessaire. » et enregistrer quand même les SIM.
+  - Ranger `unavailable` parmi les erreurs réseau.
+
+### UI-07 — Échap sur la confirmation d'une transaction ferme toute la saisie
+
+**IMPORTANT · effort S à M · vérifié dans le code.**
+
+- **Où.**
+  - `src/components/transactions/TransactionForm.jsx` (vers les lignes 684 à 718) : un calque fait main, sans rôle ni nom.
+  - `TransfertArgentForm.jsx` (vers 250 à 281) : `role="dialog"`, mais aucun focus géré.
+  - Les deux s'ouvrent dans le `Dialog` « Enregistrer une transaction » de `Transactions.jsx`, hors de sa pile.
+- **Effet.**
+  - Échap déclenche la fermeture du dialogue parent : le client, le montant, le réseau et le transfert sont perdus, sans brouillon.
+  - Le focus n'entre pas dans la confirmation, et Tab parcourt les champs cachés dessous.
+  - Un lecteur d'écran n'annonce rien.
+- **Pourquoi c'est important.** C'est le geste le plus fréquent de la caisse. Le défaut existait avant le 18 novembre dans `TransactionForm`, et `TransfertArgentForm` l'a recopié.
+- **Correction.** Un `Dialog` imbriqué : la pile ne ferme que la confirmation, et le focus revient au bouton.
+
+### Mineurs
+
+**Argent et données**
+
+- **BUG-15 — « Encaissé à … ? » ignore les tranches encore dans la file** (`src/utils/demandesAgent.js`, `encaisseApres`).
+  - Scénario : une tranche en espèces attend dans la file, et la caissière accepte une demande Orange Money du même montant. L'agent paie deux fois, puis la tranche en espèces est refusée.
+  - La fenêtre est étroite : la file part dès le retour du réseau.
+  - Correction : compter `reglementsEnAttente`, ou griser « Accepter » tant que la ligne a une tranche en attente. S.
+- **BUG-16 — L'anti-doublon serveur de `commandeSim` ne voit pas les anciennes fiches à une SIM dont le code porte des séparateurs** (« 70-12-34-56 »).
+  - Ces fiches n'ont pas `identifiantsAgent`, et le serveur compare la valeur exacte.
+  - Il faut d'abord mesurer leur nombre par une lecture de la base. C'est une décision humaine, puisque cette lecture se fait en production.
+  - Ensuite, normaliser les codes, ou poser `identifiantsAgent` sur toutes les fiches. S, puis M.
+- **BUG-17 — Une tranche rendue par « Rembourser » reste dans `reglements`.** L'historique Oxygen affiche « payé » alors que le reste est revenu. À convenir avec Oxygen. S.
+- **SEC-16 élargi.** `demandeur.compte` et `demandeur.personne`, des identifiants Oxygen, sont maintenant recopiés de la demande vers la ligne et vers chaque tranche (`traceDeLaDemande`, `tranche.js`), et toute la boutique les lit.
+  - Correction : ne garder que `nom` et `titre`.
+  - Cela touche la forme de `lireActivite` : à convenir avec Oxygen, comme SEC-16.
+- **SEC-20 — Pour `deposer` (`positionParTelephone`), `maxInstances: 1` borne les appels simultanés, pas le volume.** Chaque jeton bien formé coûte une lecture, et une rafale occupe l'unique instance.
+  - Sans revenir sur la décision de laisser `deposer` public : un jeton signé (un HMAC qui porte l'expiration), vérifié en mémoire avant toute lecture, ou App Check sur cette seule callable (à voir avec SEC-11).
+  - Plus une TTL sur `expireLe`. S à M.
+- **SEC-21 — Le `codeTransfert` est gardé sans limite**, avec le téléphone et le nom du client, et recopié dans `auditLogs`. C'est le code qui permet de retirer l'argent chez Western Union, Ria ou MoneyGram.
+  - La durée de conservation est à décider par l'utilisateur.
+  - Au minimum : effacer le code quand la ligne est validée ou supprimée, et ne plus le recopier dans le journal. S.
+
+**Résilience**
+
+- **RES-01 — L'ordre de la file suit l'horloge du poste** (`stockageEnvois.js`). Une horloge reculée envoie un règlement avant sa saisie, qui est alors refusé définitivement. Correction : un ordre monotone persistant. S à M.
+- **RES-02 — Un signal Oxygen en échec réseau ne garde que `error.name`.** Ajouter `cause: error?.cause?.code`. S.
+- **RES-03 — Une panne d'IndexedDB arrête la file sans relance** (`fileEnvoi.js`). Ajouter une relance après 30 s dans le `catch` de `vider`, et un `.catch` dans `abonner`. S.
+- **RES-04 — Scripts d'administration.** `deleteExistingAccounts.mjs` et `restoreDeletedAccount.mjs` avalent deux échecs : la suppression d'un profil, et l'écriture du journal d'audit. Ajouter un `console.error` et un code de sortie non nul. S.
+
+**Front et interface**
+
+- **UI-05 élargi.** Le suffixe « [400] » n'est retiré qu'en aval (`fileEnvoi.js`, `positionTelephoneService.js`), pas à la source (`callableError`, `simService`).
+  - Les nouveaux écrans l'affichent : la position et les numéros du Profil, la case des transferts, le retrait d'une SIM par le patron.
+  - « deadline-exceeded » s'afficherait en anglais.
+  - La correction reste celle du lot D2 du 18 novembre.
+- **PERF-06 — Le contrôle de doublon des SIM parcourt toute la base à chaque frappe.**
+  - `porteurDe` prend environ 33 ms sur 15 700 fiches. « Modifier la fiche » avec 3 SIM prend environ 230 ms par rendu.
+  - La valeur de `ClientsContext` n'est pas mémoïsée.
+  - Correction : un index « chiffres → porteur », mémoïsé dans le contexte. S à M.
+- **UI-08 — Dans « Détails », le patron voit un bouton « Code de liaison Oxygen » qui ne peut qu'échouer** (`DetailsFichePanel.jsx`). `genererCodeLiaison` refuse `system_manager`, et ce bouton reçoit en plus le focus à l'ouverture. Correction : une prop pour le masquer. S. Relevé par deux relecteurs.
+- **UI-09 — Accessibilité des écrans récents.** Treize points, tous S, à traiter au fil de l'eau (`DESIGN.md` §14) :
+  - Profil : les zones de message sont montées avec leur texte, et le focus tombe sur la page après « Enregistrer » (position, numéros, case des transferts) ;
+  - « Retirer une SIM » : l'erreur reste affichée pour la SIM suivante ;
+  - « Modifier la fiche » : le focus ne se déplace pas, et le retour perd la recherche et la page ;
+  - les alertes des SIM ne sont pas reliées à leurs champs ;
+  - « Voir sur la carte » : le nom accessible diffère du libellé visible ;
+  - l'épingle Leaflet est un « bouton » sans action au clavier ;
+  - les annonces de la recherche GPS sont bavardes, et les avertissements ne sont pas annoncés ;
+  - `OptimisticToast`, seul canal des refus des gestes de ligne, n'a ni rôle ni `aria-live` ;
+  - les refus des SIM sont en `outflow` au lieu de `danger` ;
+  - Boutiques du patron : un changement récent ne se signale que par la couleur et la graisse (c'est le garde-fou de SEC-14) ;
+  - « Modifier » et « Retirer » se répètent sans numéro de SIM, et les raisons de désactivation ne sont que dans `title` ;
+  - la page du téléphone affiche le bandeau hors ligne du CRM.
+
+**Qualité**
+
+- **QUA-10 — Les tests de règles visent le port 8080 en dur.** Ils ne peuvent pas tourner à côté de l'émulateur de développement. Seul `jetonsPosition.rules.test.js` lit `FIRESTORE_EMULATOR_HOST`. Correction : faire lire l'hôte à `tests/firestore/helpers.js`, comme le fait déjà `reproduce-rules.mjs`. S.
+- **QUA-11 — Tests fragiles sous charge.** GE-02 (TC-206), VO-01 (TC-312) et TC-448-24 ont échoué sur une suite complète et passent seuls. TC-256 (des données d'un autre fichier) et TC-458 (le premier `beforeEach` limité à 10 s) ont été corrigés le 13 décembre (`0555791`, `8b9f049`).
+
+### À décider par l'utilisateur
+
+1. **« Déplacer vers cette fiche » efface l'autre fiche en un clic** quand elle n'a plus de SIM (`DeplacerSim.jsx`, choix de la spec du 6 décembre). Faut-il une confirmation, dans ce cas seulement ?
+2. **Fiche à une SIM.** Son code et son numéro restent modifiables par écriture directe depuis n'importe quelle boutique, ce que permet la spec du 4 décembre. Ces modifications passent sans contrôle de doublon au serveur, sans `journalSims` et sans signal à Oxygen. Une demande acceptée sans `code` prend le code actuel de la fiche. Oxygen envoie-t-il toujours `code` (contrat v11) ? À confirmer avec Oxygen.
+3. **Les caisses du patron** (`listNetworkCaisses`) montrent le stock et les espèces bruts, argent du siège et des transferts compris. Est-ce voulu ?
+4. **Le rôle `member`** est accepté par les functions mais absent du front, qui le refuse à la connexion. Existe-t-il des comptes `member` ?
+5. **Une SIM payeuse déplacée** vers une autre fiche entre la demande et l'acceptation n'est pas revérifiée (la spec dit « l'acceptation ne change pas »). Est-ce acceptable ?
+6. **Durée de conservation des codes de transfert** (SEC-21).
+
+### Vérifié et sain
+
+- **Règles.**
+  - Les champs de la fiche à plusieurs SIM sont fermés aux navigateurs. La SIM principale est figée, et une telle fiche ne se supprime pas depuis un navigateur.
+  - `jetonsPosition` n'est lisible que par le compte qui a ouvert le jeton.
+  - Le refus par défaut final est présent.
+- **Commandes.**
+  - `storeTransactionCommand` : `readActor` relit le profil et la boutique active, le `storeId` vient du profil, les montants sont des entiers sûrs, et chaque geste écrit son journal.
+  - `acceptAgentRequest` et `accepterRemboursement` font toutes leurs lectures avant d'écrire, et revérifient le type, la fiche, le mode et le reste.
+  - `addTransactionPayment` et `addTransactionRefund` sont intacts après leur découpage.
+  - `commandeSim` contrôle les doublons dans la transaction, et son journal sert de clé de rejeu.
+- **Oxygen.**
+  - Le point d'entrée n'accepte que son compte de service, avec une table d'actions fermée.
+  - Les codes de liaison sont hachés, valables 15 minutes, bloqués après 5 échecs, et leur rejeu est borné (SEC-17).
+  - Le nom de l'agent n'est rendu qu'à une liaison active.
+  - Les signaux partent en HTTPS, avec un jeton d'identité, un délai de 3 s et un journal nommé. Rien ne part d'un projet `demo-*`.
+- **Page publique `/position/:jeton`.**
+  - Le jeton fait 128 bits, vit 10 minutes et ne sert qu'une fois. Tout jeton invalide reçoit le même refus.
+  - La page ne fait que proposer un point : l'enregistrement reste au `store_admin`, avec un journal.
+- **Front.**
+  - Toutes les écoutes se ferment : demandes d'agent, jeton de position, `watchPosition`, carte Leaflet.
+  - Des verrous empêchent le double clic.
+  - Les gestes sur les SIM passent par la file. La position, le code de liaison et le QR code sont grisés hors ligne.
+  - `Dialog.jsx` gère le focus, son piège, Échap et la restitution.
+  - Aucun jeton de couleur absent du thème, aucun emoji brut, et les animations sont sous `motion-safe`.
+- **Index et instances.** Les nouveaux index composites correspondent aux requêtes. Les callables récentes tournent en us-central1, avec `maxInstances: 1` et `cpu: 'gcf_gen1'`.
+
+### Plan de remédiation proposé
+
+| Lot | Contenu | Critère de sortie |
+|---|---|---|
+| E1 — l'argent | BUG-10, BUG-11 (refus), BUG-12, BUG-13 ; BUG-15 avec eux | Pour chacun, un test rouge puis vert ; suites functions, unit et composants vertes. Déploiement humain : `storeTransactionCommand`, `addTransactionPayment`, `addTransactionRefund`, puis le front |
+| E2 — sécurité | SEC-18 (règles et quatre callables, test à deux boutiques dont une désactivée) ; SEC-19 (un paquet par commit) | `check:audit` vert ; test de règle rouge puis vert. Déploiement humain : les règles, puis les functions |
+| E3 — la caisse au quotidien | BUG-14, UI-07, UI-05 à la source, UI-08 | Tests de composant rouges puis verts |
+| E4 — au fil de l'eau | RES-01 à RES-04, PERF-06, UI-09, QUA-10, SEC-20 | Un commit par point |
+| D — décisions | Les six points ci-dessus ; SEC-16 élargi et BUG-17 avec Oxygen ; mesure de BUG-16 en production (humaine) | Réponses de l'utilisateur, puis d'Oxygen |
+
+Une correction métier et un nettoyage ne partagent pas un lot. Tout déploiement reste une décision humaine.
+
+**Point d'arrêt `ADOPTION.md`** : rien n'est corrigé tant que l'utilisateur n'a pas validé le périmètre.
