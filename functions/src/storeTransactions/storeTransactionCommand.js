@@ -122,6 +122,28 @@ function estPartiellementRegle(data) {
 }
 
 /**
+ * Une saisie déjà appliquée ? (audit du 14 décembre, BUG-10)
+ *
+ * La garde lisait la ligne, sous `commandeId`. Mais une ligne PART : réglée en
+ * entier, elle passe dans l'historique ; annulée, rouverte ou corrigée, sous un
+ * autre identifiant. Le renvoi d'une saisie dont la réponse s'était perdue la
+ * recréait alors, et rejouait son impact. Le journal de la commande, lui,
+ * porte son numéro (`auditLogs/cmd_{commandeId}`) et ne bouge jamais : c'est
+ * lui qu'on lit, une lecture comme avant (décision G4 n° 2).
+ *
+ * ⚠ TRANSITION. Une saisie appliquée par le serveur d'avant n'a pas ce
+ *   journal. Seul un envoi TARDIF peut en être le renvoi : la file retente après
+ *   30 s. Pour lui, et pour lui seul, on relit aussi la ligne ; un envoi
+ *   immédiat reste à une lecture.
+ */
+const RELIRE_LA_LIGNE_APRES_MS = 15_000
+const journalDeCommande = (db, storeId, commandeId) => db.doc(`clients/${storeId}/auditLogs/cmd_${commandeId}`)
+async function dejaAppliquee(t, journal, ligne, ageMs) {
+  if ((await t.get(journal)).exists) return true
+  return Number.isSafeInteger(ageMs) && ageMs >= RELIRE_LA_LIGNE_APRES_MS && (await t.get(ligne)).exists
+}
+
+/**
  * Une ligne réglée sur plusieurs réseaux (40 000 en espèces, 60 000 en Orange
  * Money) ne se corrige ni ne se rouvre : la revalidation rejouerait tout le
  * montant dans le dernier mode (audit du 14 décembre, BUG-11). L'annulation,
@@ -740,7 +762,8 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
       // ⚠ AVANT L'IMPACT, PAS APRÈS. Une saisie déjà appliquée peut avoir vidé
       //   le stock qu'elle demandait : recalculée, elle serait refusée pour
       //   « solde insuffisant », et la file d'envoi la croirait perdue.
-      if (commandeId && (await t.get(ref)).exists) return { id: ref.id, idempotent: true }
+      const journal = commandeId ? journalDeCommande(db, storeId, commandeId) : db.collection(`clients/${storeId}/auditLogs`).doc()
+      if (commandeId && await dejaAppliquee(t, journal, ref, payload.ageMs)) return { id: ref.id, idempotent: true }
       const nextBalances = applyInitialTransactionImpact(balances, transaction)
       // Une ligne validee d un geste porte les DEUX jambes. On note d ou la
       // liquidite est venue AVANT de l appliquer : apres, l information
@@ -751,7 +774,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
       const data = { ...transaction, storeId, ...(VALIDATED.includes(transaction.statut) ? { directValidation: true, ...splitDirect } : {}), storeName: store.name || profile.storeName || '', operatorId: uid, operatorName: profile.name || '', operatorEmail: profile.email || '', ...datation, updatedAt: now }
       t.set(ref, data)
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
-      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: ref.id, uid, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+      t.set(journal, { action, transactionId: ref.id, uid, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
       return { id: ref.id, ...data }
     }
 
@@ -1245,12 +1268,13 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
         : db.collection(`clients/${storeId}/${collection}`).doc()
       // ⚠ AVANT L'IMPACT, comme `add` : déjà appliquée, la saisie a peut-être
       //   vidé le stock qu'elle demandait.
-      if (commandeId && (await t.get(ref)).exists) return { id: ref.id, idempotent: true }
+      const journal = commandeId ? journalDeCommande(db, storeId, commandeId) : db.collection(`clients/${storeId}/auditLogs`).doc()
+      if (commandeId && await dejaAppliquee(t, journal, ref, payload.ageMs)) return { id: ref.id, idempotent: true }
       const nextBalances = impactSaisie(balances, STORE_NETWORKS[0], remb)
       const data = donneesRembSiege({ remb, storeId, store, profile, uid, now, datation, faitLe })
       t.set(ref, data)
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
-      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: ref.id, uid, balanceType: remb.balanceType, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+      t.set(journal, { action, transactionId: ref.id, uid, balanceType: remb.balanceType, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
       return { id: ref.id }
     }
 
@@ -1396,7 +1420,8 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
         : db.collection(`clients/${storeId}/drafts`).doc()
       // ⚠ AVANT L'IMPACT, comme `add` : déjà appliqué, un retrait a peut-être
       //   vidé la réserve qu'il demandait.
-      if (commandeId && (await t.get(ref)).exists) return { id: ref.id, idempotent: true }
+      const journal = commandeId ? journalDeCommande(db, storeId, commandeId) : db.collection(`clients/${storeId}/auditLogs`).doc()
+      if (commandeId && await dejaAppliquee(t, journal, ref, payload.ageMs)) return { id: ref.id, idempotent: true }
       const network = STORE_NETWORKS[0]
       const nextBalances = impactSaisieTransfert(balances, network, operation)
       t.set(ref, {
@@ -1416,7 +1441,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
         updatedAt: now,
       })
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
-      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: ref.id, uid, operation: operation.operation, balanceType: operation.balanceType, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+      t.set(journal, { action, transactionId: ref.id, uid, operation: operation.operation, balanceType: operation.balanceType, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
       return { id: ref.id }
     }
 
