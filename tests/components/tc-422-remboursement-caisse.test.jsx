@@ -189,6 +189,31 @@ describe('TC-422 — le remboursement demandé par l’agent', () => {
     expect(encaisseApres(d, { reglements: [{ le: le(11), demandeId: 'r-om' }, { le: le(12) }] })).toBe(le(12).getTime())
   })
 
+  // ─── Les tranches encore dans la file (audit du 14 décembre, BUG-15) ──────
+  // Sans elles, l'agent pouvait payer deux fois : la tranche au comptoir
+  // attend son envoi, la demande est acceptée par un appel direct, et la
+  // tranche est refusée ensuite, l'argent dans le tiroir sans écriture.
+
+  const enFile = (heure, extra = {}) => ({ id: `op-${heure}`, type: 'reglement', amount: 5000, paymentMethod: 'Cash', etat: 'en_attente', le: new Date(2026, 10, 26, heure, 0).getTime(), ...extra })
+
+  it('[TC-422-08c] encaisseApres compte une tranche encore dans la file, pas une refusée ni un rendu', () => {
+    const d = demande('d1')
+    expect(encaisseApres(d, { reglementsEnAttente: [enFile(11)] })).toBe(new Date(2026, 10, 26, 11, 0).getTime())
+    expect(encaisseApres(d, { reglementsEnAttente: [enFile(9)] })).toBeNull()
+    expect(encaisseApres(d, { reglementsEnAttente: [enFile(11, { etat: 'refusee' })] })).toBeNull()
+    expect(encaisseApres(d, { reglementsEnAttente: [enFile(11, { type: 'remboursement' })] })).toBeNull()
+    expect(encaisseApres(d, { reglements: [{ le: new Date(2026, 10, 26, 12, 0) }], reglementsEnAttente: [enFile(11)] }))
+      .toBe(new Date(2026, 10, 26, 11, 0).getTime())
+  })
+
+  it('[TC-422-17] la tranche en file solde la ligne à l’écran : la demande seule dit « Encaissé à … ? »', () => {
+    contextValue = { ...contexte([]), completedTransactions: [{ ...CREDIT, remainingAmount: 0, settlementStatus: 'settled', statut: 'Encaissé par Cash', reglementsEnAttente: [enFile(11)] }] }
+    render(<TransactionTable />)
+    expect(within(rangee('d1')).getByText('Cette ligne n’est plus en attente.')).toBeInTheDocument()
+    expect(within(rangee('d1')).getByText('Encaissé à 11:00 ?')).toBeInTheDocument()
+    expect(boutons('d1')).toEqual(['Accepter', 'Rejeter'])
+  })
+
   it('[TC-422-09] la plus ancienne demande d’abord, qu’elle ait sa ligne ou non', () => {
     const OP2 = { ...CREDIT, id: 'op-2', clientId: 'c2', client: { nom: 'SANOU', prenom: 'Issa' } }
     contextValue = contexte([CREDIT, OP2])

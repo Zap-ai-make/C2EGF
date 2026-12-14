@@ -1,4 +1,4 @@
-import { REFUSEE } from '../services/fileEnvoi.js'
+import { EN_ATTENTE, REFUSEE, REGLEMENT } from '../services/fileEnvoi.js'
 import { instantDeDepart } from './attente.js'
 
 /**
@@ -135,13 +135,20 @@ const enMs = (valeur) => {
  */
 export function encaisseApres(demande, cible) {
   const depart = instantDeDepart(demande)
-  if (depart === null || !Array.isArray(cible?.reglements)) return null
-  for (const tranche of cible.reglements) {
+  if (depart === null) return null
+  // Les tranches encore dans la file comptent aussi (audit du 14 décembre,
+  // BUG-15) : la demande, acceptée par un appel direct, passerait AVANT elles,
+  // et l'agent paierait deux fois.
+  const enFile = (Array.isArray(cible?.reglementsEnAttente) ? cible.reglementsEnAttente : [])
+    .filter((r) => r?.type === REGLEMENT && r.etat === EN_ATTENTE)
+  const tranches = [...(Array.isArray(cible?.reglements) ? cible.reglements : []), ...enFile]
+  let premiere = null
+  for (const tranche of tranches) {
     if (tranche?.demandeId) continue
     const le = enMs(tranche?.le)
-    if (le !== null && le >= depart) return le
+    if (le !== null && le >= depart && (premiere === null || le < premiere)) premiere = le
   }
-  return null
+  return premiere
 }
 
 /**

@@ -137,7 +137,8 @@ function regler(op, nonTerminees, historique) {
   const { draftId, amount, paymentMethod } = op.charge ?? {}
   const ligne = nonTerminees.get(draftId)
   if (!ligne) return
-  const resume = { id: op.id, type: op.type, amount, paymentMethod, etat: op.etat, erreur: op.erreur ?? null }
+  // `le` : l'instant de la saisie, pour « Encaissé à … ? » (`encaisseApres`, BUG-15).
+  const resume = { id: op.id, type: op.type, amount, paymentMethod, etat: op.etat, erreur: op.erreur ?? null, le: op.creeLe }
   const reglementsEnAttente = [...(ligne.reglementsEnAttente ?? []), resume]
   if (op.etat !== EN_ATTENTE) {
     nonTerminees.set(draftId, { ...ligne, reglementsEnAttente })

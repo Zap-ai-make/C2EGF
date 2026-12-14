@@ -498,6 +498,14 @@ const TransactionTable = memo(function TransactionTable() {
     }
   }, [])
 
+  // La ligne d'un remboursement qui n'est plus en attente À L'ÉCRAN : une tranche
+  // encore dans la file a pu la solder. Son « Encaissé à … ? » se lit alors sur
+  // la demande seule (audit du 14 décembre, BUG-15).
+  const lignesParties = useMemo(
+    () => new Map((completedTransactions || []).map((t) => [t.id, t])),
+    [completedTransactions],
+  )
+
   // Ce que la caissière a déjà saisi elle-même, pour signaler une demande en double.
   const operationsSaisies = useMemo(
     () => [...uniquePendingTransactions, ...(completedTransactions || [])],
@@ -858,6 +866,7 @@ const TransactionTable = memo(function TransactionTable() {
       maintenant={maintenant}
       // Un remboursement n'est pas une opération que la caissière aurait saisie.
       dejaSaisieMs={demande.nature === 'remboursement' ? undefined : dejaSaisie(demande, operationsSaisies)?.instantMs}
+      encaisseLeMs={demande.nature === 'remboursement' ? encaisseApres(demande, lignesParties.get(demande.cibleId)) : undefined}
       enCours={reponsesDemandes[demande.id] ?? null}
       onRepondre={repondreDemande}
       arrivee={vientDArriver(arrivees.get(demande.id), maintenant)}

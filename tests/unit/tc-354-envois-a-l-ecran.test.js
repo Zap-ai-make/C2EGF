@@ -55,6 +55,13 @@ describe('TC-354 — les lignes en attente', () => {
     expect(nonTerminees[0].reglementsEnAttente.map((r) => [r.type, r.amount])).toEqual([[REGLEMENT, 1000], [REMBOURSEMENT, 200]])
     expect(clientsEnAttente(operations)).toEqual([{ id: 'k1', nom: 'OUATTARA', enAttente: true }])
   })
+
+  it('[EE-03b] un règlement en attente garde l’instant de sa saisie : « Encaissé à … ? » s’en sert (BUG-15)', () => {
+    const { nonTerminees } = appliquerFile([{ id: 'd1', type: 'Dépôt', montant: 5000 }], [], [
+      op('r1', REGLEMENT, { draftId: 'd1', amount: 1000, paymentMethod: 'Cash' }),
+    ])
+    expect(nonTerminees[0].reglementsEnAttente[0]).toMatchObject({ id: 'r1', type: REGLEMENT, etat: EN_ATTENTE, le: CREE_LE })
+  })
 })
 
 describe('TC-354 — les soldes provisoires', () => {

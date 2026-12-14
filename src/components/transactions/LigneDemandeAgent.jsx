@@ -19,7 +19,9 @@ import { getClientName, formatTransactionDateTime } from '../../utils/helpers.js
  * l'agent a déjà dit combien et comment. Celui d'un crédit se lit sous la
  * ligne qu'il règle, remontée en tête (`LigneRemboursementAgent`, plus bas) ;
  * il n'arrive ici que si cette ligne n'est plus dans les non terminées, et le
- * dit : seul « Rejeter » aboutira.
+ * dit : seul « Rejeter » aboutira. Sauf si c'est une tranche encore dans la
+ * file qui l'a soldée à l'écran : le serveur ne la connaît pas encore, et
+ * « Encaissé à … ? » le dit (`encaisseLeMs`, audit du 14 décembre, BUG-15).
  *
  * UN CADRE PAR REMBOURSEMENT (maquette B, choisie le 2026-11-28) : le tableau
  * l'encadre, sous `BandeauRemboursement` (« Prénom NOM · Remboursement
@@ -112,7 +114,7 @@ export function BandeauRemboursement({ cle, nom, demandeur }) {
   )
 }
 
-export default function LigneDemandeAgent({ demande, styles, maintenant, dejaSaisieMs, enCours, onRepondre, arrivee = false }) {
+export default function LigneDemandeAgent({ demande, styles, maintenant, dejaSaisieMs, encaisseLeMs, enCours, onRepondre, arrivee = false }) {
   const attente = attenteDe(demande, maintenant)
   const remboursement = demande.nature === 'remboursement'
   // Les deux remboursements vivent dans un cadre ; une demande d'opération, non.
@@ -146,6 +148,9 @@ export default function LigneDemandeAgent({ demande, styles, maintenant, dejaSai
           <div className="mt-0.5 text-xs font-medium text-ink-muted">Cette ligne n’est plus en attente.</div>
         )}
         {remboursement && <PayePar demande={demande} />}
+        {remboursement && encaisseLeMs != null && (
+          <div className="mt-0.5 text-xs font-semibold text-warn">Encaissé à {heure(encaisseLeMs)} ?</div>
+        )}
       </td>
       <td className="px-4 py-3 text-base">{demande.code || '-'}</td>
       <td className={`px-4 py-3 text-right text-base font-medium tabular-nums ${styles.textColor}`}>
