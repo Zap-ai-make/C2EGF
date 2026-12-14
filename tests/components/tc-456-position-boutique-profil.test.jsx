@@ -401,7 +401,9 @@ describe('TC-456 — Position de la boutique', () => {
     fireEvent.click(screen.getByRole('button', { name: TELEPHONE }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Le QR code a expiré. Recommencez.')
     expect(screen.queryByAltText('QR code pour mesurer avec un téléphone')).toBeNull()
-    expect(arreterEcoute).toHaveBeenCalled()
+    // L'écoute se coupe au nettoyage de l'effet, que React passe APRÈS
+    // l'affichage de l'alerte : sous charge, une assertion immédiate la devance.
+    await waitFor(() => expect(arreterEcoute).toHaveBeenCalled())
     expect(fermerTelephone).not.toHaveBeenCalled()
   })
 

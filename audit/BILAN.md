@@ -1563,7 +1563,7 @@ S'y ajoutent une quinzaine de constats mineurs, et six points qui attendent une 
 
 - **QUA-10 — Les tests de règles visent le port 8080 en dur.** Ils ne peuvent pas tourner à côté de l'émulateur de développement. Seul `jetonsPosition.rules.test.js` lit `FIRESTORE_EMULATOR_HOST`. Correction : faire lire l'hôte à `tests/firestore/helpers.js`, comme le fait déjà `reproduce-rules.mjs`. S.
 - **RES-05 — `storeTransactionCommand` n'a pas de `catch`** (relevé par la relecture du lot E1). Une erreur déterministe et ordinaire, comme « Type de transaction non reconnu. » de `financialUtils`, y devient `internal`. La file, ordonnée, la retenterait alors sans fin pour les saisies, les annulations et les corrections, et bloquerait tout derrière elle. Correction : le tri de BUG-12 (`estPannePassagere`) ; le reste en refus journalisé. S à M. Lot E4.
-- **QUA-11 — Tests fragiles sous charge.** GE-02 (TC-206), VO-01 (TC-312) et TC-448-24 ont échoué sur une suite complète et passent seuls. TC-256 (des données d'un autre fichier) et TC-458 (le premier `beforeEach` limité à 10 s) ont été corrigés le 13 décembre (`0555791`, `8b9f049`).
+- **QUA-11 — Tests fragiles sous charge.** GE-02 (TC-206), VO-01 (TC-312), TC-448-24, puis le 14 décembre TC-200 (« transit », « recharge le réseau ») et TC-442-01, ont dépassé 5 s sur une suite complète et passent seuls. TC-456-30 attendait la coupure de l’écoute sans `waitFor` : corrigé pendant le lot E1. TC-256 (des données d'un autre fichier) et TC-458 (le premier `beforeEach` limité à 10 s) ont été corrigés le 13 décembre (`0555791`, `8b9f049`).
 
 ### À décider par l'utilisateur
 
