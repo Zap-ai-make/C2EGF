@@ -688,6 +688,48 @@ puis l'historique, pour un envoi tardif) ne sert qu'aux saisies d'avant le
 déploiement. Une fois tous les postes rechargés et leurs files vidées, elle
 peut partir, dans un commit à part, et `storeTransactionCommand` se redéploie.
 
+## 20. L'audit du 14 décembre, lot E2 (la sécurité) : règles, cinq functions, front, puis un script
+
+Bilan : `audit/BILAN.md` §12 (SEC-18, SEC-19, SEC-21). Plan :
+`docs/superpowers/plans/2026-12-14-audit-e2.md`.
+
+**Dans cet ordre :**
+
+1. **Les règles.** `hasProfile()` relit la boutique du profil : une boutique
+   désactivée perd la fiche commune et l'annuaire.
+   ```powershell
+   npx firebase deploy --only firestore:rules --project production
+   ```
+2. **Les cinq functions** (guillemets autour de `--only`, §1 ; découverte à
+   120 s, §2) :
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:commandeSim,functions:genererCodeLiaison,functions:listClientHistory,functions:positionParTelephone,functions:storeTransactionCommand" --project production
+   ```
+   - Les quatre premières refusent `STORE_INACTIVE` à une boutique désactivée.
+   - `storeTransactionCommand` efface le code de retrait d'un transfert validé
+     ou annulé, et ne le recopie plus dans le journal.
+   - Elles existent déjà : aucune nouvelle function, rien de plus sur le quota.
+   - Si le lot E1 n'est pas encore déployé, `storeTransactionCommand` l'emporte
+     avec elle. La condition du §19 vaut alors aussi : les files d'envoi vides
+     sur chaque poste d'abord.
+3. **Le front** (`react-router-dom` 7.18.7), puis recharger tous les postes.
+4. **Plus tard, quand tu le décides : les codes des transferts déjà clos.**
+   `scripts/effacerCodesTransfert.mjs` efface le code des transferts validés ou
+   annulés avant ce lot, et celui que leurs journaux recopiaient.
+   - Le nom et le téléphone restent, et une ligne encore en cours garde son
+     code.
+   - Le script n'affiche jamais un code, et il ne garde **aucune sauvegarde** :
+     c'est la décision. L'effacement ne se défait pas.
+   - Sans `--execute`, il ne fait que compter, boutique par boutique.
+   ```powershell
+   node scripts/effacerCodesTransfert.mjs
+   $env:AKAYIS_ALLOW_EFFACER_CODES = "true"
+   node scripts/effacerCodesTransfert.mjs --execute --allow-production
+   ```
+   Il demande ensuite de taper le projectId, dans un vrai terminal. À la fin,
+   il relit la base et dit ce qui reste ; ce doit être 0.
+
 ---
 
 ## Ce qu'il n'y a PAS à déployer
