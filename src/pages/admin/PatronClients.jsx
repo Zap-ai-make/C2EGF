@@ -195,6 +195,7 @@ function PatronClients() {
         onClose={() => setFicheDetailsId(null)}
         onRetirer={(sim) => setLigneARetirer(lignes.find((l) => l.id === ficheDetails.id && l.simId === sim.id) ?? null)}
         peutRetirer={() => true}
+        codeLiaison={false}
       />
 
       <RetirerSimDialog

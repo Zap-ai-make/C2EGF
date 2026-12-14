@@ -169,4 +169,21 @@ describe('TC-429 — l\'écran du patron', () => {
       commandeId: expect.any(String), action: 'retirer', clientId: 'f1', simId: 's3',
     }))
   })
+
+  // Audit du 14 décembre, UI-08 : `genererCodeLiaison` refuse le patron ; le
+  // bouton ne pouvait qu'échouer, et recevait le focus à l'ouverture.
+  it('[TC-429-12] les Détails du patron n’ont pas de bouton « Code de liaison Oxygen »', async () => {
+    monterPatron()
+    await waitFor(() => expect(lignesDuCorps()).toHaveLength(4))
+    fireEvent.click(within(lignesDuCorps()[0]).getByRole('button', { name: 'Détails' }))
+    const panneau = await screen.findByTestId('details-fiche-panel')
+    expect(within(panneau).queryByRole('button', { name: 'Code de liaison Oxygen' })).toBeNull()
+  })
+
+  it('[TC-429-13] celles de la caisse le gardent', async () => {
+    monterCaisse({})
+    fireEvent.click(within(lignesDuCorps()[0]).getByRole('button', { name: 'Détails' }))
+    const panneau = await screen.findByTestId('details-fiche-panel')
+    expect(within(panneau).getByRole('button', { name: 'Code de liaison Oxygen' })).toBeInTheDocument()
+  })
 })

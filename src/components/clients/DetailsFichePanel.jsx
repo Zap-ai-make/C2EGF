@@ -22,6 +22,9 @@ import { MAX_SIMS, numerosPersonnelsDe, simsDe } from '../../utils/simsFiche.js'
  *   (spec 2026-12-06) ; absent : pas de bouton « + Ajouter une SIM »
  * @param {(sim: object) => void} [props.onRetirer]
  * @param {(sim: object) => boolean} [props.peutRetirer]
+ * @param {boolean} [props.codeLiaison]  faux : pas de « Code de liaison Oxygen ».
+ *   `genererCodeLiaison` refuse le patron : le bouton ne pouvait qu'échouer
+ *   (audit du 14 décembre, UI-08).
  */
 
 const Champ = ({ libelle, children }) => (
@@ -31,7 +34,7 @@ const Champ = ({ libelle, children }) => (
   </div>
 )
 
-function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer, peutRetirer = () => false }) {
+function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer, peutRetirer = () => false, codeLiaison = true }) {
   if (!fiche) return null
 
   const sims = simsDe(fiche)
@@ -72,7 +75,7 @@ function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer
         </div>
       </section>
 
-      {LIAISON_OXYGEN_ACTIVE && (
+      {LIAISON_OXYGEN_ACTIVE && codeLiaison && (
         <section className="mt-4">
           <CodeLiaisonOxygen key={fiche.id} clientId={fiche.id} aIdentifiant={aIdentifiant} />
           {sims.length > 1 && (

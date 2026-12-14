@@ -103,4 +103,14 @@ describe('TC-430 — Détails', () => {
     expect(screen.queryByRole('button', { name: 'Modifier la fiche' })).toBeNull()
     expect(within(cartes()[0]).queryByRole('button', { name: 'Modifier' })).toBeNull()
   })
+
+  it('[TC-430-20] `codeLiaison={false}` : pas de code de liaison (le patron, UI-08)', () => {
+    monter({ codeLiaison: false })
+    expect(screen.queryByTestId('code-liaison')).toBeNull()
+  })
+
+  it('[TC-430-21] par défaut, le code de liaison est là', () => {
+    monter()
+    expect(screen.getByTestId('code-liaison')).toBeInTheDocument()
+  })
 })
