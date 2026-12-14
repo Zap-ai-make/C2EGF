@@ -1573,6 +1573,15 @@ S'y ajoutent une quinzaine de constats mineurs, et six points qui attendent une 
 5. **Une SIM payeuse déplacée** vers une autre fiche entre la demande et l'acceptation n'est pas revérifiée (la spec dit « l'acceptation ne change pas »). Est-ce acceptable ?
 6. **Durée de conservation des codes de transfert** (SEC-21).
 
+**Réponses de l'utilisateur, le 14 décembre 2026 :**
+
+1. Oui : une confirmation quand l'autre fiche va disparaître. Lot E3.
+2. Rien à demander à Oxygen. Une demande dont le code n'est pas sur la fiche n'aboutit pas, et le serveur revérifie la SIM à l'acceptation. Aucun changement.
+3. Oui : les caisses brutes du patron sont voulues. Aucun changement.
+4. Les caissières travaillent sur le compte de la boutique : il n'existe pas de comptes `member` à part. Aucun changement. Le rôle reste accepté, sans emploi, par les functions.
+5. Oui : c'est acceptable. Aucun changement.
+6. Oui : effacer le code de retrait quand le transfert est terminé ou annulé, et ne plus le recopier dans le journal. Lot E2. Les codes des lignes déjà closes en production demandent un script, que l'utilisateur lancera.
+
 ### Vérifié et sain
 
 - **Règles.**
