@@ -18,8 +18,8 @@
  */
 
 import { write } from 'firebase-functions/logger'
-import { DealerRequestError } from '../errors.js'
-import { writeSafeAuditLog } from '../logging.js'
+import { DealerRequestError, estPannePassagere } from '../errors.js'
+import { buildSafeUnexpectedErrorLog, writeSafeAuditLog, writeSafeErrorLog } from '../logging.js'
 import { estRembSiege, MESSAGE_GESTE_GENERIQUE } from '../storeTransactions/rembSiege.js'
 import { estTransfertArgent, MESSAGE_GESTE_TRANSFERT } from '../storeTransactions/transfertArgent.js'
 import {
@@ -175,11 +175,15 @@ export async function addTransactionPaymentHandler(request, { db, FieldValue, lo
   } catch (err) {
     // Conflit d'idempotence : log d'audit serveur émis UNE SEULE fois, hors transaction.
     if (idempotencyConflictLog) writeSafeAuditLog(logWriter, idempotencyConflictLog)
+    if (err instanceof DealerRequestError) throw err
     // Une panne passagère (contention, délai, indisponibilité) remonte telle
     // quelle : `wrapCallable` la journalise et la rend en `internal`, sans code,
     // et la file d'envoi la retente sous la même clé d'idempotence. Rhabillée en
     // refus métier, elle était abandonnée sans trace (audit du 14 décembre, BUG-12).
-    throw err
+    if (estPannePassagere(err)) throw err
+    // Le reste ne se retente pas, mais se journalise : rien ne le disait.
+    writeSafeErrorLog(logWriter, buildSafeUnexpectedErrorLog({ action: 'addTransactionPayment', actorUid, error: err }))
+    throw new DealerRequestError('TRANSACTION_FAILED', 'La transaction a échoué. Veuillez réessayer.')
   }
 
   return {

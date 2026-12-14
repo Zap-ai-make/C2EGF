@@ -1156,6 +1156,24 @@ describe('TC-060-O — Une panne passagère d’un règlement se retente, journa
     })
   }
 
+  // Une erreur imprévue qui n'est PAS une panne de Firestore (un type de ligne
+  // inconnu, un bug) ne se retente pas : la file est ordonnée, et elle
+  // bloquerait tout derrière elle, toutes les 30 s, pour toujours. Elle reste
+  // un refus définitif, mais elle est maintenant journalisée.
+  for (const [nom, handler, charge] of cas) {
+    it(`${nom} : une erreur qui n'est pas une panne passagère reste un refus, journalisée`, async () => {
+      const { db } = makeDb()
+      db.runTransaction = vi.fn(async () => { throw new TypeError('Type de transaction non reconnu.') })
+      const logWriter = vi.fn()
+
+      const erreur = await wrapCallable(handler, { db, FieldValue, logWriter }, logWriter)(makeRequest(charge)).then(() => null, (e) => e)
+
+      expect(erreur.details).toEqual({ code: 'TRANSACTION_FAILED' })
+      expect(estRefusDefinitif({ code: `functions/${erreur.code}`, details: erreur.details })).toBe(true)
+      expect(logWriter).toHaveBeenCalledWith(expect.objectContaining({ severity: 'ERROR', errorCode: 'UNEXPECTED_INTERNAL_ERROR' }))
+    })
+  }
+
   it('un refus métier reste un refus définitif, avec son code', async () => {
     const { db } = makeDb({ draftData: null })
     const erreur = await wrapCallable(addTransactionPaymentHandler, { db, FieldValue }, vi.fn())(
