@@ -62,6 +62,8 @@ beforeEach(async () => {
   signaler = async (corps) => { signaux.push(corps) }
   await fetch(`http://${HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: 'DELETE' })
   await Promise.all([
+    // SEC-18 : les callables relisent la boutique du compte, active.
+    ...['store-a', 'store-b'].map((id) => db.doc(`stores/${id}`).set({ active: true })),
     db.doc('users/u-a').set({ uid: 'u-a', role: 'store_admin', storeId: 'store-a', storeName: 'C2EGF SANKARIARE', active: true }),
     db.doc('users/u-b').set({ uid: 'u-b', role: 'member', storeId: 'store-b', storeName: 'C2EGF 10YAAR', active: true }),
     db.doc('globalClients/f-a').set({

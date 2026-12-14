@@ -72,6 +72,8 @@ beforeEach(async () => {
   maintenantMs = T0
   await Promise.all(COLLECTIONS.map(effacer))
   await Promise.all([
+    // SEC-18 : les callables relisent la boutique du compte, active.
+    ...['store-a', 'store-b'].map((id) => db.doc(`stores/${id}`).set({ active: true })),
     db.doc(`users/${CAISSIERE.uid}`).set(CAISSIERE),
     db.doc('globalClients/f-multi').set(MULTI),
     // Même nom que f-multi, une autre fiche pas encore réunie.

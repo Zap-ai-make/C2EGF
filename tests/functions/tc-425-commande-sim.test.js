@@ -64,6 +64,8 @@ const FICHE_MOUSSA = {
 beforeEach(async () => {
   await Promise.all(COLLECTIONS.map(effacer))
   await Promise.all([
+    // SEC-18 : les callables relisent la boutique du compte, active.
+    ...['store-a', 'store-b'].map((id) => db.doc(`stores/${id}`).set({ active: true })),
     ...[CAISSIERE_A, CAISSIERE_B, PATRON, DEALER].map((p) => db.doc(`users/${p.uid}`).set(p)),
     db.doc('globalClients/f1').set(FICHE_MOUSSA),
     // Fiche d'avant la séparation : tout dans `orange`.

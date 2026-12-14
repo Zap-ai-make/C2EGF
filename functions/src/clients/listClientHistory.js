@@ -16,6 +16,7 @@
 import { AggregateField } from 'firebase-admin/firestore'
 import { DealerRequestError } from '../errors.js'
 import {
+  exigerBoutiqueActive,
   readValidatedProfile,
   validateAuthUid,
   validateInputPayload,
@@ -146,7 +147,10 @@ export async function listClientHistoryHandler(request, { db, taillePage = PAGE 
   const clientId = validerClientId(request.data?.clientId)
   const curseur = validerCurseur(request.data?.curseur)
 
-  await readValidatedProfile(db, actorUid, validerProfilBoutique)
+  const { profile } = await readValidatedProfile(db, actorUid, validerProfilBoutique)
+  // SEC-18 : une boutique désactivée ne lit plus l'historique d'un agent.
+  // Le patron n'a pas de boutique.
+  if (profile.role !== 'system_manager') await exigerBoutiqueActive(db, profile.storeId)
 
   // ⚠ `__name__` EN SECOND CRITÈRE : deux opérations peuvent partager la même
   //   seconde. Un curseur posé sur le seul `createdAt` sauterait les ex æquo ou

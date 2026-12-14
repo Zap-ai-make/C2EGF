@@ -25,7 +25,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { DealerRequestError } from '../errors.js'
-import { readValidatedProfile, validateAuthUid, validateInputPayload } from '../dealerRequests/shared.js'
+import { exigerBoutiqueActive, readValidatedProfile, validateAuthUid, validateInputPayload } from '../dealerRequests/shared.js'
 import { positionSaisie } from './position.js'
 
 export const COLLECTION_JETONS_POSITION = 'jetonsPosition'
@@ -48,6 +48,7 @@ const validerCompteBoutique = (profile) => {
 async function ouvrir(request, { db, Timestamp, maintenant, aleatoire }) {
   const uid = validateAuthUid(request.auth?.uid)
   const { profile } = await readValidatedProfile(db, uid, validerCompteBoutique)
+  await exigerBoutiqueActive(db, profile.storeId)
   const jeton = aleatoire().toString('base64url')
   const ms = maintenant()
   await db.doc(`${COLLECTION_JETONS_POSITION}/${jeton}`).create({

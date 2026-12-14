@@ -78,6 +78,8 @@ beforeEach(async () => {
   maintenantMs = T0
   await Promise.all(COLLECTIONS.map(effacer))
   await Promise.all([
+    // SEC-18 : les callables relisent la boutique du compte, active.
+    ...['store-a', 'store-b'].map((id) => db.doc(`stores/${id}`).set({ active: true })),
     ...[CAISSIERE_A, CAISSIERE_B, DEALER, PATRON, INACTIVE].map((p) => db.doc(`users/${p.uid}`).set(p)),
     // Fiche rangée : code et numéro séparés.
     db.doc('globalClients/f-awa').set(fiche({ codeAgent: '1234567', numeroAgent: '70112233', orange: '1234567' })),
