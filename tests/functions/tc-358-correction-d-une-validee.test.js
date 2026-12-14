@@ -79,10 +79,12 @@ const SORTES = {
     const { id } = await commande(b, { action: 'add', transaction: transaction() })
     return (await commande(b, { action: 'validateDraft', draftId: id })).historyId
   },
-  'dépôt réglé en deux tranches': async (b) => {
+  // Deux tranches du MÊME mode. En deux modes, la correction est refusée
+  // (audit du 14 décembre, BUG-11) : voir « réglée en plusieurs modes », plus bas.
+  'dépôt réglé en deux tranches du même mode': async (b) => {
     const { id } = await commande(b, { action: 'add', transaction: transaction() })
     await payer(b, { draftId: id, amount: 40_000, paymentMethod: 'Cash', idempotencyKey: 'tranche-1' })
-    await payer(b, { draftId: id, amount: 60_000, paymentMethod: 'Orange Money', idempotencyKey: 'tranche-2' })
+    await payer(b, { draftId: id, amount: 60_000, paymentMethod: 'Cash', idempotencyKey: 'tranche-2' })
     return (await db.collection(`clients/${b.store}/history`).get()).docs[0].id
   },
 }
@@ -276,5 +278,37 @@ describe('TC-358 — l’encaissement complet garde son numéro', () => {
     expect(rejeu.idempotent).toBe(true)
     expect(await compter(GESTE, 'history')).toBe(1)
     expect(await soldes(GESTE)).toEqual({ stock: 420_000, liquidite: 380_000 })
+  })
+})
+
+describe('TC-358 — réglée en plusieurs modes (audit du 14 décembre, BUG-11)', () => {
+  const MESSAGE = 'Une ligne réglée en plusieurs modes ne se modifie pas : annulez-la puis ressaisissez-la.'
+
+  // 100 000 à crédit, remboursés 40 000 en espèces puis 60 000 en Orange Money.
+  const regleeEnDeuxModes = async (b) => {
+    const { id } = await commande(b, { action: 'add', transaction: transaction() })
+    await payer(b, { draftId: id, amount: 40_000, paymentMethod: 'Cash', idempotencyKey: 'mod-1' })
+    await payer(b, { draftId: id, amount: 60_000, paymentMethod: 'Orange Money', idempotencyKey: 'mod-2' })
+    return id
+  }
+
+  it('[MOD-01] corriger ou rouvrir est refusé, sans rien toucher ; annuler défait chaque réseau', async () => {
+    const id = await regleeEnDeuxModes(GESTE)
+    const avant = await soldes(GESTE)
+    expect(avant).toEqual({ stock: 460_000, liquidite: 340_000 })
+
+    for (const data of [
+      { action: 'correctHistory', historyId: id, updates: { code: '000222' } },
+      { action: 'reopenHistory', historyId: id },
+    ]) {
+      const erreur = await commande(GESTE, data).then(() => null, (e) => e)
+      expect(erreur).toMatchObject({ code: 'STORE_TRANSACTION_INVALID', message: MESSAGE })
+      expect(await soldes(GESTE)).toEqual(avant)
+      expect((await ligne(GESTE, id)).code).toBe('000111')
+      expect(await compter(GESTE, 'drafts')).toBe(0)
+    }
+
+    await commande(GESTE, { action: 'trashHistory', historyId: id })
+    expect(await soldes(GESTE)).toEqual({ stock: 500_000, liquidite: 300_000 })
   })
 })

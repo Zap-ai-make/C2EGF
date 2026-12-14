@@ -122,6 +122,20 @@ function estPartiellementRegle(data) {
 }
 
 /**
+ * Une ligne réglée sur plusieurs réseaux (40 000 en espèces, 60 000 en Orange
+ * Money) ne se corrige ni ne se rouvre : la revalidation rejouerait tout le
+ * montant dans le dernier mode (audit du 14 décembre, BUG-11). L'annulation,
+ * elle, défait chaque réseau exactement (`reverseHistoryTransactionImpact`) :
+ * elle reste. Même règle que l'écran (`HistoriqueTable`) : plus d'un réseau
+ * dont le net payé n'est pas nul.
+ */
+function refuserSiPlusieursModes(history) {
+  const nets = Object.values(history.settlementSummary?.netByNetwork ?? {})
+    .filter((net) => (Number(net?.paid) || 0) - (Number(net?.refunded) || 0) !== 0)
+  if (nets.length > 1) fail('STORE_TRANSACTION_INVALID', 'Une ligne réglée en plusieurs modes ne se modifie pas : annulez-la puis ressaisissez-la.')
+}
+
+/**
  * Les refus communs à la suppression et à la réouverture d'une ligne validée.
  * Les deux gestes défont un impact financier déjà appliqué ; ils butent donc
  * exactement sur les mêmes lignes.
@@ -998,6 +1012,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
       const history = snap.data()
       refuserSiTransfertArgent(history)
       refuserSiIntouchable(history, 'rouverte')
+      refuserSiPlusieursModes(history)
       // Une ligne SANS règlement — le bouton « Valider » du formulaire, un
       // import, une migration — est rouvrable comme les autres. Elle était
       // refusée tant que la revalidation ne savait pas rejouer ses deux jambes
@@ -1048,6 +1063,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
       const history = snap.data()
       refuserSiTransfertArgent(history)
       refuserSiIntouchable(history, 'corrigée')
+      refuserSiPlusieursModes(history)
       const paymentMethod = history.paymentMethod ?? null
       if (paymentMethod && !STORE_PAYMENT_METHODS.includes(paymentMethod)) fail('INVALID_PAYMENT_METHOD', 'Méthode de paiement non autorisée.')
 

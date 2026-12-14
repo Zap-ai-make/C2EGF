@@ -285,6 +285,35 @@ describe('TC-223 — actions sur une ligne d’historique', () => {
     expect(modifier).toHaveAttribute('title', expect.stringContaining('remboursement'))
     expect(supprimer).toHaveAttribute('title', expect.stringContaining('remboursement'))
   })
+
+  // Audit du 14 décembre, BUG-11 : corrigée, une ligne réglée en espèces ET en
+  // Orange Money était revalidée tout entière dans le dernier mode. Le serveur
+  // la refuse ; l'écran le dit avant le clic. L'annulation, elle, défait chaque
+  // réseau exactement : elle reste.
+  it('[TC-223-06b] réglée en deux modes : « Modifier » barré, avec la raison ; « Supprimer » reste', () => {
+    const DEUX_MODES = {
+      ...SIMPLE, id: 'h-7', montant: 100_000, statut: 'Encaissé par Orange Money', paymentMethod: 'Orange Money',
+      settlementSummary: { netByNetwork: { Liquidite: { paid: 40_000, refunded: 0 }, Orange: { paid: 60_000, refunded: 0 } } },
+    }
+    transactionsValue = contexteBase([DEUX_MODES])
+    afficherTable([DEUX_MODES])
+
+    const modifier = screen.getByTestId('modifier-historique')
+    expect(modifier).toBeDisabled()
+    expect(modifier).toHaveAttribute('title', 'Une ligne réglée en plusieurs modes ne se modifie pas : annulez-la puis ressaisissez-la.')
+    expect(screen.getByTestId('supprimer-historique')).toBeEnabled()
+  })
+
+  it('[TC-223-06c] deux tranches du même mode, ou un mode entièrement rendu : « Modifier » reste', () => {
+    const MEME_MODE = { ...SIMPLE, id: 'h-8', settlementSummary: { netByNetwork: { Liquidite: { paid: 50_000, refunded: 0 } } } }
+    const RENDU = { ...SIMPLE, id: 'h-9', settlementSummary: { netByNetwork: { Liquidite: { paid: 20_000, refunded: 20_000 }, Orange: { paid: 50_000, refunded: 0 } } } }
+    for (const ligne of [MEME_MODE, RENDU]) {
+      transactionsValue = contexteBase([ligne])
+      const { unmount } = afficherTable([ligne])
+      expect(screen.getByTestId('modifier-historique')).toBeEnabled()
+      unmount()
+    }
+  })
 })
 
 // ---------------------------------------------------------------------------

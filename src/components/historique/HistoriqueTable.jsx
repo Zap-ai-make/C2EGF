@@ -112,11 +112,20 @@ const RAISON_REMB_SIEGE = 'Un remboursement au siège ne se modifie pas : annule
 // De même pour un transfert d'argent : `trashMoneyTransfer` défait tout.
 const RAISON_TRANSFERT = 'Un transfert d’argent ne se modifie pas : annulez-le puis ressaisissez-le.'
 
+// Corrigée, une ligne réglée en espèces ET en Orange Money serait revalidée
+// tout entière dans le dernier mode (audit du 14 décembre, BUG-11). Le serveur
+// la refuse ; l'annulation, elle, défait chaque réseau exactement. Même règle
+// qu'au serveur : plus d'un réseau dont le net payé n'est pas nul.
+const RAISON_PLUSIEURS_MODES = 'Une ligne réglée en plusieurs modes ne se modifie pas : annulez-la puis ressaisissez-la.'
+const regleeEnPlusieursModes = (transaction) => Object.values(transaction?.settlementSummary?.netByNetwork ?? {})
+  .filter((net) => (Number(net?.paid) || 0) - (Number(net?.refunded) || 0) !== 0).length > 1
+
 const raisonNonModifiable = (transaction) =>
   transaction.envoi?.etat === REFUSEE ? RAISON_REFUSEE
     : estRembSiege(transaction) ? RAISON_REMB_SIEGE
     : estTransfertArgent(transaction) ? RAISON_TRANSFERT
-    : reglementInacheve(transaction) ? RAISON_PARTIEL : null
+    : reglementInacheve(transaction) ? RAISON_PARTIEL
+    : regleeEnPlusieursModes(transaction) ? RAISON_PLUSIEURS_MODES : null
 
 /**
  * `onReopen` est une PROP, alors que la suppression passe par le contexte.
