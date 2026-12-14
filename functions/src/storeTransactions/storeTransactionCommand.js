@@ -39,6 +39,7 @@ import {
   OPERATIONS_TRANSFERT,
   TRANCHES_MAX,
   estTransfertArgent,
+  sansCodeDeRetrait,
   impactSaisieTransfert,
   impactTrancheTransfert,
   impactModificationTransfert,
@@ -1500,7 +1501,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
       if (reste > 0) {
         t.update(draftRef, suivi)
       } else {
-        t.set(historyRef, { ...draft, ...suivi, statut: 'Validée', validatedAt: faitLe ?? now, ...recu })
+        t.set(historyRef, { ...sansCodeDeRetrait(draft), ...suivi, statut: 'Validée', validatedAt: faitLe ?? now, ...recu })
         t.delete(draftRef)
       }
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
@@ -1543,7 +1544,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
         ...(commandeId ? { derniereCommande: commandeId } : {}),
       })
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
-      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, uid, before: sansTraceDeLaDemande(old), after: apres, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, uid, before: sansCodeDeRetrait(sansTraceDeLaDemande(old)), after: sansCodeDeRetrait(apres), beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
       return { id: draftId }
     }
 
@@ -1567,10 +1568,10 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
         const old = snap.data()
         if (!estTransfertArgent(old)) fail('STORE_TRANSACTION_INVALID', PAS_UN_TRANSFERT)
         const nextBalances = impactAnnulationTransfert(balances, old.reseau || STORE_NETWORKS[0], old)
-        t.set(corbeilleRef, { ...old, ...corbeille, origin: 'draft' })
+        t.set(corbeilleRef, { ...sansCodeDeRetrait(old), ...corbeille, origin: 'draft' })
         t.delete(ref)
         t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
-        t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, historyId: corbeilleRef.id, uid, before: sansTraceDeLaDemande(old), beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+        t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, historyId: corbeilleRef.id, uid, before: sansCodeDeRetrait(sansTraceDeLaDemande(old)), beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
         return { trashed: true, historyId: corbeilleRef.id }
       }
 
@@ -1585,7 +1586,8 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
         fail('STORE_TRANSACTION_INVALID', 'Cette opération a déjà été annulée.')
       }
       const nextBalances = impactAnnulationTransfert(balances, ligne.reseau || STORE_NETWORKS[0], ligne)
-      t.update(ref, { ...corbeille, origin: 'history' })
+      // Une ligne validée avant SEC-21 a encore son code : il s'efface ici.
+      t.update(ref, { ...corbeille, origin: 'history', codeTransfert: FieldValue.delete() })
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
       t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, historyId, uid, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
       return { trashed: true, historyId }
