@@ -3,6 +3,7 @@ import { initializeApp, getApps, deleteApp } from 'firebase-admin/app'
 import { getFirestore, FieldValue } from 'firebase-admin/firestore'
 import { storeTransactionCommandHandler } from '../../functions/src/storeTransactions/storeTransactionCommand.js'
 import { addTransactionPaymentHandler } from '../../functions/src/settlements/addTransactionPayment.js'
+import { addTransactionRefundHandler } from '../../functions/src/settlements/addTransactionRefund.js'
 
 /**
  * TC-358 — corriger une ligne validée d'un seul geste (lot G4a,
@@ -46,6 +47,7 @@ beforeEach(async () => {
 const deps = () => ({ db, FieldValue, logWriter: () => {} })
 const commande = ({ uid }, data) => storeTransactionCommandHandler({ auth: { uid }, data }, deps())
 const payer = ({ uid }, data) => addTransactionPaymentHandler({ auth: { uid }, data }, deps())
+const rendre = ({ uid }, data) => addTransactionRefundHandler({ auth: { uid }, data }, deps())
 const soldes = async ({ store }) => (await db.doc(`clients/${store}/networkBalances/current`).get()).data().balances.Orange
 const ligne = async ({ store }, id) => (await db.doc(`clients/${store}/history/${id}`).get()).data()
 const compter = async ({ store }, sous) => (await db.collection(`clients/${store}/${sous}`).get()).size
@@ -310,5 +312,34 @@ describe('TC-358 — réglée en plusieurs modes (audit du 14 décembre, BUG-11)
 
     await commande(GESTE, { action: 'trashHistory', historyId: id })
     expect(await soldes(GESTE)).toEqual({ stock: 500_000, liquidite: 300_000 })
+  })
+
+  // Relecture du lot E1, M2 : un seul réseau au net non nul, mais pas celui
+  // du dernier mode. La correction revaliderait 30 000 au stock d'Orange et
+  // rendrait 30 000 d'espèces.
+  it('[MOD-02] un seul réseau payé, mais pas celui du dernier mode : refusé, sans rien toucher', async () => {
+    const { id } = await commande(GESTE, { action: 'add', transaction: transaction({ montant: 30_000 }) })
+    await payer(GESTE, { draftId: id, amount: 20_000, paymentMethod: 'Cash', idempotencyKey: 'm2-1' })
+    await rendre(GESTE, { draftId: id, amount: 10_000, paymentMethod: 'Orange Money', idempotencyKey: 'm2-2' })
+    await payer(GESTE, { draftId: id, amount: 10_000, paymentMethod: 'Cash', idempotencyKey: 'm2-3' })
+    await payer(GESTE, { draftId: id, amount: 10_000, paymentMethod: 'Orange Money', idempotencyKey: 'm2-4' })
+    expect((await ligne(GESTE, id)).paymentMethod).toBe('Orange Money')
+    const avant = await soldes(GESTE)
+
+    const erreur = await commande(GESTE, { action: 'correctHistory', historyId: id, updates: { code: '000222' } }).then(() => null, (e) => e)
+    expect(erreur).toMatchObject({ code: 'STORE_TRANSACTION_INVALID', message: MESSAGE })
+    expect(await soldes(GESTE)).toEqual(avant)
+  })
+
+  it('[MOD-03] un mode entièrement rendu ne compte pas : la correction passe, et les soldes ne bougent pas', async () => {
+    const { id } = await commande(GESTE, { action: 'add', transaction: transaction() })
+    await payer(GESTE, { draftId: id, amount: 20_000, paymentMethod: 'Orange Money', idempotencyKey: 'm3-1' })
+    await rendre(GESTE, { draftId: id, amount: 20_000, paymentMethod: 'Orange Money', idempotencyKey: 'm3-2' })
+    await payer(GESTE, { draftId: id, amount: 100_000, paymentMethod: 'Cash', idempotencyKey: 'm3-3' })
+    const avant = await soldes(GESTE)
+
+    const r = await commande(GESTE, { action: 'correctHistory', historyId: id, updates: { code: '000222' } })
+    expect((await ligne(GESTE, r.historyId)).code).toBe('000222')
+    expect(await soldes(GESTE)).toEqual(avant)
   })
 })

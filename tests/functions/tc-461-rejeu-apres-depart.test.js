@@ -116,4 +116,40 @@ describe('TC-461 — le rejeu d’une saisie dont la ligne est partie', () => {
     expect(await commande({ action: 'add', transaction: credit, commandeId: 'cmd-old', ...RENVOI })).toEqual({ id: 'cmd-old', idempotent: true })
     expect(await soldes()).toEqual({ stock: 500_000, liquidite: 300_000 })
   })
+
+  // Relecture du lot E1, M1 : une saisie appliquée avant ce correctif, dont la
+  // ligne a été encaissée en entier depuis, n'a ni journal ni non terminée.
+  it('[TC-461-07] transition : une saisie d’avant ce correctif, encaissée depuis, renvoyée en retard, ne s’applique pas deux fois', async () => {
+    await db.doc(`clients/${STORE}/history/cmd-vieille`).set({ ...credit, statut: 'Encaissé par Cash', storeId: STORE })
+    expect(await commande({ action: 'add', transaction: credit, commandeId: 'cmd-vieille', ...RENVOI })).toEqual({ id: 'cmd-vieille', idempotent: true })
+    expect(await soldes()).toEqual({ stock: 500_000, liquidite: 300_000 })
+    expect(await compter('drafts')).toBe(0)
+  })
+
+  // Hors du périmètre relevé par la relecture : l'option vérifiée AVANT la garde
+  // refusait le renvoi d'un transfert déjà appliqué, une fois l'option décochée.
+  it('[TC-461-08] un transfert d’argent renvoyé après qu’on a décoché l’option est reconnu, pas refusé', async () => {
+    const saisie = {
+      action: 'addMoneyTransfer', commandeId: 'cmd-o',
+      transaction: { service: 'Western Union', operation: 'transfert', nomClient: 'DIALLO Awa', montant: 50_000, balanceType: 'stock' },
+    }
+    await commande(saisie)
+    const avant = await soldes()
+    await db.doc(`stores/${STORE}`).update({ transfertsArgent: false })
+    expect(await commande({ ...saisie, ...RENVOI })).toEqual({ id: 'cmd-o', idempotent: true })
+    expect(await soldes()).toEqual(avant)
+  })
+
+  // Relecture du lot E1, test manquant : la correction déplace la ligne sous un
+  // autre identifiant ; le renvoi de la saisie ne la recrée pas.
+  it('[TC-461-09] validée d’un geste puis corrigée, puis la saisie renvoyée : rien ne revient', async () => {
+    const saisie = { action: 'add', transaction: { ...credit, statut: 'Validée' }, commandeId: 'cmd-v' }
+    await commande(saisie)
+    await commande({ action: 'correctHistory', historyId: 'cmd-v', updates: { montant: 80_000 } })
+    const avant = await soldes()
+
+    expect(await commande({ ...saisie, ...RENVOI })).toEqual({ id: 'cmd-v', idempotent: true })
+    expect(await soldes()).toEqual(avant)
+    expect(await compter('history')).toBe(1)
+  })
 })

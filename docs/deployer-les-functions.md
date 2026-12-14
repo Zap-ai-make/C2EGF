@@ -657,6 +657,37 @@ expirés (un petit document par QR code, aucun nettoyage prévu). Si un jour ils
 pèsent, une règle TTL de Firestore sur le champ `expireLe` les effacerait :
 c'est un réglage de la console, pas un déploiement.
 
+## 19. L'audit du 14 décembre, lot E1 (l'argent) : trois functions, puis le front
+
+Bilan : `audit/BILAN.md` §12 (BUG-10 à BUG-13, BUG-15). Plan :
+`docs/superpowers/plans/2026-12-14-audit-e1.md`.
+
+**Dans cet ordre, un soir, quand personne ne saisit :**
+
+0. **Les files d'envoi vides sur chaque poste.** Le bandeau du bas ne doit plus
+   rien dire d'opérations « en attente ». C'est la condition de BUG-10 : une
+   saisie envoyée avant le déploiement, dont la réponse s'est perdue, n'a pas
+   le journal que le nouveau serveur relit. Si elle était renvoyée après le
+   déploiement, une fois sa ligne annulée ou corrigée, elle s'appliquerait deux
+   fois. Un poste éteint avec des opérations en attente : le rallumer d'abord,
+   en ligne, et attendre que sa file se vide.
+1. **Les trois functions** (guillemets autour de `--only`, §1 ; découverte à
+   120 s, §2) :
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:storeTransactionCommand,functions:addTransactionPayment,functions:addTransactionRefund" --project production
+   ```
+   Elles existent déjà : aucune nouvelle function, rien de plus sur le quota.
+   Après le déploiement, une panne passagère d'un règlement laisse un
+   avertissement `SETTLEMENT_PANNE_PASSAGERE` dans Cloud Logging, avec son code
+   gRPC : c'est ce qui en dira la fréquence.
+2. **Le front**, puis recharger tous les postes.
+
+**Plus tard, sur décision** : la relecture de transition de BUG-10 (la ligne,
+puis l'historique, pour un envoi tardif) ne sert qu'aux saisies d'avant le
+déploiement. Une fois tous les postes rechargés et leurs files vidées, elle
+peut partir, dans un commit à part, et `storeTransactionCommand` se redéploie.
+
 ---
 
 ## Ce qu'il n'y a PAS à déployer

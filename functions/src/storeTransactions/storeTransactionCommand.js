@@ -132,15 +132,25 @@ function estPartiellementRegle(data) {
  * lui qu'on lit, une lecture comme avant (décision G4 n° 2).
  *
  * ⚠ TRANSITION. Une saisie appliquée par le serveur d'avant n'a pas ce
- *   journal. Seul un envoi TARDIF peut en être le renvoi : la file retente après
- *   30 s. Pour lui, et pour lui seul, on relit aussi la ligne ; un envoi
- *   immédiat reste à une lecture.
+ *   journal. Pour un envoi TARDIF (15 s au moins après la saisie), et pour lui
+ *   seul, on relit aussi la ligne, puis sa place dans l'historique (encaissée
+ *   en entier, envoyée au siège, transfert traité) ; un envoi immédiat reste à
+ *   une lecture. Deux trous restent, pour les seules saisies en vol au moment
+ *   du déploiement (relecture du lot E1, M1) : renvoyées en moins de 15 s, ou
+ *   annulées ou corrigées depuis. D'où la condition de déploiement : les files
+ *   d'envoi vides sur chaque poste (`docs/deployer-les-functions.md` §19).
+ *   Cette relecture pourra partir une fois tous les postes rechargés et leurs
+ *   files vidées après le déploiement (plan E1, « Fin de la transition »).
  */
 const RELIRE_LA_LIGNE_APRES_MS = 15_000
 const journalDeCommande = (db, storeId, commandeId) => db.doc(`clients/${storeId}/auditLogs/cmd_${commandeId}`)
 async function dejaAppliquee(t, journal, ligne, ageMs) {
   if ((await t.get(journal)).exists) return true
-  return Number.isSafeInteger(ageMs) && ageMs >= RELIRE_LA_LIGNE_APRES_MS && (await t.get(ligne)).exists
+  if (!Number.isSafeInteger(ageMs) || ageMs < RELIRE_LA_LIGNE_APRES_MS) return false
+  if ((await t.get(ligne)).exists) return true
+  // Une non terminée réglée en entier passe dans l'historique sous le même numéro.
+  if (ligne.parent.id !== 'drafts') return false
+  return (await t.get(ligne.parent.parent.collection('history').doc(ligne.id))).exists
 }
 
 /**
@@ -148,13 +158,16 @@ async function dejaAppliquee(t, journal, ligne, ageMs) {
  * Money) ne se corrige ni ne se rouvre : la revalidation rejouerait tout le
  * montant dans le dernier mode (audit du 14 décembre, BUG-11). L'annulation,
  * elle, défait chaque réseau exactement (`reverseHistoryTransactionImpact`) :
- * elle reste. Même règle que l'écran (`HistoriqueTable`) : plus d'un réseau
- * dont le net payé n'est pas nul.
+ * elle reste. Même règle que l'écran (`HistoriqueTable`) : un réseau au net
+ * payé non nul qui n'est pas celui de la validation. Plus d'un réseau en est un
+ * cas ; un remboursement dans un autre mode en est un autre (relecture du lot
+ * E1, M2 : 30 000 en espèces au net, mais la ligne close en Orange Money).
  */
 function refuserSiPlusieursModes(history) {
-  const nets = Object.values(history.settlementSummary?.netByNetwork ?? {})
-    .filter((net) => (Number(net?.paid) || 0) - (Number(net?.refunded) || 0) !== 0)
-  if (nets.length > 1) fail('STORE_TRANSACTION_INVALID', 'Une ligne réglée en plusieurs modes ne se modifie pas : annulez-la puis ressaisissez-la.')
+  const reseau = history.effectiveNetwork ?? (history.paymentMethod ? mapPaymentMethodToNetwork(history.paymentMethod) : null)
+  const autres = Object.entries(history.settlementSummary?.netByNetwork ?? {})
+    .filter(([nom, net]) => nom !== reseau && (Number(net?.paid) || 0) - (Number(net?.refunded) || 0) !== 0)
+  if (autres.length > 0) fail('STORE_TRANSACTION_INVALID', 'Une ligne réglée en plusieurs modes ne se modifie pas : annulez-la puis ressaisissez-la.')
 }
 
 /**
@@ -1413,7 +1426,6 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
     // une boutique doit encore pouvoir fermer ses lignes.
 
     if (action === 'addMoneyTransfer') {
-      if (store.transfertsArgent !== true) fail('STORE_TRANSACTION_INVALID', 'Transferts d’argent non activés pour cette boutique.')
       const operation = cleanTransfertArgent(payload.transaction)
       const ref = commandeId
         ? db.doc(`clients/${storeId}/drafts/${commandeId}`)
@@ -1422,6 +1434,9 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
       //   vidé la réserve qu'il demandait.
       const journal = commandeId ? journalDeCommande(db, storeId, commandeId) : db.collection(`clients/${storeId}/auditLogs`).doc()
       if (commandeId && await dejaAppliquee(t, journal, ref, payload.ageMs)) return { id: ref.id, idempotent: true }
+      // APRÈS la garde : un renvoi d'un transfert déjà appliqué reste reconnu
+      // quand l'option a été décochée entre-temps (relecture du lot E1).
+      if (store.transfertsArgent !== true) fail('STORE_TRANSACTION_INVALID', 'Transferts d’argent non activés pour cette boutique.')
       const network = STORE_NETWORKS[0]
       const nextBalances = impactSaisieTransfert(balances, network, operation)
       t.set(ref, {

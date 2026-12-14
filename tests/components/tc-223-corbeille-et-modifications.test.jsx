@@ -304,9 +304,27 @@ describe('TC-223 — actions sur une ligne d’historique', () => {
     expect(screen.getByTestId('supprimer-historique')).toBeEnabled()
   })
 
+  // Relecture du lot E1, M2 : un seul réseau au net non nul, mais PAS celui de la
+  // validation. 20 000 en espèces, 10 000 rendus en Orange Money, 10 000 en
+  // espèces, 10 000 en Orange Money qui soldent : la correction revaliderait
+  // 30 000 au stock d'Orange et rendrait 30 000 d'espèces.
+  it('[TC-223-06d] un seul réseau payé, mais pas celui du dernier mode : « Modifier » barré', () => {
+    const AUTRE_RESEAU = {
+      ...SIMPLE, id: 'h-10', montant: 30_000, statut: 'Encaissé par Orange Money', paymentMethod: 'Orange Money', effectiveNetwork: 'Orange',
+      settlementSummary: { netByNetwork: { Liquidite: { paid: 30_000, refunded: 0 }, Orange: { paid: 10_000, refunded: 10_000 } } },
+    }
+    transactionsValue = contexteBase([AUTRE_RESEAU])
+    afficherTable([AUTRE_RESEAU])
+    expect(screen.getByTestId('modifier-historique')).toBeDisabled()
+    expect(screen.getByTestId('modifier-historique')).toHaveAttribute('title', 'Une ligne réglée en plusieurs modes ne se modifie pas : annulez-la puis ressaisissez-la.')
+  })
+
   it('[TC-223-06c] deux tranches du même mode, ou un mode entièrement rendu : « Modifier » reste', () => {
     const MEME_MODE = { ...SIMPLE, id: 'h-8', settlementSummary: { netByNetwork: { Liquidite: { paid: 50_000, refunded: 0 } } } }
-    const RENDU = { ...SIMPLE, id: 'h-9', settlementSummary: { netByNetwork: { Liquidite: { paid: 20_000, refunded: 20_000 }, Orange: { paid: 50_000, refunded: 0 } } } }
+    const RENDU = {
+      ...SIMPLE, id: 'h-9', statut: 'Encaissé par Orange Money', paymentMethod: 'Orange Money', effectiveNetwork: 'Orange',
+      settlementSummary: { netByNetwork: { Liquidite: { paid: 20_000, refunded: 20_000 }, Orange: { paid: 50_000, refunded: 0 } } },
+    }
     for (const ligne of [MEME_MODE, RENDU]) {
       transactionsValue = contexteBase([ligne])
       const { unmount } = afficherTable([ligne])

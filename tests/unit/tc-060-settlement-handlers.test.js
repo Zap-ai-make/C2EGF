@@ -9,6 +9,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { addTransactionPaymentHandler } from '../../functions/src/settlements/addTransactionPayment.js'
 import { addTransactionRefundHandler }  from '../../functions/src/settlements/addTransactionRefund.js'
 import { wrapCallable } from '../../functions/src/callable.js'
+import { estPannePassagere } from '../../functions/src/errors.js'
 import { estRefusDefinitif } from '../../src/services/fileEnvoi.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1146,8 +1147,10 @@ describe('TC-060-O — Une panne passagère d’un règlement se retente, journa
       db.runTransaction = vi.fn(async () => { throw contention() })
       const logWriter = vi.fn()
 
-      const erreur = await wrapCallable(handler, { db, FieldValue }, logWriter)(makeRequest(charge)).then(() => null, (e) => e)
+      const erreur = await wrapCallable(handler, { db, FieldValue, logWriter }, logWriter)(makeRequest(charge)).then(() => null, (e) => e)
 
+      // Relecture du lot E1, M4 : le journal dit laquelle, pour en mesurer la fréquence.
+      expect(logWriter).toHaveBeenCalledWith(expect.objectContaining({ severity: 'WARNING', event: 'SETTLEMENT_PANNE_PASSAGERE', grpcCode: 10 }))
       expect(erreur.code).toBe('internal')
       expect(erreur.details?.code).toBeUndefined()
       // Ce que le navigateur reçoit : « functions/internal », sans code métier.
@@ -1170,9 +1173,27 @@ describe('TC-060-O — Une panne passagère d’un règlement se retente, journa
 
       expect(erreur.details).toEqual({ code: 'TRANSACTION_FAILED' })
       expect(estRefusDefinitif({ code: `functions/${erreur.code}`, details: erreur.details })).toBe(true)
-      expect(logWriter).toHaveBeenCalledWith(expect.objectContaining({ severity: 'ERROR', errorCode: 'UNEXPECTED_INTERNAL_ERROR' }))
+      expect(logWriter).toHaveBeenCalledWith(expect.objectContaining({ severity: 'ERROR', errorCode: 'UNEXPECTED_INTERNAL_ERROR', action: charge.idempotencyKey === 'panne-p' ? 'addTransactionPayment' : 'addTransactionRefund' }))
     })
   }
+
+  it('une erreur gRPC qui n’est pas passagère (INVALID_ARGUMENT) : un refus, journalisé avec son code', async () => {
+    const { db } = makeDb()
+    db.runTransaction = vi.fn(async () => { throw Object.assign(new Error('3 INVALID_ARGUMENT'), { code: 3 }) })
+    const logWriter = vi.fn()
+    const erreur = await wrapCallable(addTransactionPaymentHandler, { db, FieldValue, logWriter }, logWriter)(
+      makeRequest({ draftId: DRAFT_ID, amount: 5000, paymentMethod: 'Cash', idempotencyKey: 'grpc-3' }),
+    ).then(() => null, (e) => e)
+    expect(erreur.details).toEqual({ code: 'TRANSACTION_FAILED' })
+    expect(logWriter).toHaveBeenCalledWith(expect.objectContaining({ severity: 'ERROR', action: 'addTransactionPayment', grpcCode: 3 }))
+  })
+
+  // Relecture du lot E1, M3 : les codes que le SDK retente lui-même.
+  it('estPannePassagere : CANCELLED, UNKNOWN, DEADLINE_EXCEEDED, RESOURCE_EXHAUSTED, ABORTED, INTERNAL, UNAVAILABLE, UNAUTHENTICATED', () => {
+    for (const code of [1, 2, 4, 8, 10, 13, 14, 16]) expect(estPannePassagere({ code }), String(code)).toBe(true)
+    for (const code of [0, 3, 5, 6, 7, 9, 11, 12, '10', 'ABORTED', undefined]) expect(estPannePassagere({ code }), String(code)).toBe(false)
+    expect(estPannePassagere(null)).toBe(false)
+  })
 
   it('un refus métier reste un refus définitif, avec son code', async () => {
     const { db } = makeDb({ draftData: null })

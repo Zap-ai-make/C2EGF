@@ -19,9 +19,11 @@ import { getClientName, formatTransactionDateTime } from '../../utils/helpers.js
  * l'agent a déjà dit combien et comment. Celui d'un crédit se lit sous la
  * ligne qu'il règle, remontée en tête (`LigneRemboursementAgent`, plus bas) ;
  * il n'arrive ici que si cette ligne n'est plus dans les non terminées, et le
- * dit : seul « Rejeter » aboutira. Sauf si c'est une tranche encore dans la
- * file qui l'a soldée à l'écran : le serveur ne la connaît pas encore, et
- * « Encaissé à … ? » le dit (`encaisseLeMs`, audit du 14 décembre, BUG-15).
+ * dit : seul « Rejeter » aboutira. Si une tranche du comptoir l'a soldée APRÈS
+ * la demande, « Encaissé à … ? » le dit aussi (`encaisseLeMs`, audit du
+ * 14 décembre, BUG-15). Encore dans la file, cette tranche n'est pas connue du
+ * serveur, qui accepterait : c'est le cas qui compte. Déjà reçue, le signal
+ * reste vrai, et « Accepter » échouerait de toute façon.
  *
  * UN CADRE PAR REMBOURSEMENT (maquette B, choisie le 2026-11-28) : le tableau
  * l'encadre, sous `BandeauRemboursement` (« Prénom NOM · Remboursement

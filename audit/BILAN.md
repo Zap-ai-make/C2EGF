@@ -1562,6 +1562,7 @@ S'y ajoutent une quinzaine de constats mineurs, et six points qui attendent une 
 **Qualité**
 
 - **QUA-10 — Les tests de règles visent le port 8080 en dur.** Ils ne peuvent pas tourner à côté de l'émulateur de développement. Seul `jetonsPosition.rules.test.js` lit `FIRESTORE_EMULATOR_HOST`. Correction : faire lire l'hôte à `tests/firestore/helpers.js`, comme le fait déjà `reproduce-rules.mjs`. S.
+- **RES-05 — `storeTransactionCommand` n'a pas de `catch`** (relevé par la relecture du lot E1). Une erreur déterministe et ordinaire, comme « Type de transaction non reconnu. » de `financialUtils`, y devient `internal`. La file, ordonnée, la retenterait alors sans fin pour les saisies, les annulations et les corrections, et bloquerait tout derrière elle. Correction : le tri de BUG-12 (`estPannePassagere`) ; le reste en refus journalisé. S à M. Lot E4.
 - **QUA-11 — Tests fragiles sous charge.** GE-02 (TC-206), VO-01 (TC-312) et TC-448-24 ont échoué sur une suite complète et passent seuls. TC-256 (des données d'un autre fichier) et TC-458 (le premier `beforeEach` limité à 10 s) ont été corrigés le 13 décembre (`0555791`, `8b9f049`).
 
 ### À décider par l'utilisateur
@@ -1616,7 +1617,7 @@ S'y ajoutent une quinzaine de constats mineurs, et six points qui attendent une 
 | E1 — l'argent | BUG-10, BUG-11 (refus), BUG-12, BUG-13 ; BUG-15 avec eux | Pour chacun, un test rouge puis vert ; suites functions, unit et composants vertes. Déploiement humain : `storeTransactionCommand`, `addTransactionPayment`, `addTransactionRefund`, puis le front |
 | E2 — sécurité | SEC-18 (règles et quatre callables, test à deux boutiques dont une désactivée) ; SEC-19 (un paquet par commit) | `check:audit` vert ; test de règle rouge puis vert. Déploiement humain : les règles, puis les functions |
 | E3 — la caisse au quotidien | BUG-14, UI-07, UI-05 à la source, UI-08 | Tests de composant rouges puis verts |
-| E4 — au fil de l'eau | RES-01 à RES-04, PERF-06, UI-09, QUA-10, SEC-20 | Un commit par point |
+| E4 — au fil de l’eau | RES-01 à RES-05, PERF-06, UI-09, QUA-10, SEC-20 | Un commit par point |
 | D — décisions | Les six points ci-dessus ; SEC-16 élargi et BUG-17 avec Oxygen ; mesure de BUG-16 en production (humaine) | Réponses de l'utilisateur, puis d'Oxygen |
 
 Une correction métier et un nettoyage ne partagent pas un lot. Tout déploiement reste une décision humaine.

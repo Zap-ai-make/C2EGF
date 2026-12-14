@@ -135,14 +135,16 @@ export class DealerRequestError extends Error {
 }
 
 /**
- * Une panne PASSAGÈRE de Firestore : son code gRPC (CANCELLED 1, DEADLINE_EXCEEDED 4,
- * RESOURCE_EXHAUSTED 8, ABORTED 10, INTERNAL 13, UNAVAILABLE 14). Elle se
+ * Une panne PASSAGÈRE de Firestore : son code gRPC (CANCELLED 1, UNKNOWN 2,
+ * DEADLINE_EXCEEDED 4, RESOURCE_EXHAUSTED 8, ABORTED 10, INTERNAL 13,
+ * UNAVAILABLE 14, UNAUTHENTICATED 16), ceux que le SDK retente lui-même dans
+ * une transaction (relecture du lot E1, M3). Elle se
  * retente telle quelle : `wrapCallable` la rend en `internal`, sans code, et la
  * file d'envoi la renvoie sous la même clé. Toute autre erreur imprévue (un
  * type de ligne inconnu, un bug) ne se retente pas : la file est ordonnée, et
  * elle bloquerait tout derrière elle (audit du 14 décembre, BUG-12).
  */
-const CODES_PASSAGERS = new Set([1, 4, 8, 10, 13, 14])
+const CODES_PASSAGERS = new Set([1, 2, 4, 8, 10, 13, 14, 16])
 export function estPannePassagere(erreur) {
   return CODES_PASSAGERS.has(erreur?.code)
 }

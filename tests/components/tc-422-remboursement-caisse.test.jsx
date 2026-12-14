@@ -145,6 +145,19 @@ describe('TC-422 — le remboursement demandé par l’agent', () => {
     expect(boutons('d1')).toEqual(['Accepter', 'Rejeter'])
   })
 
+  // Relecture du lot E1, M5 : décidé, le signal vaut aussi pour une ligne déjà
+  // soldée au serveur par une tranche du comptoir postérieure à la demande.
+  it('[TC-422-18] soldée au serveur après la demande : la demande seule dit « Encaissé à … ? » ; avant la demande, rien', () => {
+    const soldee = (heure) => ({ ...CREDIT, remainingAmount: 0, settlementStatus: 'settled', statut: 'Encaissé par Cash', reglements: [{ montant: 60_000, mode: 'Cash', le: new Date(2026, 10, 26, heure, 30) }] })
+    contextValue = { ...contexte([]), completedTransactions: [soldee(11)] }
+    const { unmount } = render(<TransactionTable />)
+    expect(within(rangee('d1')).getByText('Encaissé à 11:30 ?')).toBeInTheDocument()
+    unmount()
+    contextValue = { ...contexte([]), completedTransactions: [soldee(9)] }
+    render(<TransactionTable />)
+    expect(within(rangee('d1')).queryByText(/Encaissé à/)).toBeNull()
+  })
+
   it('[TC-422-04] un remboursement siège se lit « Remb. siège », demande de l’agent, avec son mode', () => {
     demandesMock = [demande('s1', { nature: 'remb_siege', cibleId: undefined, mode: 'Orange Money', montant: 3000 })]
     render(<TransactionTable />)
