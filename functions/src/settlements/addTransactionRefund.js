@@ -255,8 +255,11 @@ export async function addTransactionRefundHandler(request, { db, FieldValue, log
   } catch (err) {
     // Conflit d'idempotence : log d'audit serveur émis UNE SEULE fois, hors transaction.
     if (idempotencyConflictLog) writeSafeAuditLog(logWriter, idempotencyConflictLog)
-    if (err instanceof DealerRequestError) throw err
-    throw new DealerRequestError('TRANSACTION_FAILED', 'La transaction a échoué. Veuillez réessayer.')
+    // Une panne passagère (contention, délai, indisponibilité) remonte telle
+    // quelle : `wrapCallable` la journalise et la rend en `internal`, sans code,
+    // et la file d'envoi la retente sous la même clé d'idempotence. Rhabillée en
+    // refus métier, elle était abandonnée sans trace (audit du 14 décembre, BUG-12).
+    throw err
   }
 
   return {
