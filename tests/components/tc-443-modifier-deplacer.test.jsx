@@ -44,6 +44,9 @@ describe('TC-443 — déplacer depuis Modifier la fiche', () => {
     expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
 
     fireEvent.click(within(nouvelle).getByRole('button', { name: 'Déplacer vers cette fiche' }))
+    // La fiche d'Ali va disparaître : le déplacement se confirme (audit du 14 décembre).
+    expect(commandeSim).not.toHaveBeenCalled()
+    fireEvent.click(within(nouvelle).getByRole('button', { name: 'Déplacer et supprimer la fiche' }))
     expect(await screen.findByText('SIM 3981120 déplacée depuis la fiche de KONÉ Ali.')).toBeInTheDocument()
     expect(commandeSim).toHaveBeenCalledWith({
       action: 'deplacer', clientId: 'f1', sourceId: 'f2', sourceSimId: 'principale', sim: { localite: 'Gounghin', agentCommercial: '' },
@@ -70,6 +73,7 @@ describe('TC-443 — déplacer depuis Modifier la fiche', () => {
     fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une SIM' }))
     taper(groupes().at(-1), 'Code agent', '3981120')
     fireEvent.click(screen.getByRole('button', { name: 'Déplacer vers cette fiche' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Déplacer et supprimer la fiche' }))
     await screen.findByText('SIM 3981120 déplacée depuis la fiche de KONÉ Ali.')
     expect(screen.getByRole('button', { name: '+ Ajouter une SIM' })).toBeDisabled()
   })

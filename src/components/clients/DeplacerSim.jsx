@@ -7,9 +7,13 @@ import { useClients } from '../../hooks/useClients'
  * la SIM tapée est sur la fiche d'une autre personne, et passe sur celle-ci
  * d'un clic.
  *
- * ⚠ LE CLIC SUFFIT. Pas de confirmation de plus : ce qui part est dit avant,
- *   y compris la fiche qui disparaîtra avec sa dernière SIM. Le geste part par
- *   la file (`commandeSim`), sans connexion s'il le faut.
+ * ⚠ LE CLIC SUFFIT, SAUF QUAND L'AUTRE FICHE VA DISPARAÎTRE. Sa dernière SIM
+ *   partie, elle est supprimée : le geste se confirme alors, dans ce cas
+ *   seulement (décision de l'utilisateur, audit du 14 décembre). « Annuler le
+ *   déplacement » vient en premier et prend le focus, comme « Annuler » dans
+ *   « Retirer une SIM » ; il ne s'appelle pas « Annuler » tout court, nom déjà
+ *   pris par la fenêtre qui l'entoure. Le geste part par la file
+ *   (`commandeSim`), sans connexion s'il le faut.
  *
  * ⚠ LE PARENT GARDE L'ÉTAT « DÉPLACÉE ». Une fois la SIM passée, elle est une
  *   SIM de la fiche ouverte : le porteur disparaît, et ce composant avec lui.
@@ -32,7 +36,26 @@ function DeplacerSim({ porteur, ficheId, sim, onDeplacee }) {
   const { commandeSim } = useClients()
   const [enCours, setEnCours] = useState(false)
   const [erreur, setErreur] = useState(null)
+  const [aConfirmer, setAConfirmer] = useState(false)
+  const annulerRef = useRef(null)
+  const deplacerRef = useRef(null)
+  const retourAuBouton = useRef(false)
   const nom = nomDeFiche(porteur.fiche)
+
+  // Le bouton cliqué disparaît dans les deux sens : le focus suit, sans passer
+  // par la page.
+  useLayoutEffect(() => {
+    if (aConfirmer) annulerRef.current?.focus()
+    else if (retourAuBouton.current) {
+      retourAuBouton.current = false
+      deplacerRef.current?.focus()
+    }
+  }, [aConfirmer])
+
+  const annuler = () => {
+    retourAuBouton.current = true
+    setAConfirmer(false)
+  }
 
   const deplacer = async () => {
     setEnCours(true)
@@ -49,20 +72,49 @@ function DeplacerSim({ porteur, ficheId, sim, onDeplacee }) {
     } catch (e) {
       setErreur(e?.message || 'La SIM n’a pas pu être déplacée.')
       setEnCours(false)
+      if (aConfirmer) annuler()
     }
   }
 
   return (
     <div className="mt-2 space-y-2">
-      {porteur.derniere && <p className="text-sm text-ink-muted">La fiche de {nom} sera supprimée.</p>}
-      <button
-        type="button"
-        onClick={deplacer}
-        disabled={enCours}
-        className="rounded border border-brand-500 px-3 py-1.5 text-sm font-medium text-brand-500 hover:bg-brand-50 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
-      >
-        {enCours ? 'Déplacement…' : 'Déplacer vers cette fiche'}
-      </button>
+      {aConfirmer ? (
+        <div role="group" aria-label="Confirmer le déplacement" className="space-y-2">
+          <p className="text-sm font-medium text-ink">La fiche de {nom} sera supprimée. Déplacer quand même ?</p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              ref={annulerRef}
+              type="button"
+              onClick={annuler}
+              disabled={enCours}
+              className="rounded border border-line bg-surface px-3 py-1.5 text-sm font-medium text-ink hover:bg-brand-50 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            >
+              Annuler le déplacement
+            </button>
+            <button
+              type="button"
+              onClick={deplacer}
+              disabled={enCours}
+              className="rounded bg-outflow px-3 py-1.5 text-sm font-medium text-white disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            >
+              {enCours ? 'Déplacement…' : 'Déplacer et supprimer la fiche'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {porteur.derniere && <p className="text-sm text-ink-muted">La fiche de {nom} sera supprimée.</p>}
+          <button
+            ref={deplacerRef}
+            type="button"
+            onClick={porteur.derniere ? () => setAConfirmer(true) : deplacer}
+            disabled={enCours}
+            className="rounded border border-brand-500 px-3 py-1.5 text-sm font-medium text-brand-500 hover:bg-brand-50 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+          >
+            {enCours ? 'Déplacement…' : 'Déplacer vers cette fiche'}
+          </button>
+        </>
+      )}
       {erreur && <p role="alert" className="text-sm font-medium text-outflow">{erreur}</p>}
     </div>
   )

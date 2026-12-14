@@ -146,3 +146,40 @@ describe('TC-442 — Ajouter une SIM, Déplacer vers cette fiche', () => {
     expect(document.activeElement).toBe(statut)
   })
 })
+
+// Décision de l'utilisateur du 14 décembre (audit, point 1) : quand l'autre
+// fiche va disparaître, le déplacement se confirme. Dans ce cas seulement.
+describe('TC-442 — la confirmation quand l’autre fiche disparaît', () => {
+  const versLaDerniere = () => {
+    monter()
+    const fenetre = ouvrirAjout('ZONGO')
+    taper(fenetre, 'Code agent', '3981120')
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Déplacer vers cette fiche' }))
+    return fenetre
+  }
+
+  it('[TC-442-09] le premier clic demande confirmation, sans rien envoyer ; le focus va sur « Annuler le déplacement »', () => {
+    const fenetre = versLaDerniere()
+    expect(commandeSim).not.toHaveBeenCalled()
+    expect(within(fenetre).getByText('La fiche de KONÉ Ali sera supprimée. Déplacer quand même ?')).toBeInTheDocument()
+    expect(within(fenetre).getByRole('button', { name: 'Annuler le déplacement' })).toHaveFocus()
+    expect(within(fenetre).getByRole('button', { name: 'Déplacer et supprimer la fiche' })).toBeEnabled()
+  })
+
+  it('[TC-442-10] confirmé : le déplacement part', async () => {
+    const fenetre = versLaDerniere()
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Déplacer et supprimer la fiche' }))
+    expect(await within(fenetre).findByText('SIM 3981120 déplacée depuis la fiche de KONÉ Ali.')).toBeInTheDocument()
+    expect(commandeSim).toHaveBeenCalledWith({
+      action: 'deplacer', clientId: 'f2', sourceId: 'f3', sourceSimId: 'principale', sim: { localite: '', agentCommercial: '' },
+    })
+  })
+
+  it('[TC-442-11] « Annuler le déplacement » : rien ne part, le focus revient sur « Déplacer vers cette fiche »', () => {
+    const fenetre = versLaDerniere()
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Annuler le déplacement' }))
+    expect(commandeSim).not.toHaveBeenCalled()
+    expect(within(fenetre).queryByText(/Déplacer quand même/)).toBeNull()
+    expect(within(fenetre).getByRole('button', { name: 'Déplacer vers cette fiche' })).toHaveFocus()
+  })
+})
