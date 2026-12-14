@@ -27,12 +27,20 @@ service cloud.firestore {
 
     // Réservé aux membres de boutique (store_admin, member).
     // Exige role boutique explicite → dealer/system_manager refusés même avec storeId.
+    //
+    // ⚠ LA BOUTIQUE DU PROFIL, ACTIVE (audit du 14 décembre, SEC-18). SEC-05 :
+    //   une boutique désactivée perd ses accès, même si ses comptes restent
+    //   actifs. Sans cette relecture, elle gardait la fiche commune et
+    //   l'annuaire, ~15 700 fiches. Une lecture de règle par requête, pas par
+    //   document ; `isStoreMember` relit la même, comptée une fois.
     function hasProfile() {
       return signedIn() &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
         profile().active == true &&
         profile().role in ['store_admin', 'member'] &&
-        profile().storeId is string;
+        profile().storeId is string &&
+        exists(/databases/$(database)/documents/stores/$(profile().storeId)) &&
+        get(/databases/$(database)/documents/stores/$(profile().storeId)).data.active == true;
     }
 
     function isStoreMember(storeId) {

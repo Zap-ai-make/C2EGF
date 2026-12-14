@@ -26,6 +26,7 @@ import {
   getAuthenticatedContext,
   getUnauthenticatedContext,
   seedDocument,
+  emulateurFirestore,
 } from './helpers.js'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -52,8 +53,7 @@ beforeAll(async () => {
     projectId: 'demo-akayis-test',
     firestore: {
       rules,
-      host: '127.0.0.1',
-      port: 8080,
+      ...emulateurFirestore(),
     },
   })
 })
@@ -77,6 +77,8 @@ beforeEach(async () => {
  *   - gclient-aaa     : globalClient enregistré par boutique A
  */
 async function seedAll() {
+  // SEC-18 : `hasProfile()` relit la boutique du profil, active.
+  for (const storeId of ['store-test-aaa', 'store-test-bbb']) await seedDocument(testEnv, 'stores', storeId, { active: true })
   await seedDocument(testEnv, 'users', 'uid-member-aaa', {
     active: true,
     storeId: 'store-test-aaa',
