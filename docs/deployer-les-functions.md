@@ -729,6 +729,9 @@ Bilan : `audit/BILAN.md` §12 (SEC-18, SEC-19, SEC-21). Plan :
    ```
    Il demande ensuite de taper le projectId, dans un vrai terminal. À la fin,
    il relit la base et dit ce qui reste ; ce doit être 0.
+   - **Un terminal neuf** : si `FIRESTORE_EMULATOR_HOST` y traîne, le script
+     refuse la production (il lirait l'émulateur en se croyant en production).
+   - Il lit aussi les dossiers `clients/{id}` qui n'ont plus de fiche `stores`.
 
 ---
 

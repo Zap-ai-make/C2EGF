@@ -1470,7 +1470,7 @@ S'y ajoutent une quinzaine de constats mineurs, et six points qui attendent une 
 - **`cross-spawn` 7.0.6, dans `functions`** : un avis critique et deux hauts, qui ne visent que Windows. Le paquet vient de google-gax, par rimraf, glob et foreground-child. Les functions tournent sous Linux.
 - **Correction.** Un paquet par commit (`AGENTS.md`) :
   1. `react-router-dom` en 7.18.5 ou plus ;
-  2. l'override `websocket-driver` en 0.8.3, à la racine et dans `functions` ;
+  2. l'override `websocket-driver` en 0.8.3, à la racine et dans `functions` (correction pendant le lot E2 : `functions` n'a pas d'override, son lock suffit) ;
   3. `cross-spawn` en 7.1.1 ou plus.
 
   Ce qui ne pourrait pas monter prend une exception datée et justifiée dans `scripts/auditWithExceptions.mjs`.
@@ -1526,6 +1526,10 @@ S'y ajoutent une quinzaine de constats mineurs, et six points qui attendent une 
 - **SEC-21 — Le `codeTransfert` est gardé sans limite**, avec le téléphone et le nom du client, et recopié dans `auditLogs`. C'est le code qui permet de retirer l'argent chez Western Union, Ria ou MoneyGram.
   - La durée de conservation est à décider par l'utilisateur.
   - Au minimum : effacer le code quand la ligne est validée ou supprimée, et ne plus le recopier dans le journal. S.
+- **SEC-22 — D'autres callables ne relisent pas la boutique** (relevé pendant le lot E2, hors du périmètre de SEC-18).
+  - Les commandes de dettes internes et de collaboration (`declareInternalDebtSettlement`, `declareInternalDebtCompensation`, leurs confirmations et refus, `rejectStoreCollaboration`) lisent le profil, pas la boutique. Les collaborations sont actives (`COLLABORATIONS_ENABLED`).
+  - `relier` (Oxygen) ne relit pas la boutique qui a émis le code : un code émis avant la désactivation reste utilisable 15 minutes.
+  - Correction : `exigerBoutiqueActive`, comme pour SEC-18. S. Lot E4.
 
 **Résilience**
 
@@ -1561,9 +1565,9 @@ S'y ajoutent une quinzaine de constats mineurs, et six points qui attendent une 
 
 **Qualité**
 
-- **QUA-10 — Les tests de règles visent le port 8080 en dur.** Ils ne peuvent pas tourner à côté de l'émulateur de développement. Seul `jetonsPosition.rules.test.js` lit `FIRESTORE_EMULATOR_HOST`. Correction : faire lire l'hôte à `tests/firestore/helpers.js`, comme le fait déjà `reproduce-rules.mjs`. S.
+- **QUA-10 — Les tests de règles visent le port 8080 en dur.** Ils ne peuvent pas tourner à côté de l'émulateur de développement. Seul `jetonsPosition.rules.test.js` lit `FIRESTORE_EMULATOR_HOST`. Correction : faire lire l'hôte à `tests/firestore/helpers.js`, comme le fait déjà `reproduce-rules.mjs`. S. **Avancé pendant le lot E2** : `helpers.js` a `emulateurFirestore()`, que lisent cinq fichiers (les quatre touchés par SEC-18 et TC-463). Il en reste 19.
 - **RES-05 — `storeTransactionCommand` n'a pas de `catch`** (relevé par la relecture du lot E1). Une erreur déterministe et ordinaire, comme « Type de transaction non reconnu. » de `financialUtils`, y devient `internal`. La file, ordonnée, la retenterait alors sans fin pour les saisies, les annulations et les corrections, et bloquerait tout derrière elle. Correction : le tri de BUG-12 (`estPannePassagere`) ; le reste en refus journalisé. S à M. Lot E4.
-- **QUA-11 — Tests fragiles sous charge.** GE-02 (TC-206), VO-01 (TC-312), TC-448-24, puis le 14 décembre TC-200 (« transit », « recharge le réseau ») et TC-442-01, ont dépassé 5 s sur une suite complète et passent seuls. TC-456-30 attendait la coupure de l’écoute sans `waitFor` : corrigé pendant le lot E1. TC-256 (des données d'un autre fichier) et TC-458 (le premier `beforeEach` limité à 10 s) ont été corrigés le 13 décembre (`0555791`, `8b9f049`).
+- **QUA-11 — Tests fragiles sous charge.** GE-02 (TC-206), VO-01 (TC-312), TC-448-24, puis le 14 décembre TC-200 (« transit », « recharge le réseau »), TC-442-01 et TC-266-09 (la page historique encore en chargement différé), ont dépassé leur délai sur une suite complète et passent seuls. TC-456-30 attendait la coupure de l’écoute sans `waitFor` : corrigé pendant le lot E1. TC-256 (des données d'un autre fichier) et TC-458 (le premier `beforeEach` limité à 10 s) ont été corrigés le 13 décembre (`0555791`, `8b9f049`).
 
 ### À décider par l'utilisateur
 
@@ -1617,9 +1621,14 @@ S'y ajoutent une quinzaine de constats mineurs, et six points qui attendent une 
 | E1 — l'argent | BUG-10, BUG-11 (refus), BUG-12, BUG-13 ; BUG-15 avec eux | Pour chacun, un test rouge puis vert ; suites functions, unit et composants vertes. Déploiement humain : `storeTransactionCommand`, `addTransactionPayment`, `addTransactionRefund`, puis le front |
 | E2 — sécurité | SEC-18 (règles et quatre callables, test à deux boutiques dont une désactivée) ; SEC-19 (un paquet par commit) | `check:audit` vert ; test de règle rouge puis vert. Déploiement humain : les règles, puis les functions |
 | E3 — la caisse au quotidien | BUG-14, UI-07, UI-05 à la source, UI-08 | Tests de composant rouges puis verts |
-| E4 — au fil de l’eau | RES-01 à RES-05, PERF-06, UI-09, QUA-10, SEC-20 | Un commit par point |
+| E4 — au fil de l’eau | RES-01 à RES-05, PERF-06, UI-09, QUA-10, SEC-20, SEC-22 | Un commit par point |
 | D — décisions | Les six points ci-dessus ; SEC-16 élargi et BUG-17 avec Oxygen ; mesure de BUG-16 en production (humaine) | Réponses de l'utilisateur, puis d'Oxygen |
 
 Une correction métier et un nettoyage ne partagent pas un lot. Tout déploiement reste une décision humaine.
 
 **Point d'arrêt `ADOPTION.md`** : rien n'est corrigé tant que l'utilisateur n'a pas validé le périmètre.
+
+### Suivi des lots
+
+- **E1, l'argent** : BUG-10 à BUG-13 et BUG-15 corrigés, relus (aucun critique, aucun important, six mineurs corrigés), sur la branche `fix/audit-e1`. Plan et détail : `docs/superpowers/plans/2026-12-14-audit-e1.md`. Déploiement : `docs/deployer-les-functions.md` §19.
+- **E2, la sécurité** : SEC-18, SEC-19 et SEC-21 corrigés, relus (aucun critique, aucun important, cinq mineurs corrigés), sur la branche `fix/audit-e2`, partie de E1. `check:audit` est vert. Plan et détail : `docs/superpowers/plans/2026-12-14-audit-e2.md`. Déploiement : §20. Le script des codes déjà clos (`scripts/effacerCodesTransfert.mjs`) reste à lancer par l'utilisateur. Relevé en route : SEC-22, versé au lot E4.
