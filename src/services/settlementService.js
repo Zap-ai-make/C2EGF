@@ -13,9 +13,11 @@
 
 import { httpsCallable } from 'firebase/functions'
 import { functions } from '../config/firebase'
+import { erreurCallable } from './erreurCallable.js'
 
-const callPayment = httpsCallable(functions, 'addTransactionPayment')
-const callRefund  = httpsCallable(functions, 'addTransactionRefund')
+const enveloppe = (callable, repli) => (payload) => callable(payload).catch((error) => { throw erreurCallable(error, repli) })
+const callPayment = enveloppe(httpsCallable(functions, 'addTransactionPayment'), 'Le règlement n’a pas pu être enregistré.')
+const callRefund  = enveloppe(httpsCallable(functions, 'addTransactionRefund'), 'Le remboursement n’a pas pu être enregistré.')
 
 /**
  * Génère une clé d'idempotence aléatoire.

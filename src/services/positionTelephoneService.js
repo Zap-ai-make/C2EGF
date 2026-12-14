@@ -1,6 +1,7 @@
 import { doc, onSnapshot } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
 import { db, functions } from '../config/firebase'
+import { erreurCallable } from './erreurCallable.js'
 
 /**
  * La position de la boutique mesurée par un téléphone
@@ -9,21 +10,14 @@ import { db, functions } from '../config/firebase'
  * le point mesuré au GPS. Les deux passent par la callable `positionParTelephone`.
  */
 
-// Le statut 0 : la requête n'a pas abouti, et le SDK le dit « internal [0] ».
-// Il ajoute aussi le statut HTTP à tout refus (« … [400] ») : c'est de la
-// tuyauterie, pas une phrase pour le gérant (relecture finale, I-1).
-const SANS_RESEAU = 'internal [0]'
-
 async function appeler(donnees) {
   try {
     const { data } = await httpsCallable(functions, 'positionParTelephone')(donnees)
     return data
   } catch (error) {
-    const erreur = new Error(error?.message === SANS_RESEAU
-      ? 'Cette opération demande une connexion internet.'
-      : String(error?.message || 'Le serveur n’a pas répondu. Réessayez.').replace(/\s*\[\d+\]$/, ''))
-    erreur.code = error?.details?.code || error?.code || ''
-    throw erreur
+    // « internal [0] » et « … [400] » : de la tuyauterie, pas une phrase pour le
+    // gérant (relecture finale, I-1).
+    throw erreurCallable(error, 'Le serveur n’a pas répondu. Réessayez.')
   }
 }
 

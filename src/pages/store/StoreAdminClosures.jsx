@@ -3,6 +3,7 @@ import { httpsCallable } from 'firebase/functions'
 // L'instance commune : elle porte la région (lot C1) et le branchement sur les
 // émulateurs. Une instance créée ici échappait aux deux (TC-365).
 import { functions } from '../../config/firebase'
+import { messageServeur } from '../../services/erreurCallable.js'
 import { useAuth } from '../../context/AuthContext.jsx'
 import PageHeader from '../../components/ui/PageHeader'
 import ErrorState from '../../components/ui/ErrorState'
@@ -54,7 +55,7 @@ function RejectModal({ closureId, onSuccess, onClose }) {
       await fn({ closureId, rejectionReason: reason.trim() })
       onSuccess()
     } catch (e) {
-      setErr(e?.details?.message ?? e?.message ?? 'Erreur inattendue.')
+      setErr(e?.details?.message ?? messageServeur(e, 'Erreur inattendue.'))
     } finally {
       setSubmitting(false)
     }
@@ -149,7 +150,7 @@ function StoreAdminClosures() {
       await fn({ closureId })
       loadClosures(true)
     } catch (err) {
-      setActionError(err?.details?.message ?? err?.message ?? 'Erreur inattendue.')
+      setActionError(err?.details?.message ?? messageServeur(err, 'Erreur inattendue.'))
     } finally {
       setActionLoading(null)
     }
