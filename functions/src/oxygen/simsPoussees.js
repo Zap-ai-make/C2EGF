@@ -25,7 +25,7 @@ import { write } from 'firebase-functions/logger'
 import { departsDuJournal } from '../clients/journalSims.js'
 import { COLLECTION_LIAISONS, OXYGEN_DU_PROFIL } from './genererCodeLiaison.js'
 import { enMs } from './liaison.js'
-import { envoyerSignal } from './signal.js'
+import { causeReseau, envoyerSignal } from './signal.js'
 import { codesDeFiche, simsPartiesDe } from './simsOxygen.js'
 
 /**
@@ -92,6 +92,7 @@ export async function pousserSimsAOxygen(db, clientIds, { signaler = envoyerSign
     ...(error?.statut ? { statut: error.statut } : {}),
     ...(error?.code !== undefined ? { code: error.code } : {}),
     erreur: error?.name || 'Error',
+    ...causeReseau(error),
   })
 
   await Promise.all([...new Set(clientIds)].map(async (clientId) => {

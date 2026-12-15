@@ -65,7 +65,7 @@ import { calculerTranche, ecrireTranche, historyRefDe } from '../settlements/tra
 import { buildSettlementAuditBase } from '../settlements/settlementShared.js'
 import { dealerDe, flotteDe, numerosSaisis } from '../boutiques/numeros.js'
 import { memePosition, positionDe, positionSaisie } from '../boutiques/position.js'
-import { signalerDemandeFermee } from '../oxygen/signal.js'
+import { causeReseau, signalerDemandeFermee } from '../oxygen/signal.js'
 
 const SETTLEMENT_FIELDS = [
   'originalAmount', 'paidAmount', 'refundedAmount', 'remainingAmount',
@@ -1736,7 +1736,7 @@ async function executerCommande(request, { db, FieldValue, logWriter = write, si
     try {
       await signalerOxygen(demandeId)
     } catch (error) {
-      logWriter({ severity: 'WARNING', event: 'OXYGEN_SIGNAL_ECHEC', demandeId, ...(error?.statut ? { statut: error.statut } : { erreur: error?.name || 'Error' }) })
+      logWriter({ severity: 'WARNING', event: 'OXYGEN_SIGNAL_ECHEC', demandeId, ...(error?.statut ? { statut: error.statut } : { erreur: error?.name || 'Error', ...causeReseau(error) }) })
     }
   }
   return result

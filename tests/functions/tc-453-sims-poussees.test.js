@@ -128,6 +128,13 @@ describe('TC-453 — les SIM poussées à Oxygen', () => {
     expect(journal).toEqual([expect.objectContaining({ severity: 'WARNING', event: 'OXYGEN_SIGNAL_SIMS_ECHEC', liaison: 'L1', statut: 500 })])
   })
 
+  // Audit du 14 décembre, RES-02 : un échec du réseau ne gardait que « TypeError ».
+  it('[TC-453-05b] un échec du réseau garde son code (cause), sans rien d’autre', async () => {
+    signaler = async () => { throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED 10.0.0.1:443'), { code: 'ECONNREFUSED' }) }) }
+    expect(await ajouter()).toMatchObject({ success: true })
+    expect(journal).toEqual([{ severity: 'WARNING', event: 'OXYGEN_SIGNAL_SIMS_ECHEC', liaison: 'L1', erreur: 'TypeError', cause: 'ECONNREFUSED' }])
+  })
+
   it('[TC-453-06] une lecture qui lève : journalisée, rien ne remonte', async () => {
     const enPanne = { collection: () => { throw new Error('quota') }, doc: () => { throw new Error('quota') } }
     await expect(pousserSimsAOxygen(enPanne, ['f-a'], { signaler, logWriter })).resolves.toBeUndefined()
