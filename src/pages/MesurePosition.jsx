@@ -59,8 +59,8 @@ export default function MesurePosition() {
   else if (recherche) annonce = 'Recherche de la position…'
 
   return (
-    <main className="min-h-screen bg-surface px-4 py-8">
-      <div className="mx-auto max-w-sm space-y-5 rounded-lg bg-white p-6 shadow-md">
+    <main className="min-h-screen bg-canvas px-4 py-8">
+      <div className="mx-auto max-w-sm space-y-5 rounded-lg bg-surface p-6 shadow-md">
         <h1 className="text-xl font-bold text-ink">Position de la boutique</h1>
 
         {!envoyee && <p className="text-base text-ink">Placez-vous dans la boutique.</p>}

@@ -274,3 +274,23 @@ describe('TC-266 — les anciennes adresses mènent quelque part', () => {
     }
   })
 })
+
+// Audit du 14 décembre, UI-09 (M-13) : la page du téléphone, publique et sans
+// compte, affichait le bandeau du CRM (« les données affichées proviennent du
+// cache local »), faux pour elle.
+describe('TC-266 — le bandeau hors ligne', () => {
+  it('[TC-266-20] absent de la page du téléphone, présent sur le CRM', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
+    try {
+      const telephone = renderApp('/position/AAAAAAAAAAAAAAAAAAAAAA')
+      await screen.findByTestId('location')
+      expect(screen.queryByText(/proviennent du cache local/)).toBeNull()
+      telephone.unmount()
+
+      renderApp('/admin/clients')
+      expect(await screen.findByText(/proviennent du cache local/)).toBeInTheDocument()
+    } finally {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true })
+    }
+  })
+})
