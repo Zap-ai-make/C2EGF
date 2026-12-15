@@ -24,7 +24,7 @@ export const DESTINATIONS = Object.freeze({
   accueil: Object.freeze({
     chemin: DASHBOARD_PATH,
     libelle: 'le tableau de bord',
-    quand: "le tableau de bord du jour : transactions, clients, activité",
+    quand: 'la journée de la boutique : chiffre d\'affaires, dépôts et retraits, activité heure par heure, meilleurs agents',
   }),
   clients: Object.freeze({
     chemin: '/clients',

@@ -1,117 +1,33 @@
-import { useContext, useState } from 'react'
-import { ClientsContext } from '../context/ClientsContext.jsx'
-import { useDashboardData } from '../hooks/useDashboardData.js'
-import { useAllTransactions } from '../hooks/useAllTransactions.js'
-import { useReseauStats } from '../hooks/useReseauStats.js'
-import { SEUIL_DECROCHAGE_JOURS } from '../utils/reseauStats.js'
-import { CARTE } from '../constants/dashboardTheme.js'
-import PageHeader from '../components/ui/PageHeader'
-import Balance from '../components/dashboard/Balance'
-import ReseauCards from '../components/dashboard/ReseauCards'
-import FluxChart from '../components/dashboard/FluxChart'
-import Commerciaux from '../components/dashboard/Commerciaux'
-import LastClientsTable from '../components/dashboard/LastClientsTable'
+import { useMemo } from 'react'
+import { useTransactions } from '../context/transactions.jsx'
+import { useMaintenant } from '../hooks/useMaintenant.js'
+import { businessDateKey } from '../utils/businessDate.js'
+import { calculerJournee } from '../utils/journeeBoutique.js'
+import TableauJournee from '../components/tableauDeBord/TableauJournee.jsx'
 
 /**
- * Tableau de bord — poste de pilotage d'un distributeur mobile money.
+ * Tableau de bord de la boutique — la journée au comptoir.
  *
- * L'écran répondait aux questions d'un commerce de détail : combien
- * d'inscriptions, quel est le « top client du jour », quelle est la
- * « répartition par réseau ». Aucune ne se pose chez un distributeur, qui
- * approvisionne un réseau fini d'agents connus nommément — et la répartition
- * par réseau était un camembert à une seule part, qui comptait en réalité les
- * codes agents renseignés.
+ * Il ne lit RIEN : il calcule sur les listes que l'écran Transactions montre
+ * déjà (`useTransactions()`, file d'envoi comprise). Zéro lecture Firestore,
+ * et il marche hors connexion. Spec : docs/superpowers/specs/
+ * 2026-12-15-tableau-de-bord-design.md §6.3.
  *
- * Quatre bandes, de l'exploitation immédiate au pilotage commercial :
- *
- *   1. LA BALANCE   puis-je approvisionner l'agent suivant ?
- *   2. LE RÉSEAU    mon portefeuille travaille-t-il ? qui décroche ?
- *                   sur combien de comptes repose mon volume ?
- *   3. LES FLUX     comment l'argent a circulé, et dans quel sens
- *   4. LE FICHIER   croissance du portefeuille et derniers enrôlements
- *
- * Aucune lecture Firestore supplémentaire : tout est calculé sur des données
- * déjà en mémoire.
+ * Il remplace l'ancien poste de pilotage (balance, réseau, flux sur 14 jours,
+ * commerciaux) : ses blocs répondaient à des questions de distributeur, et
+ * plusieurs se calculaient sur la seule journée chargée, donc faux.
  */
-
-const entier = (n) => new Intl.NumberFormat('fr-FR').format(Number(n) || 0)
-
-function Portefeuille({ total, ceMois, aujourdHui }) {
-  const chiffres = [
-    { libelle: 'Agents au portefeuille', valeur: total },
-    { libelle: 'Enrôlés ce mois', valeur: ceMois },
-    { libelle: "Enrôlés aujourd'hui", valeur: aujourdHui },
-  ]
-
-  return (
-    <section aria-label="Croissance du portefeuille" className={CARTE}>
-      <dl className="grid gap-6 sm:grid-cols-3">
-        {chiffres.map(({ libelle, valeur }) => (
-          <div key={libelle}>
-            <dt className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-              {libelle}
-            </dt>
-            <dd className="mt-1 text-2xl font-bold tabular-nums text-ink">{entier(valeur)}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  )
-}
-
 function Dashboard() {
-  const { clients, loading } = useContext(ClientsContext)
-  const allTransactions = useAllTransactions()
-  const stats = useDashboardData(clients, allTransactions)
+  const { pendingTransactions, completedTransactions } = useTransactions()
+  const maintenant = useMaintenant()
+  const jour = businessDateKey(maintenant)
 
-  // Règle de gestion, pas constante technique : elle appartient à qui pilote,
-  // et se règle depuis la carte « Décrochages ».
-  const [seuilDecrochage, setSeuilDecrochage] = useState(SEUIL_DECROCHAGE_JOURS)
-  const reseau = useReseauStats(clients, { seuilDecrochage })
-
-  const titre = <PageHeader title="Tableau de bord" />
-
-  if (loading) {
-    return (
-      <div className="space-y-8">
-        {titre}
-        <div className="flex items-center justify-center py-12" role="status">
-          <div className="text-center">
-            <div className="inline-block h-8 w-8 motion-safe:animate-spin rounded-full border-4 border-solid border-brand-500 border-r-transparent" />
-            <p className="mt-4 text-ink-muted">Chargement des données…</p>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="space-y-6">
-      {titre}
-
-      <Balance balance={reseau.balance} projection={reseau.projection} />
-
-      <ReseauCards
-        couverture={reseau.couverture}
-        decrochages={reseau.decrochages}
-        concentration={reseau.concentration}
-        onSeuilChange={setSeuilDecrochage}
-      />
-
-      <FluxChart flux={reseau.flux} />
-
-      <Portefeuille
-        total={stats.totalClients}
-        ceMois={stats.monthlyClients}
-        aujourdHui={stats.dailyClients}
-      />
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Commerciaux />
-        <LastClientsTable clients={clients} />
-      </div>
-    </div>
+  const journee = useMemo(
+    () => calculerJournee({ nonTerminees: pendingTransactions, historique: completedTransactions, jour }),
+    [pendingTransactions, completedTransactions, jour],
   )
+
+  return <TableauJournee journee={journee} maintenant={maintenant} titre="Tableau de bord" />
 }
 
 export default Dashboard

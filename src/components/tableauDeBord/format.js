@@ -11,7 +11,8 @@ const INSECABLE = String.fromCharCode(0xa0)
 
 export const formatFrancs = (n) => `${formatNombre(n)}${INSECABLE}F`
 
-export const formatHeure = (heure, minute) => `${heure} h ${String(minute).padStart(2, '0')}`
+/** Insécable aussi : « 7 h » et « 50 » ne se séparent jamais en fin de ligne. */
+export const formatHeure = (heure, minute) => `${heure}${INSECABLE}h${INSECABLE}${String(minute).padStart(2, '0')}`
 
 /** « 1 opération », « 27 opérations » ; 0 reste au singulier, comme en français. */
 export const pluriel = (n, un, plusieurs) => `${n} ${n > 1 ? plusieurs : un}`
