@@ -20,7 +20,7 @@ import Layout from './components/Layout'
 import AdminLayout from './layouts/AdminLayout.jsx'
 import DealerLayout from './layouts/DealerLayout.jsx'
 
-import { INTERNAL_DEBTS_PATH } from './constants/navigation'
+import { DASHBOARD_PATH, INTERNAL_DEBTS_PATH } from './constants/navigation'
 import { COLLABORATIONS_ENABLED } from './constants/collaborationConstants'
 import { STORE_NAVIGATION_VISIBILITY } from './constants/storeWorkspace.js'
 
@@ -107,15 +107,17 @@ export function AppContent() {
             La redirection d'après-connexion visait bien /transactions, mais
             `/` servait toujours le tableau de bord : un signet, le raccourci
             PWA, ou un simple rechargement sur la racine y ramenait le gérant
-            sans jamais consulter son rôle. On redirige plutôt que de retirer
-            la route — la racine d'une application doit toujours mener quelque
-            part, et `getDefaultRouteForRole` sait déjà où. */}
+            sans jamais consulter son rôle. La racine redirige donc TOUJOURS
+            vers l'arrivée du profil, que `getDefaultRouteForRole` connaît, et
+            le tableau de bord a sa propre adresse : on peut le montrer sans
+            y faire arriver. */}
         <Route
           path="/"
-          element={STORE_NAVIGATION_VISIBILITY.dashboard
-            ? <Dashboard />
-            : <Navigate to={getDefaultRouteForRole(AUTH_ROLES.STORE_ADMIN)} replace />}
+          element={<Navigate to={getDefaultRouteForRole(AUTH_ROLES.STORE_ADMIN)} replace />}
         />
+        {STORE_NAVIGATION_VISIBILITY.dashboard && (
+          <Route path={DASHBOARD_PATH} element={<Dashboard />} />
+        )}
         <Route path="/clients" element={<Clients />} />
         <Route path="/transactions" element={<Transactions />} />
         <Route path="/historique" element={<Historique />} />

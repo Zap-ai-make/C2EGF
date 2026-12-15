@@ -100,13 +100,12 @@ export const c2egfProfile = Object.freeze({
   // Les capacités restent présentes et testées. Seuls leurs points d'entrée
   // avancés sont retirés du parcours initial, le temps de la prise en main.
   storeWorkspace: Object.freeze({
+    // Le gérant C2EGF travaille dans Transactions du matin au soir : il y
+    // arrive à chaque ouverture, et le tableau de bord l'attend dans la rangée.
+    landing: 'transactions',
     navigation: Object.freeze({
-      // Le gérant C2EGF travaille dans Transactions du matin au soir : le
-      // tableau de bord encombrait la rangée sans être ouvert. Masqué, pas
-      // supprimé — le rallumer est un simple `true`. `/` reste atteignable,
-      // mais redirige désormais vers Transactions au lieu d'afficher un écran
-      // que la navigation ne propose plus.
-      dashboard: false,
+      // Masqué au démarrage, rallumé le 2026-12-14 pour être amélioré.
+      dashboard: true,
       standaloneClientForm: false,
       dealerRequests: false,
       internalDebts: false,

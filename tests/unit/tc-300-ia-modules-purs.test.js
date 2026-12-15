@@ -170,19 +170,19 @@ describe('[DE] catalogue de destinations', () => {
 
 /**
  * L'assistant n'emmène que là où la barre de navigation mène. Le profil
- * C2EGF masque le tableau de bord, le formulaire séparé et les demandes au
- * dealer : les proposer, c'était ouvrir à la caissière un écran que sa
- * navigation ne montre pas — et « les ravitaillements » y désignait les
- * demandes au dealer, pas le ravitaillement de l'onglet Transactions.
+ * C2EGF masque le formulaire séparé et les demandes au dealer : les proposer,
+ * c'était ouvrir à la caissière un écran que sa navigation ne montre pas — et
+ * « les ravitaillements » y désignait les demandes au dealer, pas le
+ * ravitaillement de l'onglet Transactions.
  */
 describe('[DA] destinations atteignables', () => {
-  it('[DA-01] barre C2EGF : Transactions, Clients, Historique, et le Profil', () => {
-    expect(clesAtteignables(['/transactions', '/clients', '/historique', '/profil']))
-      .toEqual(['clients', 'transactions', 'historique', 'profil'])
+  it('[DA-01] barre C2EGF : Tableau de bord, Transactions, Clients, Historique, et le Profil', () => {
+    expect(clesAtteignables(['/tableau-de-bord', '/transactions', '/clients', '/historique', '/profil']))
+      .toEqual(['accueil', 'clients', 'transactions', 'historique', 'profil'])
   })
 
   it('[DA-02] barre complète du pilote : tout sauf les clôtures, qu\'aucun lien ne mène', () => {
-    expect(clesAtteignables(['/', '/transactions', '/formulaire', '/dealer-requests', '/dettes', '/clients', '/historique', '/profil']))
+    expect(clesAtteignables(['/tableau-de-bord', '/transactions', '/formulaire', '/dealer-requests', '/dettes', '/clients', '/historique', '/profil']))
       .toEqual(['accueil', 'clients', 'transactions', 'historique', 'nouvelleTransaction', 'ravitaillements', 'profil'])
   })
 

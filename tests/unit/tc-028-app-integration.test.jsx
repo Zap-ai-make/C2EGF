@@ -294,20 +294,24 @@ describe('TC-028-A — URL finale par rôle', () => {
    * raccourci PWA et tout rechargement sur la racine y ramenaient le gérant
    * sans jamais consulter son rôle.
    *
-   * L'assertion suit le drapeau au lieu de le contredire : quand le tableau de
-   * bord est visible, `/` l'affiche ; sinon `/` redirige vers la destination
-   * que `getDefaultRouteForRole` désigne déjà.
+   * Puis le tableau de bord est revenu dans la rangée, sans redevenir
+   * l'arrivée : il a pris sa propre adresse, `/tableau-de-bord`, et `/` mène
+   * TOUJOURS à la destination du rôle (`storeWorkspace.landing`) — c'est
+   * l'adresse qu'ouvre le raccourci PWA. Chez C2EGF, Transactions.
    */
-  it('A-3 : store_admin sur "/" → suit le drapeau du profil', async () => {
+  it('A-3 : store_admin sur "/" → arrive sur Transactions', async () => {
     renderApp(storeAdminCtx(), '/')
 
-    if (STORE_NAVIGATION_VISIBILITY.dashboard) {
-      expect(await screen.findByTestId('page-dashboard')).toBeInTheDocument()
-      expect(screen.getByTestId('location').textContent).toBe('/')
-    } else {
-      expect(await screen.findByTestId('page-transactions')).toBeInTheDocument()
-      expect(screen.getByTestId('location').textContent).toBe('/transactions')
-    }
+    expect(await screen.findByTestId('page-transactions')).toBeInTheDocument()
+    expect(screen.getByTestId('location').textContent).toBe('/transactions')
+  })
+
+  it('A-3b : store_admin sur "/tableau-de-bord" → tableau de bord rendu', async () => {
+    expect(STORE_NAVIGATION_VISIBILITY.dashboard).toBe(true)
+    renderApp(storeAdminCtx(), '/tableau-de-bord')
+
+    expect(await screen.findByTestId('page-dashboard')).toBeInTheDocument()
+    expect(screen.getByTestId('location').textContent).toBe('/tableau-de-bord')
   })
 
   it('A-4 : store_admin sur "/clients" → Clients rendu', async () => {

@@ -16,12 +16,14 @@
  * Les espaces gérant et dealer ne sont pas dans le périmètre de l'assistant.
  */
 
-import { STORE_ACCOUNT_ITEM, STORE_NAV_ITEMS } from '../../constants/navigation.js'
+import { DASHBOARD_PATH, STORE_ACCOUNT_ITEM, STORE_NAV_ITEMS } from '../../constants/navigation.js'
 
 export const DESTINATIONS = Object.freeze({
+  // La clé garde son nom : le modèle la connaît. L'écran, lui, n'est plus
+  // forcément l'arrivée (storeWorkspace.landing).
   accueil: Object.freeze({
-    chemin: '/',
-    libelle: "l'accueil",
+    chemin: DASHBOARD_PATH,
+    libelle: 'le tableau de bord',
     quand: "le tableau de bord du jour : transactions, clients, activité",
   }),
   clients: Object.freeze({

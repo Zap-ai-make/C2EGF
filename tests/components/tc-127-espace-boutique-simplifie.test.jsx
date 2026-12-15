@@ -71,10 +71,10 @@ import Historique from '../../src/pages/Historique.jsx'
 
 describe('TC-127 — espace boutique simplifié pour le démarrage C2EGF', () => {
   it('masque les demandes dealer et les dettes internes de la navigation', () => {
-    // Le tableau de bord a quitté la rangée : le gérant C2EGF travaille dans
-    // Transactions, et le profil le masque (storeWorkspace.navigation.dashboard).
-    // Sa route reste servie — seule l'entrée disparaît.
+    // Le tableau de bord est revenu dans la rangée, à sa propre adresse :
+    // l'arrivée reste sur Transactions (storeWorkspace.landing).
     expect(STORE_NAV_ITEMS.map((item) => item.name)).toEqual([
+      'Tableau de bord',
       'Transactions',
       'Clients',
       'Historique',

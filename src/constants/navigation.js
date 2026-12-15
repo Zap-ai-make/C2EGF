@@ -33,6 +33,9 @@ export const NAV_GROUPS = Object.freeze({
 
 export const INTERNAL_DEBTS_PATH = '/dettes'
 
+/** Pas `/` : la racine mène à l'arrivée du profil, qui n'est pas toujours lui. */
+export const DASHBOARD_PATH = '/tableau-de-bord'
+
 /**
  * ⚠ La liste VARIE selon le profil client. Une capacité métier désactivée fait
  *   disparaître son entrée et sa route. `storeWorkspace` peut aussi masquer une
@@ -41,7 +44,7 @@ export const INTERNAL_DEBTS_PATH = '/dettes'
  */
 export const STORE_NAV_ITEMS = [
   ...(STORE_NAVIGATION_VISIBILITY.dashboard
-    ? [{ name: 'Tableau de bord', path: '/', group: NAV_GROUPS.COURANT }]
+    ? [{ name: 'Tableau de bord', path: DASHBOARD_PATH, group: NAV_GROUPS.COURANT }]
     : []),
   { name: 'Transactions',    path: '/transactions',    group: NAV_GROUPS.COURANT },
   ...(STORE_NAVIGATION_VISIBILITY.standaloneClientForm
