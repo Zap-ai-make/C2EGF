@@ -174,11 +174,11 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
   const numeroAgentSaisi = formData.numeroAgent
 
   const doublonAgent = useMemo(() => {
-    const autres = (clientsConnus ?? []).filter((fiche) => fiche && fiche.id !== (initialData?.id ?? null))
     for (const [champ, saisieBrute] of [['codeAgent', codeAgentSaisi], ['numeroAgent', numeroAgentSaisi]]) {
       const saisie = String(saisieBrute ?? '').trim()
       if (!saisie) continue
-      const trouve = porteurDe(autres, saisie)
+      // La liste entière et la fiche à écarter : l'index de la liste sert (PERF-06).
+      const trouve = porteurDe(clientsConnus ?? [], saisie, null, { saufFiche: initialData?.id ?? null })
       if (!trouve) continue
       const numero = chiffresDe(trouve.sim.numeroAgent)
       const sorte = numero !== '' && numero === chiffresDe(saisie) ? 'numéro agent' : 'code agent'

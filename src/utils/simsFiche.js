@@ -346,26 +346,66 @@ export function lignesSim(fiches = []) {
  * @param {object[]} fiches
  * @param {string} valeur
  * @param {{ficheId: string, simId: string}|null} exclu  la SIM en cours de modification
+ * @param {{saufFiche?: string|null}} [options]  `saufFiche` : toute la fiche en cours de
+ *   modification. La passer, plutôt qu'une liste filtrée, garde l'index de la liste.
  * @returns {{fiche: object, sim: object}|null}
  */
-export function porteurDe(fiches, valeur, exclu = null) {
+export function porteurDe(fiches, valeur, exclu = null, { saufFiche = null } = {}) {
   const cherchee = texte(valeur)
   if (!cherchee || !Array.isArray(fiches)) return null
   const enChiffres = chiffres(cherchee)
-  const meme = (valeur) => texte(valeur) === cherchee || (enChiffres !== '' && chiffres(valeur) === enChiffres)
+  const index = indexDesPorteurs(fiches)
+  const entrees = [...(index.get(`t:${cherchee}`) ?? []), ...(enChiffres ? index.get(`c:${enChiffres}`) ?? [] : [])]
 
-  for (const fiche of fiches) {
-    if (!fiche || typeof fiche !== 'object') continue
-    const sims = simsDe(fiche)
-    const candidates = sims.filter((sim) => !(exclu && fiche.id === exclu.ficheId && sim.id === exclu.simId))
-    if (candidates.length === 0) continue
-
-    const sim = candidates.find((s) => meme(s.codeAgent) || meme(s.numeroAgent))
-    if (sim) return { fiche, sim }
-
-    if (meme(fiche.orange) && candidates.includes(sims[0])) return { fiche, sim: sims[0] }
+  // La première fiche de la liste qui porte la valeur ; dans cette fiche, une
+  // SIM par son code ou son numéro, dans l'ordre, avant le vieux `orange`.
+  let retenue = null
+  for (const entree of entrees) {
+    if (saufFiche !== null && entree.fiche.id === saufFiche) continue
+    if (exclu && entree.fiche.id === exclu.ficheId && entree.sim.id === exclu.simId) continue
+    if (!retenue || avantDans(entree, retenue)) retenue = entree
   }
-  return null
+  return retenue ? { fiche: retenue.fiche, sim: retenue.sim } : null
+}
+
+/** `a` passe-t-elle avant `b` ? Le rang de la fiche, puis une SIM avant `orange`, puis l'ordre des SIM. */
+const avantDans = (a, b) => ((a.rang - b.rang) || (a.parOrange - b.parOrange) || (a.rangSim - b.rangSim)) < 0
+
+/**
+ * ⚠ UN INDEX PAR LISTE, CONSTRUIT UNE FOIS (audit du 14 décembre, PERF-06).
+ *   Parcourir les ~15 700 fiches coûtait ~33 ms par valeur, et « Modifier la
+ *   fiche » cherche à chaque frappe. La liste du contexte garde son identité
+ *   tant qu'elle ne change pas : l'index vit avec elle (`WeakMap`), et part
+ *   avec elle. Une liste ne se modifie jamais sur place ici.
+ *
+ * Clés : `t:` la valeur en clair, `c:` en chiffres seuls (`porteurDe` compare
+ * les deux). Chaque entrée garde son rang pour rendre le même porteur que le
+ * parcours.
+ */
+const indexParListe = new WeakMap()
+function indexDesPorteurs(fiches) {
+  const deja = indexParListe.get(fiches)
+  if (deja) return deja
+  const index = new Map()
+  const ranger = (valeur, entree) => {
+    for (const cle of [`t:${texte(valeur)}`, `c:${chiffres(valeur)}`]) {
+      if (cle.length === 2) continue
+      const liste = index.get(cle)
+      if (liste) liste.push(entree)
+      else index.set(cle, [entree])
+    }
+  }
+  fiches.forEach((fiche, rang) => {
+    if (!fiche || typeof fiche !== 'object') return
+    const sims = simsDe(fiche)
+    sims.forEach((sim, rangSim) => {
+      const entree = { fiche, sim, rang, rangSim, parOrange: 0 }
+      for (const v of [sim.codeAgent, sim.numeroAgent]) ranger(v, entree)
+    })
+    if (sims.length > 0) ranger(fiche.orange, { fiche, sim: sims[0], rang, rangSim: 0, parOrange: 1 })
+  })
+  indexParListe.set(fiches, index)
+  return index
 }
 
 /**
