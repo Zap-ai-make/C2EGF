@@ -84,11 +84,13 @@ export function assertCompteurAutorise(path) {
   return true
 }
 
-// Deux destinations. La notion de « section » disparaît avec la barre latérale :
-// on ne groupe pas deux entrées.
+// Trois destinations. La notion de « section » disparaît avec la barre latérale :
+// on ne groupe pas trois entrées. Le tableau de bord (spec 2026-12-15) vient en
+// dernier : l'arrivée du gérant reste Clients.
 export const ADMIN_NAV_ITEMS = [
   { name: 'Clients', path: '/admin' },
   { name: 'Boutiques', path: '/admin/boutiques' },
+  { name: 'Tableau de bord', path: '/admin/tableau-de-bord' },
 ]
 
 /**

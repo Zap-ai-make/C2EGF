@@ -26,9 +26,9 @@ afterEach(cleanup)
 
 const shell = () => render(<MemoryRouter initialEntries={['/admin']}><AdminLayout /></MemoryRouter>)
 
-describe('TC-266 — deux destinations, pas neuf', () => {
-  it('[TC-266-01] la navigation ne déclare que Clients et Boutiques', () => {
-    expect(ADMIN_NAV_ITEMS.map(i => i.path)).toEqual(['/admin', '/admin/boutiques'])
+describe('TC-266 — trois destinations, pas neuf', () => {
+  it('[TC-266-01] la navigation déclare Clients, Boutiques et Tableau de bord', () => {
+    expect(ADMIN_NAV_ITEMS.map(i => i.path)).toEqual(['/admin', '/admin/boutiques', '/admin/tableau-de-bord'])
   })
 
   it('[TC-266-02] aucune entrée ne pointe vers un écran supprimé', () => {

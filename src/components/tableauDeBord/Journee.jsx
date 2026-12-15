@@ -10,7 +10,7 @@ function Pastille({ teinte }) {
   return <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 rounded-sm ${teinte}`} />
 }
 
-function Moitie({ libelle, teinte, sens, alignement = 'gauche' }) {
+export function Moitie({ libelle, teinte, sens, alignement = 'gauche' }) {
   const droite = alignement === 'droite'
   return (
     <div className={droite ? 'text-right' : ''}>

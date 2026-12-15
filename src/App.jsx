@@ -43,6 +43,8 @@ const StoreAdminClosures = lazy(() => import('./pages/store/StoreAdminClosures.j
 const PatronClients = lazy(() => import('./pages/admin/PatronClients.jsx'))
 const PatronBoutiques = lazy(() => import('./pages/admin/PatronBoutiques.jsx'))
 const PatronHistoriqueClient = lazy(() => import('./pages/admin/PatronHistoriqueClient.jsx'))
+const PatronTableauDeBord = lazy(() => import('./pages/admin/PatronTableauDeBord.jsx'))
+const PatronJourneeBoutique = lazy(() => import('./pages/admin/PatronJourneeBoutique.jsx'))
 
 const DealerDashboard = lazy(() => import('./pages/dealer/DealerDashboard.jsx'))
 const DealerStores = lazy(() => import('./pages/dealer/DealerStores.jsx'))
@@ -144,6 +146,8 @@ export function AppContent() {
       >
         <Route path="/admin" element={<PatronClients />} />
         <Route path="/admin/boutiques" element={<PatronBoutiques />} />
+        <Route path="/admin/tableau-de-bord" element={<PatronTableauDeBord />} />
+        <Route path="/admin/tableau-de-bord/:storeId" element={<PatronJourneeBoutique />} />
         {/* ⚠ DÉCLARÉE AVANT LA REDIRECTION `/admin/clients` CI-DESSOUS. Les deux
             chemins sont en fait sans ambiguïté pour react-router v6 (celui-ci
             porte deux segments de plus, dont un dynamique, donc seule une URL

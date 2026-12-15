@@ -127,6 +127,12 @@ vi.mock('../../src/pages/admin/PatronClients.jsx', () => ({
 vi.mock('../../src/pages/admin/PatronBoutiques.jsx', () => ({
   default: () => <div data-testid="admin-boutiques">PatronBoutiques</div>,
 }))
+vi.mock('../../src/pages/admin/PatronTableauDeBord.jsx', () => ({
+  default: () => <div data-testid="admin-tableau-de-bord">PatronTableauDeBord</div>,
+}))
+vi.mock('../../src/pages/admin/PatronJourneeBoutique.jsx', () => ({
+  default: () => <div data-testid="admin-journee-boutique">PatronJourneeBoutique</div>,
+}))
 
 // Pages Dealer
 vi.mock('../../src/pages/dealer/DealerDashboard.jsx', () => ({
@@ -350,6 +356,15 @@ describe('TC-028-A — URL finale par rôle', () => {
     renderApp(systemManagerCtx(), '/admin/boutiques')
     expect(await screen.findByTestId('admin-boutiques')).toBeInTheDocument()
     expect(screen.getByTestId('location').textContent).toBe('/admin/boutiques')
+  })
+
+  it('A-10b : system_manager sur "/admin/tableau-de-bord" et sur une boutique → les deux pages', async () => {
+    const { unmount } = renderApp(systemManagerCtx(), '/admin/tableau-de-bord')
+    expect(await screen.findByTestId('admin-tableau-de-bord')).toBeInTheDocument()
+    unmount()
+    renderApp(systemManagerCtx(), '/admin/tableau-de-bord/ouaga')
+    expect(await screen.findByTestId('admin-journee-boutique')).toBeInTheDocument()
+    expect(screen.getByTestId('location').textContent).toBe('/admin/tableau-de-bord/ouaga')
   })
 
   // L'écran de supervision a disparu (lot 3) : l'adresse redirige vers /admin
