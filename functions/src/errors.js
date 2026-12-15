@@ -123,6 +123,7 @@ export const HTTP_CODES = {
   // La position de la boutique mesurée par un téléphone (positionParTelephone)
   JETON_INVALIDE:                  'failed-precondition',
   POSITION_INVALIDE:               'invalid-argument',
+  TROP_DE_DEPOTS:                  'resource-exhausted',
 }
 
 export class DealerRequestError extends Error {
