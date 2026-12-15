@@ -321,3 +321,25 @@ describe('TC-352 — une panne du stockage de l’appareil', () => {
     await vi.waitFor(() => expect(avertir).toHaveBeenCalled())
   })
 })
+
+// Audit du 14 décembre, RES-01 : l'ordre suivait l'horloge du poste. Une
+// horloge reculée envoyait un règlement avant sa saisie, refusé pour de bon.
+describe('TC-352 — l’ordre ne suit plus l’horloge du poste', () => {
+  it('[FE-RES01-01] une horloge qui recule ne change pas l’ordre de saisie', async () => {
+    const stockage = stockageEnMemoire()
+    const heures = [2_000, 1_000]
+    const f = creerFileEnvoi({ stockage, executer: vi.fn(() => new Promise(() => {})), nouvelId: () => `op-${heures.length}`, maintenant: () => heures.shift() })
+    await f.soumettre('saisie', { a: 1 }, { id: 'saisie' })
+    await f.soumettre('reglement', { a: 2 }, { id: 'reglement' })
+    expect((await stockage.lister()).map((op) => op.id)).toEqual(['saisie', 'reglement'])
+  })
+
+  it('[FE-RES01-02] une opération d’avant ce correctif, sans ordre, passe avant les nouvelles', async () => {
+    const { parOrdre, prochainOrdre } = await import('../../src/services/stockageEnvois.js')
+    const ancienne = { id: 'a', creeLe: 5_000, sequence: 1 }
+    const nouvelle = { id: 'n', creeLe: 1_000, sequence: 2, ordre: prochainOrdre([ancienne]) }
+    expect(nouvelle.ordre).toBe(1)
+    expect([nouvelle, ancienne].sort(parOrdre).map((op) => op.id)).toEqual(['a', 'n'])
+    expect(prochainOrdre([{ ordre: 4 }, { ordre: 9 }, {}])).toBe(10)
+  })
+})

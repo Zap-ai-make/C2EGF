@@ -25,7 +25,17 @@ const finDe = (transaction) => new Promise((resolve, reject) => {
   transaction.onabort = () => reject(transaction.error ?? new Error('Transaction annulée'))
 })
 
-const parOrdre = (a, b) => (a.creeLe - b.creeLe) || (a.sequence - b.sequence)
+/**
+ * ⚠ L'ORDRE D'ENVOI EST UN NUMÉRO, PAS UNE HEURE (audit du 14 décembre,
+ *   RES-01). Trié sur `creeLe`, l'horloge du poste, il s'inversait quand elle
+ *   reculait : un règlement partait avant sa saisie, et était refusé pour de
+ *   bon. Chaque opération prend le numéro qui suit le plus grand de la file,
+ *   dans la transaction qui l'écrit. Une opération d'avant ce correctif, sans
+ *   numéro, vaut 0 : elle passe avant les nouvelles, par son heure.
+ */
+const ordreDe = (op) => op.ordre ?? 0
+export const prochainOrdre = (operations) => operations.reduce((max, op) => Math.max(max, ordreDe(op)), 0) + 1
+export const parOrdre = (a, b) => (ordreDe(a) - ordreDe(b)) || (a.creeLe - b.creeLe) || (a.sequence - b.sequence)
 
 /** Une file en mémoire, au même contrat. Sert aussi aux tests. */
 export function stockageEnMemoire() {
@@ -33,7 +43,7 @@ export function stockageEnMemoire() {
   let sequence = 0
   return {
     async lister() { return [...operations.values()].sort(parOrdre).map((op) => ({ ...op })) },
-    async ajouter(op) { operations.set(op.id, { ...op, sequence: (sequence += 1) }) },
+    async ajouter(op) { operations.set(op.id, { ...op, ordre: prochainOrdre([...operations.values()]), sequence: (sequence += 1) }) },
     async modifier(id, champs) {
       const op = operations.get(id)
       if (op) operations.set(id, { ...op, ...champs })
@@ -81,7 +91,10 @@ export function ouvrirStockageEnvois({ projet, uid, indexedDB = globalThis.index
     // La séquence départage deux saisies de la même milliseconde : sans elle,
     // l'ordre d'envoi suivrait celui des identifiants, tirés au hasard.
     async ajouter(op) {
-      await ecrire((magasin) => magasin.add({ ...op, sequence: performance.now() }))
+      await ecrire((magasin) => {
+        const lecture = magasin.getAll()
+        lecture.onsuccess = () => magasin.add({ ...op, ordre: prochainOrdre(lecture.result), sequence: performance.now() })
+      })
     },
     async modifier(id, champs) {
       await ecrire((magasin) => {
