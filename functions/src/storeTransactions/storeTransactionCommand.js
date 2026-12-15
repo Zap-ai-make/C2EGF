@@ -1,5 +1,6 @@
 import { write } from 'firebase-functions/logger'
-import { DealerRequestError } from '../errors.js'
+import { DealerRequestError, estPannePassagere } from '../errors.js'
+import { buildSafeUnexpectedErrorLog, writeSafeAuditLog, writeSafeErrorLog } from '../logging.js'
 import { validateAuthUid, validateInputPayload } from '../dealerRequests/shared.js'
 import {
   normalizeNetworkBalances,
@@ -638,7 +639,35 @@ async function readActor(t, db, uid) {
   return { profile, storeId, store: storeSnap.data() }
 }
 
-export async function storeTransactionCommandHandler(request, { db, FieldValue, logWriter = write, signalerOxygen = signalerDemandeFermee }) {
+/**
+ * Les erreurs imprévues, triées comme celles des règlements (audit du
+ * 14 décembre, RES-05 ; le tri de BUG-12).
+ *
+ * ⚠ LA FILE D'ENVOI EST ORDONNÉE. Une erreur déterministe rendue en `internal`
+ *   (« Type de transaction non reconnu. ») y était retentée sans fin, et
+ *   bloquait tout derrière elle. Seule une panne passagère de Firestore remonte
+ *   telle quelle, pour être retentée ; le reste devient un refus définitif,
+ *   journalisé. Un refus métier passe tel quel.
+ */
+export async function storeTransactionCommandHandler(request, deps) {
+  try {
+    return await executerCommande(request, deps)
+  } catch (err) {
+    if (err instanceof DealerRequestError) throw err
+    const logWriter = deps?.logWriter ?? write
+    const actorUid = typeof request?.auth?.uid === 'string' ? request.auth.uid : null
+    const grpcCode = Number.isSafeInteger(err?.code) ? err.code : null
+    if (estPannePassagere(err)) {
+      const action = typeof request?.data?.action === 'string' ? request.data.action.slice(0, 40) : null
+      writeSafeAuditLog(logWriter, { event: 'STORE_COMMAND_PANNE_PASSAGERE', action, actorUid, grpcCode })
+      throw err
+    }
+    writeSafeErrorLog(logWriter, { ...buildSafeUnexpectedErrorLog({ action: 'storeTransactionCommand', actorUid, error: err }), ...(grpcCode === null ? {} : { grpcCode }) })
+    throw new DealerRequestError('TRANSACTION_FAILED', 'L’opération a échoué. Réessayez.')
+  }
+}
+
+async function executerCommande(request, { db, FieldValue, logWriter = write, signalerOxygen = signalerDemandeFermee }) {
   const uid = validateAuthUid(request.auth?.uid)
   const payload = validateInputPayload(request.data, ['action', 'transaction', 'draftId', 'historyId', 'updates', 'paymentMethod', 'amount', 'network', 'balanceType', 'balanceAmount', 'balances', 'note', 'direct', 'expediteur', 'replenishmentId', 'returnId', 'commandeId', 'ageMs', 'demandeId', 'statut', 'flotte', 'dealer', 'transfertsArgent', 'position'])
   const action = String(payload.action || '')
