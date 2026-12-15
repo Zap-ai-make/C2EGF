@@ -26,6 +26,7 @@ export default function EnvoiSiegeMenu({ ligne, onEnvoyer }) {
   const stock = Number(getStock(RESEAU)) || 0
   const reste = Number(ligne?.resteAuSiege) || 0
   const idMontant = useId()
+  const idErreur = useId()
   const [montant, setMontant] = useState(() => montantRetourPropose({ reste, disponible: stock }))
   const [erreur, setErreur] = useState('')
   const [enCours, setEnCours] = useState(false)
@@ -73,6 +74,9 @@ export default function EnvoiSiegeMenu({ ligne, onEnvoyer }) {
           type="number"
           min="1"
           value={montant}
+          // L'erreur, reliée au champ (audit du 14 décembre, UI-09, M-9).
+          aria-invalid={erreur ? true : undefined}
+          aria-describedby={erreur ? idErreur : undefined}
           onChange={(e) => {
             montantTape.current = true
             setMontant(e.target.value)
@@ -80,7 +84,7 @@ export default function EnvoiSiegeMenu({ ligne, onEnvoyer }) {
           }}
           className="w-full rounded border border-line px-2 py-1 text-center text-sm tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
         />
-        {erreur && <p className="mt-1 text-xs text-danger">{erreur}</p>}
+        {erreur && <p id={idErreur} className="mt-1 text-xs text-danger">{erreur}</p>}
         <button
           type="button"
           onClick={envoyer}

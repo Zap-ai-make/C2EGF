@@ -65,7 +65,10 @@ const OptimisticToast = memo(function OptimisticToast({
   if (!isVisible) return null
 
   return (
-    <div className={`fixed top-4 right-4 max-w-sm w-full z-50 transform transition-all duration-300 ${
+    // ⚠ IL S'ANNONCE (audit du 14 décembre, UI-09, M-9) : c'est le seul canal
+    //   des refus des gestes de ligne. Monté seulement visible, une alerte est
+    //   lue à son arrivée.
+    <div role={type === 'error' || type === 'rollback' ? 'alert' : 'status'} className={`fixed top-4 right-4 max-w-sm w-full z-50 transform transition-all duration-300 ${
       isVisible ? 'translate-x-0 opacity-100' : 'translate-x-full opacity-0'
     }`}>
       <div className={`rounded-lg border p-4 shadow-lg ${styles.bg}`}>
@@ -82,6 +85,7 @@ const OptimisticToast = memo(function OptimisticToast({
             <div className="ml-auto pl-3">
               <div className="-mx-1.5 -my-1.5">
                 <button
+                  type="button"
                   onClick={onClose}
                   className={`inline-flex rounded-md p-1.5 focus:outline-none focus:ring-2 focus:ring-offset-2 hover:opacity-75 ${styles.text}`}
                 >

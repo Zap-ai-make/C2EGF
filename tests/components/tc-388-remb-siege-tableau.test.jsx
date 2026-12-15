@@ -111,6 +111,9 @@ describe('TC-388 — envoyer au siège', () => {
     fireEvent.change(montant(), { target: { value: '200000' } })
     fireEvent.click(screen.getByRole('button', { name: 'Confirmer l’envoi' }))
     expect(screen.getByText(/Supérieur au reste à envoyer/)).toBeInTheDocument()
+    // Relié au champ (audit du 14 décembre, UI-09, M-9).
+    expect(montant()).toHaveAttribute('aria-invalid', 'true')
+    expect(montant()).toHaveAccessibleDescription(/Supérieur au reste à envoyer/)
     expect(contextValue.envoyerAuSiege).not.toHaveBeenCalled()
 
     fireEvent.change(montant(), { target: { value: '60000' } })

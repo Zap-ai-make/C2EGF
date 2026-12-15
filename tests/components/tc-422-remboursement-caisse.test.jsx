@@ -336,3 +336,24 @@ describe('TC-422 — le remboursement demandé par l’agent', () => {
     expect(demande('s9', { nature: 'remb_siege' }).type).toBe('Remb. siège')
   })
 })
+
+// Audit du 14 décembre, UI-09 (M-9).
+describe('TC-422 — après la réponse à une demande', () => {
+  it('[TC-422-20] réussie : la ligne part, le focus revient au tableau, pas à la page', async () => {
+    demandesMock = [demande('d1'), demande('d2', { mode: 'Orange Money' })]
+    render(<TransactionTable />)
+    const bouton = within(sousLigne('d2')).getByRole('button', { name: 'Rejeter' })
+    bouton.focus()
+    fireEvent.click(bouton)
+    await waitFor(() => expect(rejeter).toHaveBeenCalledWith('d2'))
+    await waitFor(() => expect(screen.getByRole('table')).toHaveFocus())
+  })
+
+  it('[TC-422-21] refusée : le refus est une alerte, lue par le lecteur d’écran', async () => {
+    rejeter.mockRejectedValueOnce(new Error('Cette demande a déjà été acceptée.'))
+    demandesMock = [demande('d1')]
+    render(<TransactionTable />)
+    fireEvent.click(within(sousLigne('d1')).getByRole('button', { name: 'Rejeter' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cette demande a déjà été acceptée.')
+  })
+})

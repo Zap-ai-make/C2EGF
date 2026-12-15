@@ -479,6 +479,15 @@ const TransactionTable = memo(function TransactionTable() {
    */
   const [reponsesDemandes, setReponsesDemandes] = useState({})
   const reponsesQuiPartent = useRef(new Set())
+  // La ligne répondue part : le focus, s'il y était, revient au tableau au lieu
+  // de tomber sur la page (audit du 14 décembre, UI-09, M-9). Jamais pris à
+  // une caissière qui tape ailleurs.
+  const tableauRef = useRef(null)
+  const rendreLeFocusAuTableau = () => {
+    const tableau = tableauRef.current
+    const actif = document.activeElement
+    if (tableau && (!actif || actif === document.body || tableau.contains(actif))) tableau.focus()
+  }
   const repondreDemande = useCallback(async (demande, geste) => {
     if (reponsesQuiPartent.current.has(demande.id)) return
     reponsesQuiPartent.current.add(demande.id)
@@ -488,6 +497,7 @@ const TransactionTable = memo(function TransactionTable() {
       else if (geste === 'accepter') await accepterRemboursementAgent(demande.id)
       else await accepterDemandeAgent(demande.id, geste === 'valider' ? 'Validée' : 'Non Terminées')
       setRepondues((faites) => new Set(faites).add(demande.id))
+      rendreLeFocusAuTableau()
     } catch (error) {
       logger.user.error('Réponse à une demande d’agent', error)
       setRollbackToast({ show: true, message: error?.message || 'Réponse non enregistrée', type: 'rollback' })
@@ -1032,7 +1042,7 @@ const TransactionTable = memo(function TransactionTable() {
 
       <div className={`bg-white rounded-lg border ${themeClasses.tableBorder}`}>
         <div className="overflow-x-auto overflow-y-visible">
-          <table className="w-full border-collapse">
+          <table ref={tableauRef} tabIndex={-1} className="w-full border-collapse focus:outline-none">
             <thead>
               <tr className={`${themeClasses.tableHeader} border-b`}>
                 <th className={`px-4 py-3 text-left text-base font-medium ${themeClasses.text}`}>
@@ -1241,6 +1251,9 @@ const TransactionTable = memo(function TransactionTable() {
 
                   <input
                     id={idMontantTranche}
+                    // L'erreur, reliée au champ (audit du 14 décembre, UI-09, M-9).
+                    aria-invalid={amountError ? true : undefined}
+                    aria-describedby={amountError ? `${idMontantTranche}-erreur` : undefined}
                     type="number"
                     min={MONTANT_MINIMUM_REGLEMENT}
                     step="1"
@@ -1266,7 +1279,7 @@ const TransactionTable = memo(function TransactionTable() {
                 </div>
 
                 {amountError && (
-                  <p className="mt-1 text-xs text-danger">{amountError}</p>
+                  <p id={`${idMontantTranche}-erreur`} className="mt-1 text-xs text-danger">{amountError}</p>
                 )}
 
                 {/* FACULTATIF, ET DIT COMME TEL. Ce champ ne sert que lorsque
