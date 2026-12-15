@@ -195,7 +195,45 @@ describe('TC-448 — prendre la SIM, puis continuer de remplir', () => {
     afficher()
     taper('Code agent', '3981120')
     fireEvent.click(screen.getByRole('button', { name: BOUTON }))
+    // La fiche d'Ali disparaîtra : le déplacement se confirme (réponse 4 du 15 décembre).
+    fireEvent.click(screen.getByRole('button', { name: 'Déplacer et supprimer la fiche' }))
     expect(screen.getByText('La fiche de KONÉ Ali sera supprimée à l’enregistrement.')).toBeInTheDocument()
+  })
+})
+
+// Réponse 4 de l'utilisateur (15 décembre) : à la création aussi, « Déplacer la
+// SIM dans cette fiche » se confirme quand l'autre fiche va disparaître —
+// la même règle que la décision n° 1 du 14 décembre.
+describe('TC-448 — la confirmation à la création', () => {
+  it('[TC-448-19] la dernière SIM de l’autre fiche : le clic demande confirmation, ne prend rien, le focus va sur « Annuler le déplacement »', () => {
+    afficher()
+    taper('Code agent', '3981120')
+    fireEvent.click(screen.getByRole('button', { name: BOUTON }))
+    expect(screen.getByRole('group', { name: 'Confirmer le déplacement' })).toHaveAccessibleDescription('La fiche de KONÉ Ali sera supprimée. Déplacer quand même ?')
+    expect(screen.getByRole('button', { name: 'Annuler le déplacement' })).toHaveFocus()
+    expect(screen.queryByText(/sera supprimée à l’enregistrement/)).toBeNull()
+  })
+
+  it('[TC-448-20] « Annuler le déplacement », ou Échap : rien n’est pris, le focus revient au bouton', () => {
+    afficher()
+    taper('Code agent', '3981120')
+    fireEvent.click(screen.getByRole('button', { name: BOUTON }))
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler le déplacement' }))
+    expect(screen.queryByRole('group', { name: 'Confirmer le déplacement' })).toBeNull()
+    expect(screen.getByRole('button', { name: BOUTON })).toHaveFocus()
+
+    fireEvent.click(screen.getByRole('button', { name: BOUTON }))
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Annuler le déplacement' }), { key: 'Escape' })
+    expect(screen.queryByRole('group', { name: 'Confirmer le déplacement' })).toBeNull()
+    expect(screen.getByRole('button', { name: BOUTON })).toHaveFocus()
+    expect(screen.queryByText(/sera supprimée à l’enregistrement/)).toBeNull()
+  })
+
+  it('[TC-448-21] une SIM qui n’est pas la dernière se prend d’un clic, sans question', () => {
+    afficher()
+    taper('Code agent', '4082311')
+    fireEvent.click(screen.getByRole('button', { name: BOUTON }))
+    expect(screen.queryByRole('group', { name: 'Confirmer le déplacement' })).toBeNull()
   })
 })
 
