@@ -69,6 +69,14 @@ export function businessDateKey(value = new Date(), timeZone = BUSINESS_TIME_ZON
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
+/** L'heure et la minute d'un instant, lues dans le fuseau de la boutique. */
+export function businessTimeParts(value, timeZone = BUSINESS_TIME_ZONE) {
+  const date = value instanceof Date ? value : new Date(value)
+  if (!Number.isFinite(date.getTime())) throw new Error('Date métier invalide.')
+  const { hour, minute } = zonedParts(date, timeZone)
+  return { hour, minute }
+}
+
 export function isSameBusinessDay(left, right, timeZone = BUSINESS_TIME_ZONE) {
   return businessDateKey(left, timeZone) === businessDateKey(right, timeZone)
 }
