@@ -1,6 +1,7 @@
 import { collectionGroup, getAggregateFromServer, query, sum, where } from 'firebase/firestore'
 import { db } from '../config/firebase.js'
 import { getBusinessDayBounds } from '../utils/businessDate.js'
+import { STATUTS_DEFAITS, TYPES_HORS_CA } from '../constants/chiffreAffaires.js'
 
 /**
  * Le chiffre d'affaires du réseau, sur une journée ou un mois.
@@ -106,13 +107,6 @@ import { getBusinessDayBounds } from '../utils/businessDate.js'
  *   L'arithmétique ne change pas — elle vaut pour tout ensemble A de types :
  *   quinze agrégations, quatre types × deux statuts d'intersections.
  */
-
-const TYPES_DEALER = Object.freeze(['Ravitaillement', 'Retour', 'Clôture'])
-// Le rétablir dans le CA = retirer « Remb. siège » de cette liste.
-// Le transfert d'argent non plus (spec 2026-11-23) : l'argent est au client
-// ordinaire et au siège, la boutique ne fait que le faire passer.
-const TYPES_HORS_CA = Object.freeze([...TYPES_DEALER, 'Remb. siège', 'Transfert argent'])
-const STATUTS_DEFAITS = Object.freeze(['Annulée', 'Supprimée'])
 
 /**
  * Les bornes d'une période.
