@@ -342,3 +342,15 @@ describe('TC-431 — après l’envoi des SIM, la fenêtre restée ouverte', () 
     expect(commandeSim.mock.calls[2][0]).toMatchObject({ action: 'ajouter', sim: { codeAgent: '4099001' } })
   })
 })
+
+// Audit du 14 décembre, UI-09 (M-3).
+describe('TC-431 — l’alerte d’une SIM, reliée à ses champs', () => {
+  it('[TC-431-23] le code en doublon est invalide et décrit par l’alerte de son groupe', () => {
+    monter()
+    taper(groupes()[1], 'Code agent', '3981120')
+    const champ = within(groupes()[1]).getByLabelText('Code agent')
+    expect(champ).toHaveAttribute('aria-invalid', 'true')
+    expect(champ).toHaveAccessibleDescription('Cette SIM est déjà sur la fiche de KONÉ Ali.')
+    expect(within(groupes()[0]).getByLabelText('Code agent')).not.toHaveAttribute('aria-invalid')
+  })
+})

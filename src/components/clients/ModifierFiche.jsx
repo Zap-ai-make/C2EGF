@@ -289,13 +289,16 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
               type="text"
               inputMode={c === 'codeAgent' || c === 'numeroAgent' ? 'numeric' : undefined}
               value={valeurs[c]}
+              // L'alerte du groupe, reliée au code et au numéro (audit du 14 décembre, UI-09, M-3).
+              aria-invalid={alerte && (c === 'codeAgent' || c === 'numeroAgent') ? true : undefined}
+              aria-describedby={alerte && (c === 'codeAgent' || c === 'numeroAgent') ? `${cle}-alerte` : undefined}
               onChange={(e) => onChange(c, e.target.value)}
               className={alerte && (c === 'codeAgent' || c === 'numeroAgent') ? champEnDoublon : champ}
             />
           </div>
         ))}
       </div>
-      {alerte && <p role="alert" className="mt-2 text-sm font-medium text-danger">{alerte}</p>}
+      {alerte && <p id={`${cle}-alerte`} role="alert" className="mt-2 text-sm font-medium text-danger">{alerte}</p>}
       {ailleurs && <DeplacerSim key={`${ailleurs.fiche.id}:${ailleurs.sim.id}`} porteur={ailleurs} ficheId={fiche.id} sim={valeurs} onDeplacee={deplacee(cle)} />}
     </fieldset>
     )

@@ -231,3 +231,16 @@ describe('TC-442 — la couleur d’un refus', () => {
     expect(fenetre.innerHTML).not.toContain('outflow')
   })
 })
+
+// Audit du 14 décembre, UI-09 (M-3) : l'alerte était sous les champs, reliée à aucun.
+describe('TC-442 — l’alerte, reliée aux champs', () => {
+  it('[TC-442-16] le code en doublon est invalide et décrit par l’alerte', () => {
+    monter()
+    const fenetre = ouvrirAjout('ZONGO')
+    taper(fenetre, 'Code agent', '3981120')
+    const champ = within(fenetre).getByLabelText('Code agent')
+    expect(champ).toHaveAttribute('aria-invalid', 'true')
+    expect(champ).toHaveAccessibleDescription('Cette SIM est déjà sur la fiche de KONÉ Ali.')
+    expect(within(fenetre).getByLabelText('Localité')).not.toHaveAttribute('aria-invalid')
+  })
+})
