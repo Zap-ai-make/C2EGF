@@ -94,11 +94,13 @@ describe('TC-456 — Position de la boutique', () => {
     chercher()
     expect(geolocalisation.watchPosition).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), expect.objectContaining({ enableHighAccuracy: true }))
     await mesurer(118)
-    expect(screen.getByRole('status')).toHaveTextContent('Précision : 118 m')
+    expect(screen.getByTestId('ligne-du-point')).toHaveTextContent('Précision : 118 m')
+    // Une annonce par étape, pas par mesure (audit du 14 décembre, UI-09, M-8).
+    expect(screen.getByRole('status')).toHaveTextContent('Recherche de la position…')
     await mesurer(64, 12.3715, -1.5198)
-    expect(screen.getByRole('status')).toHaveTextContent('Précision : 64 m')
+    expect(screen.getByTestId('ligne-du-point')).toHaveTextContent('Précision : 64 m')
     await mesurer(90, 12.39, -1.55)
-    expect(screen.getByRole('status')).toHaveTextContent('Précision : 64 m')
+    expect(screen.getByTestId('ligne-du-point')).toHaveTextContent('Précision : 64 m')
     expect(screen.getByTestId('carte')).toHaveAttribute('data-precision', '64')
     expect(screen.getByTestId('carte')).toHaveAttribute('data-lat', '12.3715')
 
@@ -119,6 +121,17 @@ describe('TC-456 — Position de la boutique', () => {
     await mesurer(1200)
     expect(screen.getByText('Position peu précise : faites glisser l’épingle sur la boutique, ou collez un lien Google Maps pris sur place.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: ENREGISTRER })).toBeEnabled()
+  })
+
+  it('[TC-456-02b] la recherche finie, l’annonce dit le point retenu et ses avertissements, une fois (M-8)', async () => {
+    await monter()
+    chercher()
+    await mesurer(1200)
+    await mesurer(900)
+    expect(screen.getByRole('status')).toHaveTextContent('Recherche de la position…')
+    fireEvent.click(screen.getByRole('button', { name: ARRETER }))
+    expect(screen.getByRole('status')).toHaveTextContent('Trouvée à environ 900 m près')
+    expect(screen.getByRole('status')).toHaveTextContent('Position peu précise')
   })
 
   it('[TC-456-03] refus du navigateur, ou PC sans géolocalisation : un message, le champ à coller reste', async () => {
@@ -177,7 +190,7 @@ describe('TC-456 — Position de la boutique', () => {
     await mesurer(80)
     await echouer(2)
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.getByRole('status')).toHaveTextContent('Précision : 80 m')
+    expect(screen.getByTestId('ligne-du-point')).toHaveTextContent('Précision : 80 m')
   })
 
   it('[TC-456-09] pendant la recherche, le champ à coller attend', async () => {

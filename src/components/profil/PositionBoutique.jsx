@@ -82,6 +82,21 @@ function texteDuPoint(point, recherche) {
   return `Coordonnées lues : ${point.lat}, ${point.lng}`
 }
 
+/** Le point trouvé : sa ligne, son lien, et ses avertissements. */
+function PointTrouve({ point, recherche }) {
+  return (
+    <>
+      <p data-testid="ligne-du-point" className="text-sm text-ink">
+        <span>{texteDuPoint(point, recherche)}</span>
+        {' · '}
+        <LienCarte position={point} nom="Voir la position trouvée sur la carte" />
+      </p>
+      {point.precisionM > SEUIL_PRECISION_M && <p className="text-sm font-medium text-warn">{IMPRECISE}</p>}
+      {horsBurkina(point) && <p className="text-sm font-medium text-warn">{HORS_BURKINA}</p>}
+    </>
+  )
+}
+
 /**
  * `sansCadre` : rendu dans la carte Configuration du Profil, qui porte déjà le cadre.
  * `dureeRechercheMs` : le temps de la recherche en direct (les tests l'abrègent).
@@ -384,26 +399,21 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
         </div>
 
         {/* ⚠ LA ZONE D'ANNONCE EXISTE TOUJOURS (relecture finale, m-5) : montée
-            avec son texte, un lecteur d'écran ne la lit pas toujours. Vide,
-            elle ne prend aucune place. */}
+            avec son texte, un lecteur d'écran ne la lit pas toujours.
+            ⚠ UNE ANNONCE PAR ÉTAPE, PAS PAR MESURE (audit du 14 décembre,
+            UI-09, M-8). Pendant la recherche, la précision s'affine à chaque
+            mesure : la relire à chaque fois noyait le lecteur d'écran. La zone
+            dit alors « Recherche… », et la ligne qui bouge vit à côté. La
+            recherche finie, le point et ses avertissements y entrent, une fois. */}
         <div className={trouvee ? 'space-y-2 rounded-md border border-line px-3 py-2' : (recherche ? undefined : 'contents')}>
-          <p role="status" className={trouvee ? 'text-sm text-ink' : (recherche ? 'text-sm text-ink-muted' : 'sr-only')}>
-            {trouvee ? (
-              <>
-                <span>{texteDuPoint(trouvee, recherche)}</span>
-                {' · '}
-                <LienCarte position={trouvee} nom="Voir la position trouvée sur la carte" />
-              </>
-            ) : (recherche ? 'Recherche de la position…' : null)}
-          </p>
+          <div role="status" className={recherche || trouvee ? 'space-y-2' : 'sr-only'}>
+            {recherche
+              ? <p className="text-sm text-ink-muted">Recherche de la position…</p>
+              : trouvee && <PointTrouve point={trouvee} recherche={false} />}
+          </div>
+          {recherche && trouvee && <PointTrouve point={trouvee} recherche />}
           {trouvee && (
             <>
-              {trouvee.precisionM > SEUIL_PRECISION_M && (
-                <p className="text-sm font-medium text-warn">{IMPRECISE}</p>
-              )}
-              {horsBurkina(trouvee) && (
-                <p className="text-sm font-medium text-warn">{HORS_BURKINA}</p>
-              )}
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
