@@ -1,7 +1,8 @@
-import { collectionGroup, getAggregateFromServer, query, sum, where } from 'firebase/firestore'
+import { collectionGroup, count, getAggregateFromServer, query, sum, where } from 'firebase/firestore'
 import { db } from '../config/firebase.js'
 import { getBusinessDayBounds } from '../utils/businessDate.js'
 import { STATUTS_DEFAITS, TYPES_HORS_CA } from '../constants/chiffreAffaires.js'
+import { GROUPES, combinerTotaux, requetesTotaux } from '../utils/totauxReseau.js'
 
 /**
  * Le chiffre d'affaires du réseau, sur une journée ou un mois.
@@ -256,4 +257,52 @@ export async function chiffreAffaires({ type, cle }) {
     total: total.valeur - sommeTypes - sommeStatuts + sommeIntersections,
     incomplet: false,
   }
+}
+
+/**
+ * Une agrégation `{ nombre: count(), montant: sum('montant') }` sur un groupe
+ * (`history` ou `drafts`), mêmes trois issues que `agregerMontant`.
+ */
+async function agregerTotaux({ groupe, debut, fin, type, statut }) {
+  const clauses = [
+    where('createdAt', '>=', debut),
+    where('createdAt', '<', fin),
+  ]
+  if (statut) clauses.push(where('statut', '==', statut))
+  if (type) clauses.push(where('type', '==', type))
+
+  try {
+    const instantane = await getAggregateFromServer(
+      query(collectionGroup(db, groupe), ...clauses),
+      { nombre: count(), montant: sum('montant') },
+    )
+    const { nombre, montant } = instantane.data() ?? {}
+    const lisible = (v) => typeof v === 'number' && Number.isFinite(v)
+    if (!lisible(nombre) || !lisible(montant)) return { ok: false, echec: false }
+    return { ok: true, nombre, montant }
+  } catch (erreur) {
+    console.error('[totauxReseau] agrégat indisponible', erreur)
+    return { ok: false, echec: true }
+  }
+}
+
+/**
+ * Les totaux du réseau pour l'onglet Tableau de bord du gérant : chiffre
+ * d'affaires, dépôts et retraits, validées ET non terminées (spec 2026-12-15
+ * §6.4). Les requêtes et l'arithmétique sont dans `utils/totauxReseau.js` ;
+ * `history` est entièrement lu avant `drafts` (voir son en-tête).
+ *
+ * @returns {Promise<{ ca: number|null, depots: {nombre, montant}|null,
+ *   retraits: {nombre, montant}|null, incomplet: boolean }>}
+ */
+export async function totauxReseau({ type, cle }) {
+  const { debut, fin } = bornesPeriode({ type, cle })
+  const requetes = requetesTotaux()
+  const resultats = new Map()
+  for (const groupe of GROUPES) {
+    const duGroupe = requetes.filter((r) => r.groupe === groupe)
+    const reponses = await Promise.all(duGroupe.map((r) => agregerTotaux({ ...r, debut, fin })))
+    duGroupe.forEach((r, i) => resultats.set(r.cle, reponses[i]))
+  }
+  return combinerTotaux(resultats)
 }
