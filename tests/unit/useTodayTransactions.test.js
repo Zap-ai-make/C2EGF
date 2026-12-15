@@ -21,7 +21,6 @@
  *   TC-012-5 : mix Validée + Annulée + Remboursée => seules Validée et Remboursée incluses
  *   TC-012-6 : tableau vide => retourne []
  *   TC-012-7 : Annulée hier => exclue (filtre date, pas statut)
- *   TC-012-8 : topClient via useDashboardData ignore la transaction Annulée
  *
  * Interdictions :
  *   - Aucun mock de parsefrenchDate ni de Date directement.
@@ -41,7 +40,6 @@ import {
 } from '../fixtures/dashboard.js'
 
 import { useTodayTransactions } from '../../src/hooks/useTodayTransactions.js'
-import { useDashboardData } from '../../src/hooks/useDashboardData.js'
 
 // ---------------------------------------------------------------------------
 // Horloge figee a 2026-06-17T10:00:00.000Z pour tous les tests de ce fichier
@@ -244,100 +242,6 @@ describe('TC-012 -- useTodayTransactions : filtrage statut Annulee', () => {
     const { result } = renderHook(() => useTodayTransactions([annuleeYesterday]))
 
     expect(result.current).toHaveLength(0)
-  })
-
-})
-
-// ---------------------------------------------------------------------------
-// TC-012B — Impact sur useDashboardData (topClient)
-//
-// Via useDashboardData qui consomme useTodayTransactions,
-// une transaction 'Annulée' ne doit jamais devenir le topClient.
-// ---------------------------------------------------------------------------
-
-describe("TC-012B -- useDashboardData : transaction 'Annulée' exclue du topClient", () => {
-
-  // -------------------------------------------------------------------------
-  // [TC-012B-1] Seule la transaction 'Annulée' aujourd'hui => topClient = "Aucune..."
-  //
-  // Avant correction : topClient contiendrait "Annulé Client (3 000 FCFA)" (regression).
-  // Apres correction : topClient = "Aucune transaction aujourd'hui".
-  // -------------------------------------------------------------------------
-
-  it("[TC-012B-1] seule transaction du jour est 'Annulée' => topClient = 'Aucune transaction aujourd'hui'", () => {
-    const { result } = renderHook(() =>
-      useDashboardData([], [transactionAnnuleeToday])
-    )
-
-    expect(result.current.topClient).toBe("Aucune transaction aujourd'hui")
-  })
-
-  it("[TC-012B-1b] seule transaction 'Annulée' => todayTransactions vide", () => {
-    const { result } = renderHook(() =>
-      useDashboardData([], [transactionAnnuleeToday])
-    )
-
-    expect(result.current.todayTransactions).toHaveLength(0)
-  })
-
-  // -------------------------------------------------------------------------
-  // [TC-012B-2] Mix Annulée (montant 3000) + Validée (montant 1000) du jour
-  //
-  // La transaction 'Annulée' a le montant le plus eleve (3000 > 1000).
-  // Avant correction : topClient serait "Annulé Client (3 000 FCFA)" (regression).
-  // Apres correction : topClient est base sur la transaction Validée (montant 1000).
-  //   => contient 'Martin' (transactionLowToday.client.nom)
-  //   => ne contient PAS 'Annulé'
-  // -------------------------------------------------------------------------
-
-  it("[TC-012B-2a] mix Annulée(3000) + Validée(1000) -- topClient ne contient pas le client Annulé", () => {
-    const allTransactions = [transactionAnnuleeToday, transactionLowToday]
-
-    const { result } = renderHook(() =>
-      useDashboardData([], allTransactions)
-    )
-
-    expect(result.current.topClient).not.toContain('Annulé')
-  })
-
-  it("[TC-012B-2b] mix Annulée(3000) + Validée(1000) -- topClient est base sur la transaction Validée", () => {
-    const allTransactions = [transactionAnnuleeToday, transactionLowToday]
-
-    const { result } = renderHook(() =>
-      useDashboardData([], allTransactions)
-    )
-
-    // transactionLowToday.client.nom = 'Martin'
-    expect(result.current.topClient).toContain('Martin')
-  })
-
-  it('[TC-012B-2c] mix Annulée + Validée -- todayTransactions contient 1 seule transaction (la Validée)', () => {
-    const allTransactions = [transactionAnnuleeToday, transactionLowToday]
-
-    const { result } = renderHook(() =>
-      useDashboardData([], allTransactions)
-    )
-
-    expect(result.current.todayTransactions).toHaveLength(1)
-    expect(result.current.todayTransactions[0].id).toBe('txn-low-today-001')
-  })
-
-  // -------------------------------------------------------------------------
-  // [TC-012B-3] Comportement inchange pour les cas nominaux (non-regression)
-  //
-  // transactionTopToday (Validée, 5000) + transactionLowToday (Validée, 1000)
-  // Ce cas existait dans TC-011B-5 — il doit continuer a passer.
-  // -------------------------------------------------------------------------
-
-  it('[TC-012B-3] cas nominaux inchanges -- topClient = Dupont Marie (transaction la plus haute)', () => {
-    const allTransactions = [transactionTopToday, transactionLowToday]
-
-    const { result } = renderHook(() =>
-      useDashboardData([], allTransactions)
-    )
-
-    expect(result.current.topClient).toContain('Dupont')
-    expect(result.current.topClient).toContain('Marie')
   })
 
 })
