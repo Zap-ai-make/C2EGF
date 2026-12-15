@@ -74,6 +74,7 @@ const TableRow = memo(({ client, index, onEdit, onHistorique, onDetails, onRetir
             {onDetails && (
               <button
                 type="button"
+                data-details-fiche={client.id}
                 onClick={() => onDetails(client)}
                 className="rounded border border-brand-500 px-3 py-1 text-sm font-medium text-brand-500 transition-colors hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
               >
