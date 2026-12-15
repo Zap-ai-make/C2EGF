@@ -291,3 +291,33 @@ describe('TC-352 — garde-fous', () => {
     expect(estRefusDefinitif({ code: 'functions/failed-precondition', details: { code: 'SETTLEMENT_DRAFT_NOT_FOUND' } })).toBe(true)
   })
 })
+
+// Audit du 14 décembre, RES-03 : une panne d'IndexedDB arrêtait la file sans
+// relance ; la suivante n'arrivait qu'avec une nouvelle saisie ou le retour du
+// réseau. Et `abonner` laissait sa promesse rejetée sans `catch`.
+describe('TC-352 — une panne du stockage de l’appareil', () => {
+  it('[FE-RES03-01] la file se relance seule, 30 s plus tard', async () => {
+    const stockage = stockageEnMemoire()
+    const { f, h, executer } = file({ stockage })
+    await stockage.ajouter({ id: 'op-x', type: 'saisie', charge: {}, etat: EN_ATTENTE, creeLe: 1, tentatives: 0, erreur: null })
+    const lister = stockage.lister
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    stockage.lister = vi.fn().mockRejectedValueOnce(new Error('IndexedDB indisponible')).mockImplementation(lister)
+
+    await f.vider()
+    expect(executer).not.toHaveBeenCalled()
+    expect(h.planifies(REESSAI_MS)).toBe(1)
+
+    h.declencher(REESSAI_MS)
+    await attendreQue(async () => executer.mock.calls.length === 1)
+  })
+
+  it('[FE-RES03-02] un abonné ne laisse pas de promesse rejetée', async () => {
+    const stockage = stockageEnMemoire()
+    const { f } = file({ stockage })
+    const avertir = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    stockage.lister = vi.fn().mockRejectedValue(new Error('IndexedDB indisponible'))
+    f.abonner(() => {})
+    await vi.waitFor(() => expect(avertir).toHaveBeenCalled())
+  })
+})
