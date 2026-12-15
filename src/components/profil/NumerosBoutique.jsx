@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { enregistrerNumerosBoutique, lireNumerosBoutique } from '../../services/numerosBoutiqueService.js'
 import { useEnLigne } from '../../hooks/useEnLigne.js'
+import MessageProfil from './MessageProfil.jsx'
 
 /**
  * Les numéros de la boutique, dans son Profil
@@ -61,6 +62,9 @@ export default function NumerosBoutique({ storeId, sansCadre = false }) {
       setFlotte(enregistres.flotte)
       setDealerOrange(enregistres.dealerOrange)
       setMessage({ texte: 'Enregistré.', erreur: false })
+      // Le bouton se grise une fois enregistré : le focus, qui y était, revient
+      // au premier champ au lieu de tomber sur la page (UI-09, I-2).
+      document.getElementById(idFlotte)?.focus()
     } catch (error) {
       setMessage({ texte: error?.message || 'Numéros non enregistrés.', erreur: true })
     } finally {
@@ -102,11 +106,7 @@ export default function NumerosBoutique({ storeId, sansCadre = false }) {
           </div>
           <p className="text-sm text-ink-muted">L’app Oxygen les montre aux agents. Vide = rien n’est montré.</p>
           <div className="flex flex-wrap items-center justify-end gap-3">
-            {message && (
-              <p role={message.erreur ? 'alert' : 'status'} className={`text-sm font-medium ${message.erreur ? 'text-danger' : 'text-success'}`}>
-                {message.texte}
-              </p>
-            )}
+            <MessageProfil message={message} />
             <button
               type="submit"
               disabled={!change || !enLigne || envoi}

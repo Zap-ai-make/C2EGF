@@ -87,6 +87,19 @@ const monter = async (props = {}) => {
 }
 const chercher = () => fireEvent.click(screen.getByRole('button', { name: TROUVER }))
 
+// Les zones d'annonce sont toujours montées, vides au repos (audit du 14
+// décembre, UI-09, I-2) : « l'alerte » est celle qui parle.
+const alerte = () => {
+  const pleines = screen.queryAllByRole('alert').filter((zone) => zone.textContent.trim())
+  return pleines.length === 1 ? pleines[0] : null
+}
+const trouverAlerte = () => waitFor(() => {
+  const zone = alerte()
+  if (!zone) throw new Error('Aucune alerte')
+  return zone
+})
+const annoncePoint = () => screen.getByTestId('annonce-point')
+
 describe('TC-456 — Position de la boutique', () => {
   it('[TC-456-01] en direct : la précision s’affine, la meilleure mesure reste ; arrêtée, elle s’enregistre au bouton', async () => {
     await monter()
@@ -97,7 +110,7 @@ describe('TC-456 — Position de la boutique', () => {
     await mesurer(118)
     expect(screen.getByTestId('ligne-du-point')).toHaveTextContent('Précision : 118 m')
     // Une annonce par étape, pas par mesure (audit du 14 décembre, UI-09, M-8).
-    expect(screen.getByRole('status')).toHaveTextContent('Recherche de la position…')
+    expect(annoncePoint()).toHaveTextContent('Recherche de la position…')
     await mesurer(64, 12.3715, -1.5198)
     expect(screen.getByTestId('ligne-du-point')).toHaveTextContent('Précision : 64 m')
     await mesurer(90, 12.39, -1.55)
@@ -129,23 +142,23 @@ describe('TC-456 — Position de la boutique', () => {
     chercher()
     await mesurer(1200)
     await mesurer(900)
-    expect(screen.getByRole('status')).toHaveTextContent('Recherche de la position…')
+    expect(annoncePoint()).toHaveTextContent('Recherche de la position…')
     fireEvent.click(screen.getByRole('button', { name: ARRETER }))
-    expect(screen.getByRole('status')).toHaveTextContent('Trouvée à environ 900 m près')
-    expect(screen.getByRole('status')).toHaveTextContent('Position peu précise')
+    expect(annoncePoint()).toHaveTextContent('Trouvée à environ 900 m près')
+    expect(annoncePoint()).toHaveTextContent('Position peu précise')
   })
 
   it('[TC-456-03] refus du navigateur, ou PC sans géolocalisation : un message, le champ à coller reste', async () => {
     await monter()
     chercher()
     await echouer(1)
-    expect(screen.getByRole('alert')).toHaveTextContent('Position refusée par le navigateur. Collez plutôt un lien Google Maps ou des coordonnées.')
+    expect(alerte()).toHaveTextContent('Position refusée par le navigateur. Collez plutôt un lien Google Maps ou des coordonnées.')
     expect(geolocalisation.clearWatch).toHaveBeenCalledWith(7)
     expect(screen.getByLabelText(COLLER)).toBeEnabled()
 
     Object.defineProperty(navigator, 'geolocation', { value: undefined, configurable: true })
     chercher()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Ce PC ne donne pas sa position. Collez un lien Google Maps ou des coordonnées.')
+    expect(await trouverAlerte()).toHaveTextContent('Ce PC ne donne pas sa position. Collez un lien Google Maps ou des coordonnées.')
   })
 
   it('[TC-456-04] des coordonnées collées : sur la carte, enregistrées sans précision, source « saisie »', async () => {
@@ -160,7 +173,7 @@ describe('TC-456 — Position de la boutique', () => {
   it('[TC-456-05] un lien court : le message dédié aussitôt, rien à enregistrer', async () => {
     await monter()
     fireEvent.change(screen.getByLabelText(COLLER), { target: { value: 'https://maps.app.goo.gl/AbCdEf123' } })
-    expect(screen.getByRole('alert')).toHaveTextContent('Ouvrez ce lien, puis copiez les coordonnées du point.')
+    expect(alerte()).toHaveTextContent('Ouvrez ce lien, puis copiez les coordonnées du point.')
     expect(screen.queryByRole('button', { name: ENREGISTRER })).toBeNull()
   })
 
@@ -185,12 +198,12 @@ describe('TC-456 — Position de la boutique', () => {
     await monter()
     chercher()
     await echouer(3)
-    expect(screen.getByRole('alert')).toHaveTextContent('Position introuvable. Collez plutôt un lien Google Maps ou des coordonnées.')
+    expect(alerte()).toHaveTextContent('Position introuvable. Collez plutôt un lien Google Maps ou des coordonnées.')
 
     chercher()
     await mesurer(80)
     await echouer(2)
-    expect(screen.queryByRole('alert')).toBeNull()
+    expect(alerte()).toBeNull()
     expect(screen.getByTestId('ligne-du-point')).toHaveTextContent('Précision : 80 m')
   })
 
@@ -217,9 +230,9 @@ describe('TC-456 — Position de la boutique', () => {
     await monter()
     const champ = screen.getByLabelText(COLLER)
     fireEvent.change(champ, { target: { value: '12' } })
-    expect(screen.queryByRole('alert')).toBeNull()
+    expect(alerte()).toBeNull()
     fireEvent.blur(champ)
-    const erreur = screen.getByRole('alert')
+    const erreur = alerte()
     expect(erreur).toHaveTextContent('Coordonnées illisibles')
     expect(champ).toHaveAttribute('aria-invalid', 'true')
     expect(champ).toHaveAttribute('aria-describedby', erreur.id)
@@ -281,7 +294,7 @@ describe('TC-456 — Position de la boutique', () => {
   it('[TC-456-18] (I-1) le temps écoulé sans aucune mesure : « Position introuvable »', async () => {
     await monter({ dureeRechercheMs: 30 })
     chercher()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Position introuvable. Collez plutôt un lien Google Maps ou des coordonnées.')
+    expect(await trouverAlerte()).toHaveTextContent('Position introuvable. Collez plutôt un lien Google Maps ou des coordonnées.')
     expect(geolocalisation.clearWatch).toHaveBeenCalledWith(7)
   })
 
@@ -340,7 +353,7 @@ describe('TC-456 — Position de la boutique', () => {
     chercher()
     await mesurer(80)
     await echouer(1)
-    expect(screen.getByRole('alert')).toHaveTextContent('Position refusée par le navigateur.')
+    expect(alerte()).toHaveTextContent('Position refusée par le navigateur.')
     expect(screen.getByRole('button', { name: ENREGISTRER })).toBeInTheDocument()
   })
 
@@ -413,7 +426,7 @@ describe('TC-456 — Position de la boutique', () => {
     ouvrirTelephone.mockResolvedValue({ jeton: 'MDEyMzQ1Njc4OWFiY2RlZg', dureeMs: 30 })
     await monter()
     fireEvent.click(screen.getByRole('button', { name: TELEPHONE }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Le QR code a expiré. Recommencez.')
+    expect(await trouverAlerte()).toHaveTextContent('Le QR code a expiré. Recommencez.')
     expect(screen.queryByAltText('QR code pour mesurer avec un téléphone')).toBeNull()
     // L'écoute se coupe au nettoyage de l'effet, que React passe APRÈS
     // l'affichage de l'alerte : sous charge, une assertion immédiate la devance.
@@ -425,7 +438,7 @@ describe('TC-456 — Position de la boutique', () => {
     ouvrirTelephone.mockRejectedValue(new Error('Seul le compte boutique mesure sa position.'))
     await monter()
     fireEvent.click(screen.getByRole('button', { name: TELEPHONE }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Seul le compte boutique mesure sa position.')
+    expect(await trouverAlerte()).toHaveTextContent('Seul le compte boutique mesure sa position.')
   })
 
   it('[TC-456-32] hors ligne, le téléphone ne peut pas être appelé', async () => {
@@ -442,7 +455,7 @@ describe('TC-456 — Position de la boutique', () => {
     await screen.findByAltText('QR code pour mesurer avec un téléphone')
     await act(() => new Promise((fin) => { setTimeout(fin, 50) }))
     expect(screen.getByAltText('QR code pour mesurer avec un téléphone')).toBeInTheDocument()
-    expect(screen.queryByRole('alert')).toBeNull()
+    expect(alerte()).toBeNull()
   })
 
   it('[TC-456-34] pendant la préparation du QR code, le bouton le dit et un second clic n’ouvre rien (m-1)', async () => {
@@ -461,7 +474,7 @@ describe('TC-456 — Position de la boutique', () => {
     fireEvent.click(screen.getByRole('button', { name: TELEPHONE }))
     await screen.findByAltText('QR code pour mesurer avec un téléphone')
     await act(async () => { ecouteCoupee() })
-    expect(screen.getByRole('alert')).toHaveTextContent('Le PC ne reçoit plus le téléphone. Recommencez.')
+    expect(alerte()).toHaveTextContent('Le PC ne reçoit plus le téléphone. Recommencez.')
     expect(screen.queryByAltText('QR code pour mesurer avec un téléphone')).toBeNull()
     expect(fermerTelephone).toHaveBeenCalledWith('MDEyMzQ1Njc4OWFiY2RlZg')
   })
@@ -477,7 +490,7 @@ describe('TC-456 — Position de la boutique', () => {
 
   it('[TC-456-37] la zone d’annonce existe avant le point : celui du téléphone y est lu (m-5)', async () => {
     await monter()
-    const annonce = screen.getByRole('status')
+    const annonce = annoncePoint()
     expect(annonce).toHaveTextContent('')
     fireEvent.click(screen.getByRole('button', { name: TELEPHONE }))
     await screen.findByAltText('QR code pour mesurer avec un téléphone')
@@ -491,5 +504,44 @@ describe('TC-456 — Position de la boutique', () => {
     fireEvent.change(screen.getByLabelText(COLLER), { target: { value: '12.3714, -1.5197' } })
     fireEvent.click(screen.getByRole('button', { name: ENREGISTRER }))
     expect(await screen.findByRole('button', { name: 'Enregistrement…' })).toBeDisabled()
+  })
+})
+
+// Audit du 14 décembre, UI-09 (I-2 de l'interface).
+describe('TC-456 — les messages et le focus', () => {
+  it('[TC-456-40] enregistrée : le message dans une zone déjà là, le focus sur « Trouver »', async () => {
+    await monter()
+    expect(screen.getAllByRole('alert').every((a) => a.textContent === '')).toBe(true)
+    chercher()
+    await mesurer(64)
+    fireEvent.click(screen.getByRole('button', { name: ARRETER }))
+    const enregistrerBouton = screen.getByRole('button', { name: ENREGISTRER })
+    enregistrerBouton.focus()
+    fireEvent.click(enregistrerBouton)
+    await waitFor(() => expect(screen.getAllByRole('status').some((z) => z.textContent === 'Enregistrée.')).toBe(true))
+    expect(screen.getByRole('button', { name: TROUVER })).toHaveFocus()
+  })
+
+  it('[TC-456-41] « Trouver » garde le focus pendant la recherche, et un second clic ne relance rien', async () => {
+    await monter()
+    const trouver = screen.getByRole('button', { name: TROUVER })
+    trouver.focus()
+    fireEvent.click(trouver)
+    const enCours = screen.getByRole('button', { name: 'Recherche…' })
+    expect(enCours).toHaveFocus()
+    expect(enCours).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(enCours)
+    expect(geolocalisation.watchPosition).toHaveBeenCalledTimes(1)
+  })
+
+  it('[TC-456-42] « Annuler » rend le focus à « Trouver »', async () => {
+    await monter()
+    chercher()
+    await mesurer(64)
+    fireEvent.click(screen.getByRole('button', { name: ARRETER }))
+    const annuler = screen.getByRole('button', { name: 'Annuler' })
+    annuler.focus()
+    fireEvent.click(annuler)
+    expect(screen.getByRole('button', { name: TROUVER })).toHaveFocus()
   })
 })

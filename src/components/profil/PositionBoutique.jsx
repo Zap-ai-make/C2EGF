@@ -6,6 +6,7 @@ import { useEnLigne } from '../../hooks/useEnLigne.js'
 import { useRechercheEnDirect } from '../../hooks/useRechercheEnDirect.js'
 import { DUREE_RECHERCHE_MS, SEUIL_PRECISION_M, coordonneesCollees, horsBurkina, lienCarte } from '../../utils/positionBoutique.js'
 import CartePosition from './CartePosition.jsx'
+import MessageProfil from './MessageProfil.jsx'
 
 /**
  * La position de la boutique, dans son Profil
@@ -244,6 +245,8 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
     setColle('')
     setErreurColle(null)
     setMessage(null)
+    // « Annuler » part avec le point : le focus revient à « Trouver » (UI-09, I-2).
+    boutonTrouver.current?.focus()
   }
 
   const coller = (event) => {
@@ -282,6 +285,8 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
       setTrouvee((actuel) => (actuel === envoye ? null : actuel))
       setColle((texte) => (envoye.origine === 'colle' ? '' : texte))
       setMessage({ texte: inchange ? 'Déjà enregistrée.' : 'Enregistrée.', erreur: false })
+      // « Enregistrer » part avec le point : le focus revient à « Trouver » (UI-09, I-2).
+      boutonTrouver.current?.focus()
     } catch (error) {
       setMessage({ texte: error?.message || 'Position non enregistrée.', erreur: true })
     } finally {
@@ -328,8 +333,10 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
           <button
             ref={boutonTrouver}
             type="button"
-            onClick={lancer}
-            disabled={recherche}
+            // Pas `disabled` pendant la recherche : le bouton perdrait le focus
+            // (audit du 14 décembre, UI-09, I-2). Le clic est ignoré.
+            onClick={recherche ? undefined : lancer}
+            aria-disabled={recherche || undefined}
             className={`${BOUTON} border-brand-500 bg-surface text-brand-600 hover:bg-brand-50`}
           >
             {recherche ? 'Recherche…' : 'Trouver la position de ce PC'}
@@ -411,7 +418,7 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
             dit alors « Recherche… », et la ligne qui bouge vit à côté. La
             recherche finie, le point et ses avertissements y entrent, une fois. */}
         <div className={trouvee ? 'space-y-2 rounded-md border border-line px-3 py-2' : (recherche ? undefined : 'contents')}>
-          <div role="status" className={recherche || trouvee ? 'space-y-2' : 'sr-only'}>
+          <div role="status" data-testid="annonce-point" className={recherche || trouvee ? 'space-y-2' : 'sr-only'}>
             {recherche
               ? <p className="text-sm text-ink-muted">Recherche de la position…</p>
               : trouvee && <PointTrouve point={trouvee} recherche={false} />}
@@ -436,11 +443,7 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
           )}
         </div>
 
-        {message && (
-          <p role={message.erreur ? 'alert' : 'status'} className={`text-sm font-medium ${message.erreur ? 'text-danger' : 'text-success'}`}>
-            {message.texte}
-          </p>
-        )}
+        <MessageProfil message={message} />
       </div>
     </Cadre>
   )
