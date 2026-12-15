@@ -44,10 +44,16 @@ beforeEach(async () => {
   await Promise.all(BOUTIQUES.flatMap((b) => [effacer(`clients/${b}/history`), effacer(`clients/${b}/drafts`)]))
 }, 30000)
 
-const DEBUT = new Date('2026-12-15T00:00:00.000Z')
-const FIN = new Date('2026-12-16T00:00:00.000Z')
-const AUJOURDHUI = Timestamp.fromDate(new Date('2026-12-15T10:00:00.000Z'))
-const HIER = Timestamp.fromDate(new Date('2026-12-14T10:00:00.000Z'))
+// ⚠ UN JOUR PASSÉ QU'AUCUN AUTRE TEST N'UTILISE. Les agrégations portent sur
+//   tout le collection-group, toutes boutiques confondues, et l'émulateur est
+//   partagé par la suite : d'autres tests écrivent des opérations « maintenant ».
+//   Sur la date du jour, TC-485 les comptait (mesuré : 2 dépôts de plus dans
+//   `npm run test:functions`, aucun quand il tournait seul). Même parti que
+//   TC-273 (une date passée fixe).
+const DEBUT = new Date('2024-02-29T00:00:00.000Z')
+const FIN = new Date('2024-03-01T00:00:00.000Z')
+const AUJOURDHUI = Timestamp.fromDate(new Date('2024-02-29T10:00:00.000Z'))
+const HIER = Timestamp.fromDate(new Date('2024-02-28T10:00:00.000Z'))
 
 async function semer() {
   const l = (chemin, data) => db.doc(chemin).set({ createdAt: AUJOURDHUI, ...data })
