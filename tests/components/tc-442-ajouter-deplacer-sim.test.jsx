@@ -218,3 +218,16 @@ describe('TC-442 — la confirmation, au clavier et au lecteur d’écran', () =
     expect(within(fenetre).queryByText('Cette SIM n’est plus sur la fiche.')).toBeNull()
   })
 })
+
+// Audit du 14 décembre, UI-09 (M-10) : un refus se dit dans la couleur de
+// l'échec (`danger`), pas dans celle de l'argent qui sort (`outflow`).
+describe('TC-442 — la couleur d’un refus', () => {
+  it('[TC-442-15] l’alerte de doublon et son champ sont en `danger`', () => {
+    monter()
+    const fenetre = ouvrirAjout('ZONGO')
+    taper(fenetre, 'Code agent', '3981120')
+    expect(within(fenetre).getByRole('alert').className).toContain('text-danger')
+    expect(within(fenetre).getByLabelText('Code agent').className).toContain('border-danger')
+    expect(fenetre.innerHTML).not.toContain('outflow')
+  })
+})

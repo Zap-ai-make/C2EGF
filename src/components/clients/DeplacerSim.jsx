@@ -111,7 +111,7 @@ function DeplacerSim({ porteur, ficheId, sim, onDeplacee }) {
               type="button"
               onClick={deplacer}
               disabled={enCours}
-              className="rounded bg-outflow px-3 py-1.5 text-sm font-medium text-white disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+              className="rounded bg-danger px-3 py-1.5 text-sm font-medium text-white disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
             >
               {enCours ? 'Déplacement…' : 'Déplacer et supprimer la fiche'}
             </button>
@@ -131,7 +131,7 @@ function DeplacerSim({ porteur, ficheId, sim, onDeplacee }) {
           </button>
         </>
       )}
-      {erreur && <p role="alert" className="text-sm font-medium text-outflow">{erreur}</p>}
+      {erreur && <p role="alert" className="text-sm font-medium text-danger">{erreur}</p>}
     </div>
   )
 }

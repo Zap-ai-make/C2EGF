@@ -122,18 +122,18 @@ function AjouterSimDialog({ fiche, onFermer }) {
                   value={valeurs[cle]}
                   onChange={(e) => setValeurs((v) => ({ ...v, [cle]: e.target.value }))}
                   className={`w-full rounded px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
-                    doublon && (cle === 'codeAgent' || cle === 'numeroAgent') ? 'border-2 border-outflow' : 'border border-line'
+                    doublon && (cle === 'codeAgent' || cle === 'numeroAgent') ? 'border-2 border-danger' : 'border border-line'
                   }`}
                 />
               </div>
             ))}
           </div>
-          {(doublon || erreurSaisie) && <p role="alert" className="text-sm font-medium text-outflow">{doublon || erreurSaisie}</p>}
+          {(doublon || erreurSaisie) && <p role="alert" className="text-sm font-medium text-danger">{doublon || erreurSaisie}</p>}
           {ailleurs && (
             // `key` : un autre porteur, un autre bouton — le refus du premier ne reste pas sous le second.
             <DeplacerSim key={`${ailleurs.fiche.id}:${ailleurs.sim.id}`} porteur={ailleurs} ficheId={fiche.id} sim={valeurs} onDeplacee={setDeplacee} />
           )}
-          {erreur && <p role="alert" className="text-sm font-medium text-outflow">{erreur}</p>}
+          {erreur && <p role="alert" className="text-sm font-medium text-danger">{erreur}</p>}
         </div>
       )}
     </Dialog>

@@ -55,14 +55,14 @@ function RetirerSimDialog({ ligne, onConfirmer, onClose }) {
             type="button"
             onClick={confirmer}
             disabled={enCours}
-            className="rounded bg-outflow px-4 py-2 text-sm font-medium text-white disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            className="rounded bg-danger px-4 py-2 text-sm font-medium text-white disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
           >
             {enCours ? 'Suppression…' : 'Supprimer'}
           </button>
         </div>
       )}
     >
-      {erreur && <p role="alert" className="text-sm text-outflow">{erreur}</p>}
+      {erreur && <p role="alert" className="text-sm text-danger">{erreur}</p>}
     </Dialog>
   )
 }

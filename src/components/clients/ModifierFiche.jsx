@@ -38,7 +38,7 @@ const SIM_VIDE = Object.freeze({ codeAgent: '', numeroAgent: '', localite: '', a
 const LIBELLES = Object.freeze({ codeAgent: 'Code agent', numeroAgent: 'Numéro agent', localite: 'Localité', agentCommercial: 'Agent commercial' })
 
 const champ = 'w-full rounded border border-line px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400'
-const champEnDoublon = 'w-full rounded border-2 border-outflow px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400'
+const champEnDoublon = 'w-full rounded border-2 border-danger px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400'
 
 const personneDe = (fiche) => {
   const autres = Array.isArray(fiche.autresNumerosPersonnels) ? fiche.autresNumerosPersonnels : []
@@ -277,7 +277,7 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
       key={cle}
       ref={(el) => { if (el) groupesRef.current.set(cle, el); else groupesRef.current.delete(cle) }}
       data-testid="groupe-sim"
-      className={`rounded-lg border p-4 ${alerte ? 'border-outflow' : 'border-line'}`}
+      className={`rounded-lg border p-4 ${alerte ? 'border-danger' : 'border-line'}`}
     >
       <legend className="px-1 text-sm font-semibold text-ink">{titre}</legend>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -295,7 +295,7 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
           </div>
         ))}
       </div>
-      {alerte && <p role="alert" className="mt-2 text-sm font-medium text-outflow">{alerte}</p>}
+      {alerte && <p role="alert" className="mt-2 text-sm font-medium text-danger">{alerte}</p>}
       {ailleurs && <DeplacerSim key={`${ailleurs.fiche.id}:${ailleurs.sim.id}`} porteur={ailleurs} ficheId={fiche.id} sim={valeurs} onDeplacee={deplacee(cle)} />}
     </fieldset>
     )
@@ -329,7 +329,7 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
               aria-describedby={identitePrise ? 'fiche-identite-prise' : undefined}
             />
             {identitePrise && (
-              <p id="fiche-identite-prise" role="alert" className="mt-1 text-sm text-outflow">{messageNumeroIdentitePris(identitePrise)}</p>
+              <p id="fiche-identite-prise" role="alert" className="mt-1 text-sm text-danger">{messageNumeroIdentitePris(identitePrise)}</p>
             )}
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -348,9 +348,9 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
                   aria-invalid={numerosInvalides[index] || Boolean(numerosPris[index]) || undefined}
                   aria-describedby={!numerosInvalides[index] && numerosPris[index] ? `fiche-numero-${index}-pris` : undefined}
                 />
-                {numerosInvalides[index] && <p className="mt-1 text-sm text-outflow">Numéro personnel invalide.</p>}
+                {numerosInvalides[index] && <p className="mt-1 text-sm text-danger">Numéro personnel invalide.</p>}
                 {!numerosInvalides[index] && numerosPris[index] && (
-                  <p id={`fiche-numero-${index}-pris`} role="alert" className="mt-1 text-sm text-outflow">{messageNumeroPersonnelPris(numerosPris[index])}</p>
+                  <p id={`fiche-numero-${index}-pris`} role="alert" className="mt-1 text-sm text-danger">{messageNumeroPersonnelPris(numerosPris[index])}</p>
                 )}
               </div>
             ))}
@@ -384,7 +384,7 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
           </button>
         </div>
 
-        {erreur && <p role="alert" className="text-sm font-medium text-outflow">{erreur}</p>}
+        {erreur && <p role="alert" className="text-sm font-medium text-danger">{erreur}</p>}
 
         <div className="flex flex-wrap justify-end gap-3 border-t border-line pt-5">
           <button
