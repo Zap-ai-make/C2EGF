@@ -1634,3 +1634,10 @@ Une correction métier et un nettoyage ne partagent pas un lot. Tout déploiemen
 - **E2, la sécurité** : SEC-18, SEC-19 et SEC-21 corrigés, relus (aucun critique, aucun important, cinq mineurs corrigés), sur la branche `fix/audit-e2`, partie de E1. `check:audit` est vert. Plan et détail : `docs/superpowers/plans/2026-12-14-audit-e2.md`. Déploiement : §20. Le script des codes déjà clos (`scripts/effacerCodesTransfert.mjs`) reste à lancer par l'utilisateur. Relevé en route : SEC-22, versé au lot E4.
 - **E3, la caisse au quotidien** : UI-05 à la source, UI-08, la décision n° 1 (confirmer « Déplacer » quand l'autre fiche disparaît), BUG-14 et UI-07 sont corrigés, sur la branche `fix/audit-e3`. La relecture a trouvé un important, corrigé : la fenêtre restée ouverte après l'envoi des SIM se croyait en doublon d'elle-même. Ses mineurs sont corrigés aussi. Front seul. Plan : `docs/superpowers/plans/2026-12-15-audit-e3.md`.
 - **E4, au fil de l'eau** : RES-01 à RES-05, PERF-06, UI-09 (les treize points), QUA-10, SEC-20 et SEC-22 sont corrigés, sur la branche `fix/audit-e4`. Une régression de RES-05, vue par TC-351 IDEM-08, est corrigée : une transaction fermée ou expirée se retente. Plan : `docs/superpowers/plans/2026-12-15-audit-e4.md`. Déploiement : `docs/deployer-les-functions.md` §21, avec le récapitulatif de tout l'audit.
+
+**Réponses de l'utilisateur, le 15 décembre 2026, aux questions laissées par les lots :**
+
+1. Une ligne remboursée en deux modes s'annule puis se ressaisit (BUG-11). C'est accepté : aucun changement.
+2. La décision d'effacer les codes de retrait ne couvre pas les sauvegardes de Firestore (SEC-21). Aucun changement.
+3. Hors ligne, un nom changé dans « Modifier la fiche » attend la connexion (BUG-14). C'est accepté : aucun changement.
+4. Oui : à la création aussi, prendre la dernière SIM d'une autre fiche se confirme, avec la même règle que la décision n° 1. Fait sur la branche `fix/audit-d` (TC-448-19 à 21).
