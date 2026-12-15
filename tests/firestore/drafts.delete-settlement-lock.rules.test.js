@@ -2,13 +2,14 @@ import { beforeAll, afterAll, beforeEach, describe, it, expect } from 'vitest'
 import { initializeTestEnvironment, assertFails } from '@firebase/rules-unit-testing'
 import { readFileSync } from 'node:fs'
 import { doc, setDoc, deleteDoc, getDoc, writeBatch } from 'firebase/firestore'
+import { emulateurFirestore } from './helpers.js'
 
 let env
 beforeAll(async () => {
   if (process.env.GCLOUD_PROJECT !== 'demo-akayis-test') throw new Error('Projet demo requis')
   env = await initializeTestEnvironment({
     projectId: 'demo-akayis-test',
-    firestore: { host: '127.0.0.1', port: 8080, rules: readFileSync('firestore.rules', 'utf8') },
+    firestore: { ...emulateurFirestore(), rules: readFileSync('firestore.rules', 'utf8') },
   })
 })
 afterAll(async () => { await env?.cleanup() })

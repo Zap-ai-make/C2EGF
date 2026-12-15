@@ -28,6 +28,7 @@ import {
   getAuthenticatedContext,
   getUnauthenticatedContext,
   seedDocument,
+  emulateurFirestore,
 } from './helpers.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -45,7 +46,7 @@ beforeAll(async () => {
   }
   testEnv = await initializeTestEnvironment({
     projectId: 'demo-akayis-test',
-    firestore: { rules, host: '127.0.0.1', port: 8080 },
+    firestore: { rules, ...emulateurFirestore() },
   })
 })
 
