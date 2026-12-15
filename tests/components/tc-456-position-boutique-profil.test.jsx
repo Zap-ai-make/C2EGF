@@ -473,6 +473,8 @@ describe('TC-456 — Position de la boutique', () => {
     await monter()
     fireEvent.click(screen.getByRole('button', { name: TELEPHONE }))
     await screen.findByAltText('QR code pour mesurer avec un téléphone')
+    // Sous charge, le QR code s'affiche avant que l'écoute soit branchée (QUA-11).
+    await waitFor(() => expect(typeof ecouteCoupee).toBe('function'))
     await act(async () => { ecouteCoupee() })
     expect(alerte()).toHaveTextContent('Le PC ne reçoit plus le téléphone. Recommencez.')
     expect(screen.queryByAltText('QR code pour mesurer avec un téléphone')).toBeNull()
