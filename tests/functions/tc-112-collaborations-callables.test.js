@@ -697,3 +697,15 @@ describe('TC-112-NR — non-régression : ce module ne touche que la FOURNISSEUS
     expect(balances.Moov).toEqual({ stock: 7777, liquidite: 8888 })
   })
 })
+
+// Audit du 14 décembre, SEC-22 : confirmer relisait déjà la boutique ; refuser non.
+describe('TC-112-SEC22 — une boutique désactivée', () => {
+  it('[TC-112-SEC22-01] ne refuse plus une demande', async () => {
+    const id = await createAs()
+    await db.doc(`stores/${STORE_B}`).update({ active: false })
+    await expectError(
+      rejectStoreCollaborationHandler(makeRequest(ADMIN_B, { collaborationId: id, rejectionReason: 'Non merci' }), deps()),
+      'STORE_INACTIVE',
+    )
+  })
+})

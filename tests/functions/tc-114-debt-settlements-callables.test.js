@@ -94,6 +94,8 @@ function makeSnapshotOverrideDb(realDb, targetPath, overrideData) {
 }
 
 async function seedBase({ stockA = 50000, stockB = 10000 } = {}) {
+  // SEC-22 : les commandes relisent la boutique du compte, active.
+  for (const [id, nom] of [[STORE_A, 'Boutique A'], [STORE_B, 'Boutique B'], [STORE_C, 'Boutique C']]) await db.doc(`stores/${id}`).set({ name: nom, active: true })
   await db.doc(`users/${ADMIN_A}`).set({ role: 'store_admin', active: true, storeId: STORE_A, email: 'a@t.test', name: 'Admin A' })
   await db.doc(`users/${ADMIN_B}`).set({ role: 'store_admin', active: true, storeId: STORE_B, email: 'b@t.test', name: 'Admin B' })
   await db.doc(`users/${ADMIN_C}`).set({ role: 'store_admin', active: true, storeId: STORE_C, email: 'c@t.test', name: 'Admin C' })
@@ -588,5 +590,21 @@ describe('TC-114-IV — invariants après un cycle complet', () => {
     expect(balances.Orange.stock).toBe(45000)
     expect(balances.Orange.liquidite).toBe(80000)
     expect(balances.Moov).toEqual({ stock: 4242, liquidite: 2121 })
+  })
+})
+
+// Audit du 14 décembre, SEC-22 : une boutique désactivée perd aussi ses dettes
+// entre boutiques, comme la base clients et les SIM (SEC-18).
+describe('TC-114-SEC22 — une boutique désactivée', () => {
+  it('[TC-114-SEC22-01] ne déclare plus', async () => {
+    await db.doc(`stores/${STORE_A}`).update({ active: false })
+    await expectError(declare(ADMIN_A, validDeclare()), 'STORE_INACTIVE')
+  })
+
+  it('[TC-114-SEC22-02] ne confirme ni ne refuse plus', async () => {
+    const { settlementId } = await declare(ADMIN_A, validDeclare())
+    await db.doc(`stores/${STORE_B}`).update({ active: false })
+    await expectError(confirm(ADMIN_B, { debtId: DEBT_ID, settlementId }), 'STORE_INACTIVE')
+    await expectError(reject(ADMIN_B, { debtId: DEBT_ID, settlementId, rejectionReason: 'Non reçu' }), 'STORE_INACTIVE')
   })
 })

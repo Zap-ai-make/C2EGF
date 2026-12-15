@@ -13,6 +13,7 @@
 
 import { DealerRequestError } from '../errors.js'
 import {
+  exigerBoutiqueActive,
   readValidatedProfile,
   validateAuthUid,
   validateInputPayload,
@@ -56,6 +57,8 @@ export async function rejectStoreCollaborationHandler(
       } = await readPendingStoreCollaborationDecisionContext({
         db, transaction: t, actorUid, collaborationId,
       })
+      // SEC-22 : confirmer relisait déjà la boutique ; refuser aussi.
+      await exigerBoutiqueActive(db, actorStoreId, t)
 
       const now = FieldValue.serverTimestamp()
 

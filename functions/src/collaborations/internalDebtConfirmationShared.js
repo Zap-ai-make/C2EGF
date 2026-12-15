@@ -1,5 +1,6 @@
 import { DealerRequestError } from '../errors.js'
 import {
+  exigerBoutiqueActive,
   readValidatedProfile,
   validateAuthUid,
   validateInputPayload,
@@ -38,6 +39,8 @@ async function readInternalDebtConfirmationContext(
     profile: txProfile,
     validationResult: actorStoreId,
   } = await readValidatedProfile(db, actorUid, validateProfileData, transaction)
+  // SEC-22 : une boutique désactivée perd aussi ses dettes entre boutiques.
+  await exigerBoutiqueActive(db, actorStoreId, transaction)
 
   const debtRef = db.doc(`internalDebts/${debtId}`)
   const debtSnap = await transaction.get(debtRef)

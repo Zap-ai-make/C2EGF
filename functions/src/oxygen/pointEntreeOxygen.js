@@ -265,6 +265,16 @@ function enregistrerRefus(t, db, decisions, heure) {
 
 const retenue = (decisions) => decisions.find((d) => d.decision.accepte || d.decision.rejoue)
 
+/**
+ * ⚠ LA BOUTIQUE QUI A ÉMIS LE CODE, ENCORE ACTIVE (audit du 14 décembre,
+ *   SEC-22). Désactivée depuis, son code ne sert plus : il est refusé comme un
+ *   code annulé, une raison que le contrat connaît déjà, et n'est pas consommé.
+ */
+async function emettriceActive(t, db, donnees) {
+  if (!donnees?.storeId) return false
+  return (await t.get(db.doc(`stores/${donnees.storeId}`))).data()?.active === true
+}
+
 // ─── Les actions ──────────────────────────────────────────────────────────────
 
 /** Rend le distributeur si une fiche porte l'identifiant. Rien d'autre. */
@@ -341,6 +351,8 @@ async function relier(corps, { db, Timestamp, maintenant, oxygen }) {
     if (gagnante.decision.rejoue) {
       return gagnante.donnees.resultat ?? { ok: true, liaison: gagnante.donnees.liaisonId, nom: oxygen.nom }
     }
+
+    if (!await emettriceActive(t, db, gagnante.donnees)) return { ok: false, raison: 'code_annule' }
 
     const fiche = fiches.find((f) => f.id === gagnante.clientId)
     const refusNom = await refusDuCompte(t, db, liaisons, compteOxygen, fiche)
@@ -441,6 +453,7 @@ async function consommerPourCodeSecret(corps, { db, Timestamp, maintenant, oxyge
     const gagnante = retenue(decisions)
     if (!gagnante) return { ok: false, raison: enregistrerRefus(t, db, decisions, heure) }
     if (gagnante.decision.rejoue) return { ok: true }
+    if (!await emettriceActive(t, db, gagnante.donnees)) return { ok: false, raison: 'code_annule' }
 
     t.update(gagnante.ref, { utiliseLe: heure, utilisePar: compteOxygen, objet: 'code_secret', resultat: { ok: true } })
     t.set(db.collection(COLLECTION_JOURNAL).doc(), {
