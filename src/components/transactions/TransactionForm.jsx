@@ -681,11 +681,19 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
         </div>
       </div>
 
-      {pendingConfirmation && (
-        <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-lg bg-white p-6 shadow-2xl">
-            <h3 className="text-xl font-bold text-ink">Confirmer la transaction</h3>
-            <div className="mt-4 space-y-2 text-sm text-gray-700">
+      {/* ⚠ UNE FENÊTRE DANS LA FENÊTRE (audit du 14 décembre, UI-07). Le calque
+          fait main était hors de la pile : Échap fermait toute la saisie, le
+          focus n'y entrait pas. Ici, Échap ne ferme que la confirmation, et le
+          focus revient sur le bouton qui l'a ouverte. */}
+      <Dialog
+        open={Boolean(pendingConfirmation)}
+        onClose={() => { if (!isSubmitting) cancelPendingSubmit() }}
+        title="Confirmer la transaction"
+        testId="confirmation-transaction"
+      >
+        {pendingConfirmation && (
+          <>
+            <div className="space-y-2 text-sm text-gray-700">
               <p><span className="font-semibold">Client:</span> {pendingConfirmation.details.clientName}</p>
               <p><span className="font-semibold">Nature:</span> {pendingConfirmation.details.type}</p>
               <p><span className="font-semibold">Montant:</span> {pendingConfirmation.details.amount} FCFA</p>
@@ -700,7 +708,7 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
                 type="button"
                 onClick={cancelPendingSubmit}
                 disabled={isSubmitting}
-                className="rounded border border-line px-4 py-2 font-medium text-ink transition-colors hover:bg-brand-50 disabled:opacity-60"
+                className="rounded border border-line px-4 py-2 font-medium text-ink transition-colors hover:bg-brand-50 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
               >
                 Annuler
               </button>
@@ -708,14 +716,14 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
                 type="button"
                 onClick={confirmPendingSubmit}
                 disabled={isSubmitting}
-                className="rounded bg-brand-500 px-4 py-2 font-medium text-white transition-colors hover:bg-brand-600 disabled:bg-gray-400"
+                className="rounded bg-brand-500 px-4 py-2 font-medium text-white transition-colors hover:bg-brand-600 disabled:bg-gray-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
               >
                 {isSubmitting ? 'Sauvegarde...' : 'Confirmer'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Dialog>
 
       {onAddClient && (
         <Dialog
