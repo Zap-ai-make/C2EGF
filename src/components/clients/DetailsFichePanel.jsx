@@ -22,6 +22,8 @@ import { MAX_SIMS, numerosPersonnelsDe, simsDe } from '../../utils/simsFiche.js'
  *   (spec 2026-12-06) ; absent : pas de bouton « + Ajouter une SIM »
  * @param {(sim: object) => void} [props.onRetirer]
  * @param {(sim: object) => boolean} [props.peutRetirer]
+ * @param {string} [props.annonce]  ce qui vient d'arriver à la fiche (« SIM … supprimée. ») :
+ *   le toast de la page est derrière le panneau, inerte, et ne se lit pas (UI-09).
  * @param {boolean} [props.codeLiaison]  faux : pas de « Code de liaison Oxygen ».
  *   `genererCodeLiaison` refuse le patron : le bouton ne pouvait qu'échouer
  *   (audit du 14 décembre, UI-08).
@@ -34,7 +36,7 @@ const Champ = ({ libelle, children }) => (
   </div>
 )
 
-function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer, peutRetirer = () => false, codeLiaison = true }) {
+function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer, peutRetirer = () => false, codeLiaison = true, annonce = '' }) {
   if (!fiche) return null
 
   const sims = simsDe(fiche)
@@ -87,6 +89,7 @@ function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer
       <section className="mt-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">Ses SIM ({sims.length})</h3>
+          <p role="status" className={annonce ? 'w-full text-sm font-medium text-success' : 'sr-only'}>{annonce}</p>
           {onAjouterSim && (
             <button
               type="button"

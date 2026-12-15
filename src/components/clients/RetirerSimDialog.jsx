@@ -13,10 +13,15 @@ import Dialog from '../ui/Dialog'
  *   `ligne` : une ligne de `lignesSim` (`simId`, `nbSims`) ; `null` ferme le dialogue.
  */
 function RetirerSimDialog({ ligne, onConfirmer, onClose }) {
+  if (!ligne) return null
+  // Une SIM, une fenêtre neuve : l'erreur d'une autre SIM ne reste pas affichée
+  // (audit du 14 décembre, UI-09).
+  return <FenetreRetrait key={`${ligne.id}:${ligne.simId}`} ligne={ligne} onConfirmer={onConfirmer} onClose={onClose} />
+}
+
+function FenetreRetrait({ ligne, onConfirmer, onClose }) {
   const [enCours, setEnCours] = useState(false)
   const [erreur, setErreur] = useState(null)
-
-  if (!ligne) return null
 
   const code = ligne.codeAgent || ligne.numeroAgent
   const nom = `${ligne.nom ?? ''} ${ligne.prenom ?? ''}`.trim()

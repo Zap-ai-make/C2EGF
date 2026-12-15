@@ -61,6 +61,9 @@ const CIBLES_FOCUSABLES = [
  *   Échap les fermait toutes, et la transaction en cours de saisie partait avec.
  */
 const pile = []
+// Le panneau de chaque fenêtre ouverte : celle du dessous reçoit le focus quand
+// l'élément d'origine de celle du dessus a disparu.
+const panneauxOuverts = new Map()
 
 function Dialog({ open, onClose, title, description, children, footer, testId, largeur = 'max-w-md', spacious = false, cote = false }) {
   const panneau = useRef(null)
@@ -85,6 +88,7 @@ function Dialog({ open, onClose, title, description, children, footer, testId, l
   // Ouverture : on retient d'où l'on vient, et on entre.
   useEffect(() => {
     if (!open) return undefined
+    const moi = jeton.current
     focusPrecedent.current = document.activeElement
     // ⚠ On entre par le CONTENU, pas par la première cible du panneau.
     //   Dans l'ordre du DOM, la première cible est la croix de fermeture : elle
@@ -100,7 +104,12 @@ function Dialog({ open, onClose, title, description, children, footer, testId, l
       restoreBackground.current?.()
       // Rendre le focus est la moitié du contrat : sans ça, refermer renvoie en
       // haut du document et le parcours au clavier est perdu.
-      focusPrecedent.current?.focus?.()
+      // ⚠ L'ORIGINE A PU DISPARAÎTRE (audit du 14 décembre, UI-09) : le
+      //   « Retirer » d'une SIM part avec elle. Le focus va alors à la fenêtre
+      //   restée dessous, pas à la page.
+      const precedent = focusPrecedent.current
+      if (precedent?.isConnected) precedent.focus?.()
+      else panneauxOuverts.get([...pile].reverse().find((autre) => autre !== moi))?.focus?.()
     }
   }, [open, cibles])
 
@@ -108,6 +117,7 @@ function Dialog({ open, onClose, title, description, children, footer, testId, l
     if (!open) return undefined
     const moi = jeton.current
     pile.push(moi)
+    panneauxOuverts.set(moi, panneau.current)
     const surTouche = (e) => {
       if (pile[pile.length - 1] !== moi) return
       if (e.key === 'Escape') {
@@ -136,6 +146,7 @@ function Dialog({ open, onClose, title, description, children, footer, testId, l
       document.removeEventListener('keydown', surTouche)
       const place = pile.lastIndexOf(moi)
       if (place !== -1) pile.splice(place, 1)
+      panneauxOuverts.delete(moi)
     }
   }, [open, cibles])
 
@@ -200,14 +211,15 @@ function Dialog({ open, onClose, title, description, children, footer, testId, l
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div
         ref={panneau}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         data-testid={testId}
         className={cote
-          ? `fixed inset-y-0 right-0 z-50 flex w-full ${largeur} flex-col overflow-hidden bg-surface shadow-xl`
-          : `max-h-full w-full ${largeur} overflow-y-auto rounded-xl border border-line bg-surface shadow-xl`}
+          ? `fixed inset-y-0 right-0 z-50 flex w-full ${largeur} flex-col overflow-hidden bg-surface shadow-xl focus:outline-none`
+          : `max-h-full w-full ${largeur} overflow-y-auto rounded-xl border border-line bg-surface shadow-xl focus:outline-none`}
       >
         <div className={`flex items-start justify-between gap-4 border-b border-line ${spacious ? 'px-7 py-5' : 'px-5 py-4'}`}>
           <div className="min-w-0">

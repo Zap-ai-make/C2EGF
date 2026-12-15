@@ -37,6 +37,7 @@ function ClientsTable({ clients, fiches = [], onEdit, onRetirer, onImportClients
   // La fiche dont on regarde les Détails, par son identifiant : relue dans
   // `fiches` à chaque rendu, elle suit les gestes faits pendant qu'elle est ouverte.
   const [ficheDetailsId, setFicheDetailsId] = useState(null)
+  const [annonceDetails, setAnnonceDetails] = useState('')
   const ficheDetails = useMemo(
     () => (ficheDetailsId ? fiches.find((f) => f.id === ficheDetailsId) ?? null : null),
     [fiches, ficheDetailsId],
@@ -183,7 +184,7 @@ function ClientsTable({ clients, fiches = [], onEdit, onRetirer, onImportClients
                 index={index}
                 // Pas de Modifier dans le tableau : il est dans Détails (spec 2026-12-06).
                 onHistorique={setClientHistorique}
-                onDetails={(ligne) => setFicheDetailsId(ligne.id)}
+                onDetails={(ligne) => { setAnnonceDetails(''); setFicheDetailsId(ligne.id) }}
                 onRetirer={onRetirer ? setLigneARetirer : undefined}
                 peutRetirer={Boolean(activeStore?.id) && boutiqueQuiRetire(client) === activeStore.id}
               />
@@ -214,6 +215,7 @@ function ClientsTable({ clients, fiches = [], onEdit, onRetirer, onImportClients
       <DetailsFichePanel
         fiche={ficheDetails}
         onClose={() => setFicheDetailsId(null)}
+        annonce={annonceDetails}
         onModifier={onEdit ? (focus) => { setFicheDetailsId(null); onEdit(ficheDetails, focus) } : undefined}
         onAjouterSim={onEdit ? () => { setFicheAjoutId(ficheDetails.id); setFicheDetailsId(null) } : undefined}
         onRetirer={onRetirer
@@ -233,6 +235,7 @@ function ClientsTable({ clients, fiches = [], onEdit, onRetirer, onImportClients
         onConfirmer={async (ligne) => {
           await onRetirer(ligne)
           showToast(`SIM ${ligne.codeAgent || ligne.numeroAgent} supprimée`, 'success')
+          setAnnonceDetails(`SIM ${ligne.codeAgent || ligne.numeroAgent} supprimée.`)
         }}
         onClose={() => setLigneARetirer(null)}
       />

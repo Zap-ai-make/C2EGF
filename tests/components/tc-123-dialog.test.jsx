@@ -246,3 +246,26 @@ describe('TC-123-E — fenêtres empilées', () => {
     expect(surDessous).not.toHaveBeenCalled()
   })
 })
+
+// Audit du 14 décembre, UI-09 (M-1 de l'interface) : la fenêtre du dessus
+// fermée, le focus revenait à son bouton d'origine. Disparu entre-temps (la SIM
+// retirée emporte son « Retirer »), il tombait sur la page.
+describe('TC-123-F — le bouton d’origine a disparu', () => {
+  it('[DG-17] le focus va à la fenêtre restée dessous, pas à la page', () => {
+    function Deux({ avecBouton, dessusOuvert }) {
+      return (
+        <>
+          <Dialog open onClose={() => {}} title="Détails">{avecBouton ? <button type="button">Retirer</button> : <p>Plus de SIM</p>}</Dialog>
+          <Dialog open={dessusOuvert} onClose={() => {}} title="Retirer la SIM"><button type="button">Supprimer</button></Dialog>
+        </>
+      )
+    }
+    const { rerender } = render(<Deux avecBouton dessusOuvert={false} />)
+    screen.getByRole('button', { name: 'Retirer' }).focus()
+    rerender(<Deux avecBouton dessusOuvert />)
+    rerender(<Deux avecBouton={false} dessusOuvert />)
+    rerender(<Deux avecBouton={false} dessusOuvert={false} />)
+    expect(screen.getByRole('dialog', { name: 'Détails' })).toHaveFocus()
+  })
+})
+

@@ -25,6 +25,7 @@ vi.mock('../../src/components/clients/HistoriqueClientPanel', () => ({ default: 
 
 import ClientsTable from '../../src/components/ClientsTable.jsx'
 import PatronClients from '../../src/pages/admin/PatronClients.jsx'
+import RetirerSimDialog from '../../src/components/clients/RetirerSimDialog.jsx'
 import { AuthContext } from '../../src/context/AuthContext.jsx'
 import { ThemeProvider } from '../../src/context/ThemeContext.jsx'
 import { appliquerGeste, lignesSim } from '../../src/utils/simsFiche.js'
@@ -185,5 +186,27 @@ describe('TC-429 — l\'écran du patron', () => {
     fireEvent.click(within(lignesDuCorps()[0]).getByRole('button', { name: 'Détails' }))
     const panneau = await screen.findByTestId('details-fiche-panel')
     expect(within(panneau).getByRole('button', { name: 'Code de liaison Oxygen' })).toBeInTheDocument()
+  })
+})
+
+// Audit du 14 décembre, UI-09 (M-1 de l'interface).
+describe('TC-429 — retirer une SIM, la suite', () => {
+  it('[TC-429-14] l’erreur d’une SIM ne reste pas affichée pour la suivante', async () => {
+    const [premiere, seconde] = lignesSim([FICHE])
+    const refuser = vi.fn(async () => { throw new Error('Refus pour la première.') })
+    const { rerender } = render(<RetirerSimDialog ligne={premiere} onConfirmer={refuser} onClose={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Supprimer' }))
+    expect(await screen.findByText('Refus pour la première.')).toBeInTheDocument()
+    rerender(<RetirerSimDialog ligne={seconde} onConfirmer={refuser} onClose={vi.fn()} />)
+    expect(screen.queryByText('Refus pour la première.')).toBeNull()
+  })
+
+  it('[TC-429-15] réussi depuis les Détails : le panneau, resté ouvert, le dit', async () => {
+    monterCaisse({})
+    fireEvent.click(within(lignesDuCorps()[2]).getByRole('button', { name: 'Détails' }))
+    const panneau = await screen.findByTestId('details-fiche-panel')
+    fireEvent.click(within(within(panneau).getAllByTestId('carte-sim')[1]).getByRole('button', { name: 'Retirer' }))
+    fireEvent.click(within(await screen.findByTestId('retirer-sim-dialog')).getByRole('button', { name: 'Supprimer' }))
+    await waitFor(() => expect(within(panneau).getByRole('status')).toHaveTextContent('SIM 4082311 supprimée.'))
   })
 })
