@@ -101,14 +101,20 @@ const TableRow = memo(({ client, index, onEdit, onHistorique, onDetails, onRetir
                 Supprimer
               </button>
             ) : (
-              <button
-                type="button"
-                disabled
-                title="Seule la boutique qui a enregistré cette SIM peut la supprimer"
-                className="cursor-not-allowed rounded bg-gray-200 px-3 py-1 text-sm font-medium text-gray-500"
-              >
-                Supprimer
-              </button>
+              <>
+                {/* La raison, lisible sans la souris : un `title` n'est atteint ni au
+                    clavier ni au lecteur d'écran (audit du 14 décembre, UI-09, M-12). */}
+                <button
+                  type="button"
+                  disabled
+                  title="Seule la boutique qui a enregistré cette SIM peut la supprimer"
+                  aria-describedby={`raison-supprimer-${client.id}-${client.simId ?? 'sim'}`}
+                  className="cursor-not-allowed rounded bg-gray-200 px-3 py-1 text-sm font-medium text-gray-500"
+                >
+                  Supprimer
+                </button>
+                <span id={`raison-supprimer-${client.id}-${client.simId ?? 'sim'}`} className="sr-only">Seule la boutique qui a enregistré cette SIM peut la supprimer</span>
+              </>
             ))}
           </div>
         </td>

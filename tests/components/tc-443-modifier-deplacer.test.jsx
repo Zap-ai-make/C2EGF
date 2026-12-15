@@ -35,7 +35,7 @@ const taper = (conteneur, libelle, valeur) => fireEvent.change(within(conteneur)
 describe('TC-443 — déplacer depuis Modifier la fiche', () => {
   it('[TC-443-01] une SIM ajoutée au code d’une autre fiche propose Déplacer ; le clic envoie deplacer, le groupe devient « SIM … déplacée … », Enregistrer se débloque', async () => {
     monter()
-    fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une SIM' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter une SIM' }))
     const nouvelle = groupes()[2]
     taper(nouvelle, 'Code agent', '3981120')
     taper(nouvelle, 'Localité', 'Gounghin')
@@ -70,12 +70,12 @@ describe('TC-443 — déplacer depuis Modifier la fiche', () => {
     const fiche = { id: 'f1', ...neuf }
     FICHES = [fiche, ALI]
     render(<ModifierFiche fiche={fiche} focus={null} onFermer={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une SIM' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter une SIM' }))
     taper(groupes().at(-1), 'Code agent', '3981120')
     fireEvent.click(screen.getByRole('button', { name: 'Déplacer vers cette fiche' }))
     fireEvent.click(screen.getByRole('button', { name: 'Déplacer et supprimer la fiche' }))
     await screen.findByText('SIM 3981120 déplacée depuis la fiche de KONÉ Ali.')
-    expect(screen.getByRole('button', { name: '+ Ajouter une SIM' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Ajouter une SIM' })).toBeDisabled()
   })
 
   it('[TC-443-04] fiche sans code : la case remplie part en « ajouter », même après une SIM déplacée ici (relecture du plan 7, M-2)', async () => {

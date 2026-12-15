@@ -79,8 +79,11 @@ describe('TC-430 — Détails', () => {
   it('[TC-430-05] Retirer est grisé pour une SIM d\'une autre boutique, et retire la sienne', () => {
     const onRetirer = vi.fn()
     monter({ onRetirer })
-    expect(within(cartes()[0]).getByRole('button', { name: 'Retirer' })).toBeDisabled()
-    fireEvent.click(within(cartes()[1]).getByRole('button', { name: 'Retirer' }))
+    // Le numéro de la SIM dans le nom, et la raison lisible (audit du 14 décembre, UI-09, M-12).
+    expect(within(cartes()[0]).getByRole('button', { name: 'Supprimer la SIM 4082157' })).toBeDisabled()
+    expect(within(cartes()[0]).getByText('Seule la boutique qui a enregistré cette SIM, ou le patron de C2EGF, peut la supprimer.')).toBeInTheDocument()
+    expect(within(cartes()[1]).queryByText(/Seule la boutique/)).toBeNull()
+    fireEvent.click(within(cartes()[1]).getByRole('button', { name: 'Supprimer la SIM 4082311' }))
     expect(onRetirer).toHaveBeenCalledWith(expect.objectContaining({ id: 's2', codeAgent: '4082311' }))
   })
 
@@ -88,10 +91,10 @@ describe('TC-430 — Détails', () => {
     const onModifier = vi.fn()
     const onAjouterSim = vi.fn()
     monter({ onModifier, onAjouterSim })
-    fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une SIM' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter une SIM' }))
     expect(onAjouterSim).toHaveBeenCalledTimes(1)
     expect(onModifier).not.toHaveBeenCalled()
-    fireEvent.click(within(cartes()[2]).getByRole('button', { name: 'Modifier' }))
+    fireEvent.click(within(cartes()[2]).getByRole('button', { name: 'Modifier la SIM 4090012' }))
     expect(onModifier).toHaveBeenLastCalledWith('s3')
     fireEvent.click(screen.getByRole('button', { name: 'Modifier la fiche' }))
     expect(onModifier).toHaveBeenLastCalledWith(null)
@@ -99,9 +102,9 @@ describe('TC-430 — Détails', () => {
 
   it('[TC-430-07] sans onModifier ni onAjouterSim (écran patron), ni Modifier ni Ajouter', () => {
     monter({ onModifier: undefined, onAjouterSim: undefined })
-    expect(screen.queryByRole('button', { name: '+ Ajouter une SIM' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Ajouter une SIM' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Modifier la fiche' })).toBeNull()
-    expect(within(cartes()[0]).queryByRole('button', { name: 'Modifier' })).toBeNull()
+    expect(within(cartes()[0]).queryByRole('button', { name: /^Modifier/ })).toBeNull()
   })
 
   it('[TC-430-20] `codeLiaison={false}` : pas de code de liaison (le patron, UI-08)', () => {

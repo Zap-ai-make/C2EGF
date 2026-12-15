@@ -48,7 +48,7 @@ const monter = () => render(
 const ouvrirAjout = (texte) => {
   const ligne = screen.getAllByRole('row').find((r) => r.textContent.includes(texte))
   fireEvent.click(within(ligne).getByRole('button', { name: 'Détails' }))
-  fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une SIM' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Ajouter une SIM' }))
   return screen.getByTestId('ajouter-sim-dialog')
 }
 const taper = (fenetre, libelle, valeur) => fireEvent.change(within(fenetre).getByLabelText(libelle), { target: { value: valeur } })

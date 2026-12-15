@@ -383,7 +383,7 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
             title={pleine ? `${MAX_SIMS} SIM au plus par fiche` : undefined}
             className="rounded border border-dashed border-brand-500 px-4 py-2 text-sm font-medium text-brand-500 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
           >
-            + Ajouter une SIM
+            <span aria-hidden="true">+ </span>Ajouter une SIM
           </button>
         </div>
 
