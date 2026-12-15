@@ -68,7 +68,11 @@ export default function CartePosition({ position, precisionM, onDeplacer, onDebu
     carte.attributionControl?.setPrefix(PREFIXE)
     L.tileLayer(TUILES, { maxZoom: 19, attribution: ATTRIBUTION }).addTo(carte)
     const marqueur = L.marker(point, {
-      draggable: true, icon: ICONE, title: 'Épingle de la boutique', alt: 'Épingle de la boutique', keyboard: true,
+      draggable: true, icon: ICONE, title: 'Épingle de la boutique', alt: 'Épingle de la boutique',
+      // Hors de l'ordre de tabulation (audit du 14 décembre, UI-09, M-7) : Leaflet
+      // en faisait un « bouton » sans action au clavier. La position se règle
+      // aussi par « Trouver », le téléphone ou un point collé.
+      keyboard: false,
     }).addTo(carte)
     marqueur.on('dragstart', () => rappels.current.onDebutDeplacement?.())
     marqueur.on('dragend', () => {

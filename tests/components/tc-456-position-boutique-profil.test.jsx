@@ -46,8 +46,9 @@ const TROUVER = 'Trouver la position de ce PC'
 const ARRETER = 'Arrêter'
 const ENREGISTRER = 'Enregistrer cette position'
 const COLLER = 'ou collez un lien Google Maps ou des coordonnées'
-const TROUVEE_SUR_CARTE = 'Voir la position trouvée sur la carte'
-const ENREGISTREE_SUR_CARTE = 'Voir la position enregistrée sur la carte'
+// Le nom commence par le libellé visible (audit du 14 décembre, UI-09, M-6).
+const TROUVEE_SUR_CARTE = 'Voir sur la carte, la position trouvée'
+const ENREGISTREE_SUR_CARTE = 'Voir sur la carte, la position enregistrée'
 
 // Le navigateur simulé : `mesurer` donne une nouvelle mesure, `echouer` une erreur.
 let geolocalisation

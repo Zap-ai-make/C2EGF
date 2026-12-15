@@ -54,17 +54,22 @@ const COLLE_ILLISIBLE = {
 // Au mieux : un jeton resté ouvert expire de lui-même en 10 minutes.
 const fermerJeton = (jeton) => { fermerMesureTelephone(jeton).catch(() => {}) }
 
-/** Deux liens peuvent se côtoyer (l'enregistrée et la trouvée) : chacun son nom. */
-function LienCarte({ position, nom }) {
+/**
+ * Deux liens peuvent se côtoyer (l'enregistrée et la trouvée) : chacun son nom.
+ *
+ * ⚠ LE NOM COMMENCE PAR CE QU'ON VOIT (audit du 14 décembre, UI-09, M-6 ;
+ *   WCAG 2.5.3). Un `aria-label` le remplaçait : « Voir sur la carte », dit
+ *   à voix haute, ne trouvait pas le lien. Le complément est caché à l'œil.
+ */
+function LienCarte({ position, quoi }) {
   return (
     <a
       href={lienCarte(position)}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={nom}
       className="font-medium text-brand-600 underline hover:text-brand-500"
     >
-      Voir sur la carte
+      Voir sur la carte<span className="sr-only">, {quoi}</span>
     </a>
   )
 }
@@ -89,7 +94,7 @@ function PointTrouve({ point, recherche }) {
       <p data-testid="ligne-du-point" className="text-sm text-ink">
         <span>{texteDuPoint(point, recherche)}</span>
         {' · '}
-        <LienCarte position={point} nom="Voir la position trouvée sur la carte" />
+        <LienCarte position={point} quoi="la position trouvée" />
       </p>
       {point.precisionM > SEUIL_PRECISION_M && <p className="text-sm font-medium text-warn">{IMPRECISE}</p>}
       {horsBurkina(point) && <p className="text-sm font-medium text-warn">{HORS_BURKINA}</p>}
@@ -307,7 +312,7 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
             <>
               <span>{lue.positionLe ? `Enregistrée le ${lue.positionLe.toLocaleDateString('fr-FR')}` : 'Enregistrée'}</span>
               {' · '}
-              <LienCarte position={lue.position} nom="Voir la position enregistrée sur la carte" />
+              <LienCarte position={lue.position} quoi="la position enregistrée" />
             </>
           )}
         </p>
