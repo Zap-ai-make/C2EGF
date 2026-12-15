@@ -80,7 +80,7 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
   //   remplir AJOUTE la première SIM de la fiche ; « modifier principale »
   //   serait refusé dès qu'une SIM a été déplacée ici entre-temps, la fiche
   //   n'ayant plus de « principale » (relecture du plan 7, M-2).
-  const [ficheSansSim] = useState(() => (
+  const [ficheSansSim, setFicheSansSim] = useState(() => (
     !estMultiSim(fiche) && simsDepart.length === 1 && !simsDepart[0].codeAgent && !simsDepart[0].numeroAgent
   ))
 
@@ -203,39 +203,65 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
 
     setEnCours(true)
     setErreur(null)
+    // ⚠ LES SIM D'ABORD, LA PERSONNE ENSUITE (audit du 14 décembre, BUG-14).
+    //   Les SIM partent par la file, sans attendre le réseau ; la personne
+    //   s'écrit en direct, et l'attendre d'abord bloquait tout hors ligne.
+    //   Chaque SIM partie est notée au fil de l'envoi, et prise en compte même
+    //   si la suite échoue : un second « Enregistrer » ne la renvoie pas.
+    const parties = []
+    const deja = (message) => (parties.length > 0 ? `SIM enregistrées. ${message}` : message)
     try {
-      // ⚠ LES SIM D'ABORD, LA PERSONNE ENSUITE (audit du 14 décembre, BUG-14).
-      //   Les SIM partent par la file, sans attendre le réseau ; la personne
-      //   s'écrit en direct, et l'attendre d'abord bloquait tout hors ligne.
-      //   Une SIM partie devient la nouvelle référence : un second
-      //   « Enregistrer » ne la renvoie pas.
-      let parties = 0
       for (const sim of sims) {
         const geste = gesteDe(sim)
-        if (geste) { await commandeSim(geste); parties += 1 }
+        if (!geste) continue
+        const { simId } = (await commandeSim(geste)) ?? {}
+        parties.push({ id: sim.id, simId: geste.action === 'ajouter' && simId ? simId : sim.id, valeurs: champsDeSim(sim) })
       }
       for (const nouvelle of nouvelles) {
         if (CHAMPS_SIM.every((c) => !nouvelle[c].trim())) continue
-        await commandeSim({ action: 'ajouter', clientId: fiche.id, sim: champsDeSim(nouvelle) })
-        parties += 1
+        const { simId } = (await commandeSim({ action: 'ajouter', clientId: fiche.id, sim: champsDeSim(nouvelle) })) ?? {}
+        parties.push({ cle: nouvelle.cle, simId: simId ?? nouvelle.cle, valeurs: champsDeSim(nouvelle) })
       }
-      setSimsDepart(sims)
-      setNouvelles([])
 
       const changes = personneChangee(personne, depart)
       if (Object.keys(changes).length > 0) {
         if (!navigator.onLine) {
-          setErreur(`${parties > 0 ? 'SIM enregistrées. ' : ''}Nom et numéros : connexion nécessaire.`)
+          setErreur(deja('Nom et numéros : connexion nécessaire.'))
           return
         }
         await editClient(fiche.id, changes)
       }
       onFermer()
     } catch (err) {
-      setErreur(err?.message || 'La fiche n’a pas pu être enregistrée.')
+      setErreur(deja(err?.message || 'La fiche n’a pas pu être enregistrée.'))
     } finally {
+      prendreEnCompte(parties)
       setEnCours(false)
     }
+  }
+
+  /**
+   * Les SIM parties deviennent celles de la fenêtre, sous l'identifiant que la
+   * file leur a donné (relecture du lot E3, I-1). La liste en mémoire applique
+   * déjà le geste en attente : une carte restée sous son ancien identifiant se
+   * croyait en doublon d'elle-même, et une carte de fiche sans SIM, corrigée,
+   * repartait en second « ajouter ». Une SIM ajoutée reste à l'écran.
+   */
+  const prendreEnCompte = (parties) => {
+    if (parties.length === 0) return
+    const cartes = new Map(parties.filter((p) => p.id).map((p) => [p.id, p]))
+    const ajoutees = parties.filter((p) => p.cle)
+    const cles = new Set(ajoutees.map((p) => p.cle))
+    setSims((liste) => [
+      ...liste.map((sim) => (cartes.has(sim.id) ? { ...sim, id: cartes.get(sim.id).simId } : sim)),
+      ...ajoutees.map((p) => ({ id: p.simId, ...p.valeurs })),
+    ])
+    setNouvelles((liste) => liste.filter((n) => !cles.has(n.cle)))
+    setSimsDepart((liste) => [
+      ...liste.filter((sim) => !cartes.has(sim.id)),
+      ...parties.map((p) => ({ ...(liste.find((sim) => sim.id === p.id) ?? {}), ...p.valeurs, id: p.simId })),
+    ])
+    if (parties.some((p) => p.id && p.simId !== p.id)) setFicheSansSim(false)
   }
 
   const deplacee = (cle) => (d) => {
