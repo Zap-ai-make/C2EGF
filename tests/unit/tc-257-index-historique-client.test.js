@@ -94,9 +94,25 @@ describe('TC-257 — une requête, un index', () => {
    *   test empêche : les deux overrides de `clientId` doivent conserver leurs
    *   entrées COLLECTION, sinon le déploiement les supprime.
    */
+  /**
+   * Le mode `credits` (functions/src/clients/creditsReseau.js) : UNE requête
+   * `OR` sur `drafts`, `clientId == …` ou `code in […]`. Firestore la sert
+   * disjonction par disjonction : chaque champ doit être indexé en portée
+   * GROUPE. `clientId` l'est déjà (TC-257-03) ; `code` ne l'était pas, et
+   * l'émulateur ne l'aurait jamais dit.
+   */
+  it('[TC-257-06] le mode crédits : drafts.code est indexé en portée GROUPE', () => {
+    const o = override('drafts', 'code')
+    expect(o).toBeDefined()
+    expect(o.indexes).toEqual(expect.arrayContaining([
+      { order: 'ASCENDING', queryScope: 'COLLECTION_GROUP' },
+    ]))
+  })
+
   it.each([
     ['history', 'clientId'],
     ['drafts', 'clientId'],
+    ['drafts', 'code'],
   ])('[TC-257-04] l’override %s.%s n’enlève pas l’index COLLECTION automatique', (groupe, champ) => {
     const o = override(groupe, champ)
     expect(o).toBeDefined()

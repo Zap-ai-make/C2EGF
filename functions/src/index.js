@@ -14,7 +14,7 @@
  */
 
 import { initializeApp, getApps } from 'firebase-admin/app'
-import { getFirestore, FieldValue, FieldPath, Timestamp } from 'firebase-admin/firestore'
+import { getFirestore, FieldValue, FieldPath, Filter, Timestamp } from 'firebase-admin/firestore'
 import { getAuth } from 'firebase-admin/auth'
 import { onCall, onRequest } from 'firebase-functions/v2/https'
 import { onDocumentWritten } from 'firebase-functions/v2/firestore'
@@ -58,7 +58,10 @@ import { invokerOxygen, traiterDemandeOxygen } from './oxygen/pointEntreeOxygen.
 // dans les tests d'intégration (TC-036) qui s'exécutent après TC-035 dans le même processus.
 if (!getApps().length) initializeApp()
 const db = getFirestore()
-const deps = { db, FieldValue }
+// `Filter` est injecté comme `FieldValue` : les tests appellent les handlers
+// avec le `firebase-admin` de la racine, dont la requête refuse un `Filter`
+// venu de la copie de `functions/`.
+const deps = { db, FieldValue, Filter }
 
 /**
  * Les options communes des 26 callables.

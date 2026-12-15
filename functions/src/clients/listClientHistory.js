@@ -22,6 +22,7 @@ import {
   validateInputPayload,
 } from '../dealerRequests/shared.js'
 import { construireHistoriqueClient } from './historiqueClient.js'
+import { listerCreditsReseau, validerDemandeCredits } from './creditsReseau.js'
 
 /** La taille d'une page. Le panneau charge la suite à la demande. */
 export const PAGE = 50
@@ -141,16 +142,30 @@ async function compterParBoutique(db, clientId, boutiques) {
     .sort((a, b) => b.operations - a.operations || a.storeName.localeCompare(b.storeName, 'fr'))
 }
 
-export async function listClientHistoryHandler(request, { db, taillePage = PAGE }) {
+export async function listClientHistoryHandler(request, { db, Filter, taillePage = PAGE }) {
   const actorUid = validateAuthUid(request.auth?.uid)
-  validateInputPayload(request.data ?? {}, ['clientId', 'curseur'])
-  const clientId = validerClientId(request.data?.clientId)
-  const curseur = validerCurseur(request.data?.curseur)
+  const data = request.data ?? {}
+  // ⚠ LE MODE `credits` (spec 2026-12-15-credits-reseau) A SA PROPRE LISTE
+  //   BLANCHE. La caisse le demande à chaque client désigné ; il vit ici, et
+  //   pas dans une function à part, parce que le quota CPU de la région compte
+  //   chaque function (docs/deployer-les-functions.md).
+  const credits = data.mode !== undefined
+  validateInputPayload(data, credits ? ['mode', 'clientId', 'codes'] : ['clientId', 'curseur'])
+  const demandeCredits = credits ? validerDemandeCredits(data) : null
+  const clientId = credits ? null : validerClientId(data.clientId)
+  const curseur = credits ? null : validerCurseur(data.curseur)
 
   const { profile } = await readValidatedProfile(db, actorUid, validerProfilBoutique)
   // SEC-18 : une boutique désactivée ne lit plus l'historique d'un agent.
   // Le patron n'a pas de boutique.
   if (profile.role !== 'system_manager') await exigerBoutiqueActive(db, profile.storeId)
+
+  if (credits) {
+    return {
+      success: true,
+      ...(await listerCreditsReseau(db, Filter, { ...demandeCredits, storeIdAppelant: profile.storeId ?? null })),
+    }
+  }
 
   // ⚠ `__name__` EN SECOND CRITÈRE : deux opérations peuvent partager la même
   //   seconde. Un curseur posé sur le seul `createdAt` sauterait les ex æquo ou
