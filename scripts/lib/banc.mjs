@@ -25,6 +25,10 @@ const DOUBLURES = [
   // sans effet ici. Il le deviendrait si l'un devenait le préfixe d'un autre.
   ['services/storeTransferService', 'src/preview-doubles/storeTransferService.js'],
   ['services/dealerService', 'src/preview-doubles/dealerService.js'],
+  // L'onglet Tableau de bord du gérant (?espace=gerant) : ses trois lectures.
+  ['services/chiffreAffairesService', 'src/preview-doubles/chiffreAffairesService.js'],
+  ['services/journeeBoutiqueService', 'src/preview-doubles/journeeBoutiqueService.js'],
+  ['services/boutiquesActives', 'src/preview-doubles/boutiquesActives.js'],
 ]
 
 export async function ouvrirBanc() {

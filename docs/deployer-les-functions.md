@@ -657,6 +657,40 @@ expirés (un petit document par QR code, aucun nettoyage prévu). Si un jour ils
 pèsent, une règle TTL de Firestore sur le champ `expireLe` les effacerait :
 c'est un réglage de la console, pas un déploiement.
 
+## Le tableau de bord, étape 1 : les index, puis le front
+
+> Numéro de section à fixer à la fusion (les lots d'audit E1 et E2, sur
+> d'autres branches, prennent aussi les numéros suivants).
+
+Spec : `docs/superpowers/specs/2026-12-15-tableau-de-bord-design.md`. La
+caissière a son tableau de bord (la journée : chiffre d'affaires, dépôts,
+retraits, heure par heure, meilleurs agents) ; le gérant a un troisième onglet
+« Tableau de bord » (totaux du réseau, chaque boutique ouverte). **Aucune
+function à déployer.**
+
+1. **Les index Firestore** (nouveaux index collection-group sur `drafts`, pour
+   les totaux du réseau qui comptent les non terminées) :
+   ```powershell
+   npx firebase deploy --only firestore:indexes --project production
+   ```
+   Si le CLI propose de **supprimer** des index présents en production mais
+   absents du fichier, répondre **non**. Attendre qu'ils passent à « Activé »
+   dans la console (Firestore › Index), quelques minutes. Avant, l'onglet du
+   gérant afficherait « Chiffre indisponible » — sans rien casser d'autre.
+2. **Le front** (la branche fusionnée dans `feat/espace-patron`, poussée, puis
+   Preview, puis Production), et recharger les postes.
+3. **Contrôle** :
+   - un compte boutique arrive toujours sur **Transactions** et voit l'onglet
+     « Tableau de bord » ; ses chiffres comptent les validées **et** les non
+     terminées du jour ;
+   - le gérant voit **trois onglets** ; « Tableau de bord » affiche les totaux du
+     réseau (aujourd'hui, ou un mois au choix) et ouvre chaque boutique ;
+     l'onglet Boutiques n'a plus de carte de chiffre d'affaires.
+
+**Coût en lectures** : la caissière, aucune (le calcul se fait sur ce que le
+poste a déjà). Le gérant : une quarantaine d'agrégations par affichage des
+totaux (≈ une lecture chacune), et ≈ 60 à 80 lectures par boutique ouverte.
+
 ---
 
 ## Ce qu'il n'y a PAS à déployer

@@ -47,6 +47,9 @@ import NewDealerRequest from './pages/dealer/NewDealerRequest.jsx'
 import DealerStores from './pages/dealer/DealerStores.jsx'
 import DealerProfile from './pages/dealer/DealerProfile.jsx'
 import Dashboard from './pages/Dashboard.jsx'
+import AdminLayout from './layouts/AdminLayout.jsx'
+import PatronTableauDeBord from './pages/admin/PatronTableauDeBord.jsx'
+import PatronJourneeBoutique from './pages/admin/PatronJourneeBoutique.jsx'
 import { CarteAConfirmer } from './components/assistant/CarteAConfirmer.jsx'
 import { preparerOperation } from './lib/ia/preparations.js'
 import PanneauAssistant from './components/assistant/PanneauAssistant.jsx'
@@ -758,6 +761,29 @@ function PosteHistorique() {
   )
 }
 
+/**
+ * L'onglet Tableau de bord du gérant (spec 2026-12-15) dans sa coquille réelle.
+ * `?espace=gerant` ouvre la liste et les totaux du réseau ;
+ * `&chemin=/admin/tableau-de-bord/c2egf-ouaga` ouvre une boutique. Variantes :
+ * `&totaux=indisponible|incomplet`, `&journee=vide` (voir les doublures).
+ */
+function PosteGerant() {
+  const chemin = new URLSearchParams(globalThis.location?.search ?? '').get('chemin') ?? '/admin/tableau-de-bord'
+  return (
+    <MemoryRouter initialEntries={[chemin]}>
+      <AuthContext.Provider value={{ logout: () => {}, userProfile: { role: 'system_manager', name: 'Patron C2EGF' } }}>
+        <Routes>
+          <Route element={<AdminLayout />}>
+            <Route path="/admin/tableau-de-bord" element={<PatronTableauDeBord />} />
+            <Route path="/admin/tableau-de-bord/:storeId" element={<PatronJourneeBoutique />} />
+            <Route path="*" element={<p className="p-4 text-sm text-ink-muted">Hors du banc.</p>} />
+          </Route>
+        </Routes>
+      </AuthContext.Provider>
+    </MemoryRouter>
+  )
+}
+
 const espace = new URLSearchParams(globalThis.location?.search ?? '').get('espace')
 
 createRoot(document.getElementById('preview')).render(
@@ -766,6 +792,7 @@ createRoot(document.getElementById('preview')).render(
       : espace === 'saisie' ? <PosteSaisie />
         : espace === 'assistant' ? <PosteAssistant />
           : espace === 'historique' ? <PosteHistorique />
-            : <Preview />}
+            : espace === 'gerant' ? <PosteGerant />
+              : <Preview />}
   </StrictMode>,
 )
