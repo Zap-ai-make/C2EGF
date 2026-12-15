@@ -146,6 +146,11 @@ export class DealerRequestError extends Error {
  * elle bloquerait tout derrière elle (audit du 14 décembre, BUG-12).
  */
 const CODES_PASSAGERS = new Set([1, 2, 4, 8, 10, 13, 14, 16])
+// Une transaction fermée sous contention (l'émulateur) ou expirée (la
+// production) porte un code qui n'est pas de ceux du SDK : son message la
+// reconnaît. Rejouée, la commande, idempotente, ne s'applique qu'une fois
+// (relecture du lot E4 ; TC-351 IDEM-08).
+const TRANSACTION_PERIMEE = /transaction is invalid or closed|transaction has expired|transaction .*no longer valid/i
 export function estPannePassagere(erreur) {
-  return CODES_PASSAGERS.has(erreur?.code)
+  return CODES_PASSAGERS.has(erreur?.code) || TRANSACTION_PERIMEE.test(String(erreur?.message ?? ''))
 }

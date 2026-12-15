@@ -1195,6 +1195,17 @@ describe('TC-060-O — Une panne passagère d’un règlement se retente, journa
     expect(estPannePassagere(null)).toBe(false)
   })
 
+  // Relecture du lot E4 (IDEM-08) : sous contention, l'émulateur ferme une
+  // transaction au lieu de la rejouer ; en production, une transaction expirée
+  // le dit aussi. Le code n'est pas un de ceux du SDK : c'est le message qui
+  // la reconnaît. La commande, idempotente, se rejoue sans risque.
+  it('estPannePassagere : une transaction fermée ou expirée, quel que soit son code', () => {
+    expect(estPannePassagere({ code: 3, message: '3 INVALID_ARGUMENT: Transaction is invalid or closed' })).toBe(true)
+    expect(estPannePassagere({ code: 3, message: 'The referenced transaction has expired or is no longer valid.' })).toBe(true)
+    expect(estPannePassagere({ code: 3, message: 'Type de transaction non reconnu.' })).toBe(false)
+    expect(estPannePassagere(new TypeError('Cannot read properties of undefined'))).toBe(false)
+  })
+
   it('un refus métier reste un refus définitif, avec son code', async () => {
     const { db } = makeDb({ draftData: null })
     const erreur = await wrapCallable(addTransactionPaymentHandler, { db, FieldValue }, vi.fn())(

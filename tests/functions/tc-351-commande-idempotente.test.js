@@ -30,12 +30,14 @@ beforeAll(() => {
   db = getFirestore(app)
 })
 afterAll(async () => { await deleteApp(app) })
+// 30 s : le premier passage attend le démarrage de firebase-admin (comme TC-458 ;
+// QUA-11, relecture du lot E4).
 beforeEach(async () => {
   await fetch(`http://${HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: 'DELETE' })
   await db.doc(`users/${UID}`).set({ role: 'store_admin', active: true, storeId: STORE, name: 'Gérant', email: 'g@c2egf.test' })
   await db.doc(`stores/${STORE}`).set({ active: true, name: 'Boutique G3', adminUid: UID })
   await db.doc(`clients/${STORE}/networkBalances/current`).set({ balances: { Orange: { stock: 1000, liquidite: 500 } } })
-})
+}, 30000)
 
 const call = data => storeTransactionCommandHandler(request(data), { db, FieldValue, logWriter: () => {} })
 const tx = overrides => ({ clientId: 'client-a', type: 'Dépôt', reseau: 'Orange', montant: 100, statut: 'Non Terminées', ...overrides })
