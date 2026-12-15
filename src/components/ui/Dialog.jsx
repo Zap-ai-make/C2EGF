@@ -68,6 +68,12 @@ function Dialog({ open, onClose, title, description, children, footer, testId, l
   const focusPrecedent = useRef(null)
   const restoreBackground = useRef(null)
   const jeton = useRef(Symbol('dialog'))
+  // ⚠ `onClose` DANS UNE RÉFÉRENCE, PAS DANS LES DÉPENDANCES (relecture du lot
+  //   E3). Recréé à chaque rendu chez une fenêtre du dessous, il relançait
+  //   l'effet du clavier, qui la remettait au-dessus de la pile : Échap
+  //   refermait alors toute la saisie (UI-07).
+  const surFermeture = useRef(onClose)
+  surFermeture.current = onClose
   const titleId = useId()
   const descriptionId = useId()
 
@@ -105,7 +111,7 @@ function Dialog({ open, onClose, title, description, children, footer, testId, l
     const surTouche = (e) => {
       if (pile[pile.length - 1] !== moi) return
       if (e.key === 'Escape') {
-        onClose?.()
+        surFermeture.current?.()
         return
       }
       if (e.key !== 'Tab') return
@@ -131,7 +137,7 @@ function Dialog({ open, onClose, title, description, children, footer, testId, l
       const place = pile.lastIndexOf(moi)
       if (place !== -1) pile.splice(place, 1)
     }
-  }, [open, onClose, cibles])
+  }, [open, cibles])
 
   useEffect(() => {
     if (!open || !panneau.current) return undefined

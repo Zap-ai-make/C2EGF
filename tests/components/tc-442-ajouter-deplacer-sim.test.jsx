@@ -183,3 +183,38 @@ describe('TC-442 — la confirmation quand l’autre fiche disparaît', () => {
     expect(within(fenetre).getByRole('button', { name: 'Déplacer vers cette fiche' })).toHaveFocus()
   })
 })
+
+// Relecture du lot E3, M-4.
+describe('TC-442 — la confirmation, au clavier et au lecteur d’écran', () => {
+  const versLaDerniere = () => {
+    monter()
+    const fenetre = ouvrirAjout('ZONGO')
+    taper(fenetre, 'Code agent', '3981120')
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Déplacer vers cette fiche' }))
+    return fenetre
+  }
+
+  it('[TC-442-12] la question est la description du groupe : le lecteur d’écran la lit', () => {
+    const fenetre = versLaDerniere()
+    expect(within(fenetre).getByRole('group', { name: 'Confirmer le déplacement' }))
+      .toHaveAccessibleDescription('La fiche de KONÉ Ali sera supprimée. Déplacer quand même ?')
+  })
+
+  it('[TC-442-13] Échap annule le déplacement seul : la fenêtre et le code restent', () => {
+    const fenetre = versLaDerniere()
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' })
+    expect(screen.getByTestId('ajouter-sim-dialog')).toBeInTheDocument()
+    expect(within(fenetre).queryByText(/Déplacer quand même/)).toBeNull()
+    expect(within(fenetre).getByLabelText('Code agent')).toHaveValue('3981120')
+    expect(within(fenetre).getByRole('button', { name: 'Déplacer vers cette fiche' })).toHaveFocus()
+  })
+
+  it('[TC-442-14] une erreur d’avant ne reste pas sous la nouvelle confirmation', async () => {
+    commandeSim = vi.fn(async () => { throw Object.assign(new Error('Cette SIM n’est plus sur la fiche.'), { code: 'SIM_INCONNUE' }) })
+    const fenetre = versLaDerniere()
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Déplacer et supprimer la fiche' }))
+    expect(await within(fenetre).findByText('Cette SIM n’est plus sur la fiche.')).toBeInTheDocument()
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Déplacer vers cette fiche' }))
+    expect(within(fenetre).queryByText('Cette SIM n’est plus sur la fiche.')).toBeNull()
+  })
+})

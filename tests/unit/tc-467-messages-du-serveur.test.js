@@ -18,6 +18,8 @@ const { messageServeur, erreurCallable } = await import('../../src/services/erre
 const { runStoreTransactionCommand } = await import('../../src/services/storeTransactionCommandService.js')
 const { executerCommandeSim } = await import('../../src/services/simService.js')
 const { addTransactionPayment, addTransactionRefund } = await import('../../src/services/settlementService.js')
+const { chargerHistoriqueClient, CODE_CURSEUR_PERIME } = await import('../../src/services/clientHistoryService.js')
+const { estRefusDefinitif } = await import('../../src/services/fileEnvoi.js')
 
 beforeEach(() => appel.mockReset())
 
@@ -65,5 +67,28 @@ describe('TC-467 — les enveloppes', () => {
     appel.mockRejectedValueOnce(Object.assign(new Error('internal [0]'), { code: 'functions/internal' }))
     await expect(addTransactionPayment({ draftId: 'd', amount: 1, paymentMethod: 'Cash', idempotencyKey: 'k' }))
       .rejects.toMatchObject({ code: 'functions/internal', message: 'Cette opération demande une connexion internet.' })
+  })
+})
+
+// Relecture du lot E3.
+describe('TC-467 — ce que la relecture a ajouté', () => {
+  it('[TC-467-07] le repère de pagination périmé : la phrase du serveur, sans « [400] » (M-1)', async () => {
+    appel.mockRejectedValueOnce(Object.assign(new Error('Le repère de pagination n’existe plus. Rouvrir l’historique. [400]'), {
+      code: 'functions/invalid-argument', details: { code: CODE_CURSEUR_PERIME },
+    }))
+    await expect(chargerHistoriqueClient('c-1', { chemin: 'x' })).rejects.toMatchObject({
+      message: 'Le repère de pagination n’existe plus. Rouvrir l’historique.',
+      code: CODE_CURSEUR_PERIME,
+    })
+  })
+
+  it('[TC-467-08] la file classe un refus de règlement comme avant : métier définitif ; session et vieux serveur retentés', async () => {
+    const regler = () => addTransactionPayment({ draftId: 'd', amount: 1, paymentMethod: 'Cash', idempotencyKey: 'k' }).catch((e) => e)
+    appel.mockRejectedValueOnce(refus('Stock insuffisant. [400]', { code: 'INSUFFICIENT_STORE_BALANCE' }))
+    expect(estRefusDefinitif(await regler())).toBe(true)
+    appel.mockRejectedValueOnce(Object.assign(new Error('Non connecté. [401]'), { code: 'functions/unauthenticated', details: { code: 'UNAUTHENTICATED' } }))
+    expect(estRefusDefinitif(await regler())).toBe(false)
+    appel.mockRejectedValueOnce(refus('Le payload contient des champs non autorisés. [400]', { code: 'INVALID_REQUEST_ID' }))
+    expect(estRefusDefinitif(await regler())).toBe(false)
   })
 })

@@ -74,3 +74,22 @@ describe('TC-469 — la confirmation d’une transaction', () => {
     expect(confirmation).not.toBeInTheDocument()
   })
 })
+
+// Relecture du lot E3.
+describe('TC-469 — après Confirmer', () => {
+  it('[TC-469-04] réussi : la saisie se vide et le focus revient au code agent, pour le client suivant (M-6)', async () => {
+    await ouvrirLaConfirmation()
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmer' }))
+    await waitFor(() => expect(screen.getByPlaceholderText(/code agent/i)).toHaveFocus())
+  })
+
+  it('[TC-469-05] refusé : la confirmation se ferme, l’erreur se lit devant, la saisie reste (M-7)', async () => {
+    transactionsValue.addTransaction.mockRejectedValue(new Error('Stock Orange insuffisant.'))
+    const { valider } = await ouvrirLaConfirmation()
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmer' }))
+    expect(await screen.findByText('Stock Orange insuffisant.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Confirmer la transaction' })).toBeNull())
+    expect(screen.getByPlaceholderText('Saisir le montant')).toHaveValue(5000)
+    expect(valider).toHaveFocus()
+  })
+})

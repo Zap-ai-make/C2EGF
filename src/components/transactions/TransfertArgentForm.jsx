@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTransactions } from '../../context/transactions.jsx'
 import { useSimpleNetworkData } from '../../hooks/useSimpleNetworkData'
 import { useToast } from '../../hooks/useToast'
@@ -140,7 +140,10 @@ function TransfertArgentForm({ onComplete, onCancel, annoncer = null }) {
       // La caisse reste ouverte entre deux clients : les champs se vident, pas la fenêtre.
       setChamps(VIDE)
       setAConfirmer(null)
+      setRetourDebut((n) => n + 1)
     } catch (error) {
+      // Comme la transaction (relecture du lot E3, M-7) : l'erreur se lit devant.
+      setAConfirmer(null)
       showToast(error?.message || 'Erreur lors de la sauvegarde de la transaction', 'error')
       logger.user.error('Transfert d’argent', error)
     } finally {
@@ -156,9 +159,17 @@ function TransfertArgentForm({ onComplete, onCancel, annoncer = null }) {
 
   const desactive = !evaluation.ok || enCours
 
+  // Après un transfert enregistré, le focus revient au premier service, pour
+  // le client suivant (relecture du lot E3, M-6).
+  const debutRef = useRef(null)
+  const [retourDebut, setRetourDebut] = useState(0)
+  useEffect(() => {
+    if (retourDebut) debutRef.current?.querySelector('input')?.focus()
+  }, [retourDebut])
+
   return (
     <div>
-      <div className="space-y-4 rounded-lg border border-line p-5">
+      <div ref={debutRef} className="space-y-4 rounded-lg border border-line p-5">
         <Choix
           legende="Service :"
           nom="service"

@@ -55,6 +55,14 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
   //   Deux clics sur « Confirmer » dans le même instant partiraient tous deux,
   //   chacun avec son identifiant de file : deux opérations d'argent.
   const verrouConfirmation = useRef(false)
+  // Après une transaction enregistrée, le focus revient au code agent, pour le
+  // client suivant (relecture du lot E3, M-6). Le bouton qui avait ouvert la
+  // confirmation est grisé une fois la saisie vidée : le focus tombait sur la page.
+  const rechercheRef = useRef(null)
+  const [retourRecherche, setRetourRecherche] = useState(0)
+  useEffect(() => {
+    if (retourRecherche) rechercheRef.current?.querySelector('input')?.focus()
+  }, [retourRecherche])
   const [pendingConfirmation, setPendingConfirmation] = useState(null)
   // Le code tapé pour lequel on enregistre une fiche, ou null : la fenêtre est fermée.
   const [clientACreer, setClientACreer] = useState(null)
@@ -271,6 +279,7 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
       setTransactionType('')
       setBalanceType('')
       setPendingConfirmation(null)
+      if (!editingTransaction) setRetourRecherche((n) => n + 1)
 
       // La caisse reste ouverte entre deux clients : les champs sont vidés, pas
       // la fenêtre. Rouvrir la modale à chaque passage coûtait un geste par
@@ -279,6 +288,10 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
       // qu'on peut encore agir sur la ligne qu'on vient de quitter.
       if (editingTransaction) onComplete?.()
     } catch (error) {
+      // La confirmation se ferme : derrière elle, le message serait dans une
+      // zone inerte, que le lecteur d'écran ne lit pas (relecture du lot E3,
+      // M-7). La saisie reste, et le focus revient au bouton qui l'a ouverte.
+      setPendingConfirmation(null)
       showToast(error?.message || 'Erreur lors de la sauvegarde de la transaction', 'error')
       logger.user.error('Transaction save', error)
     } finally {
@@ -366,7 +379,7 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
           visible. Sans lui, les champs flottaient contre le bord du dialogue. */}
       <div className="space-y-4 rounded-lg border border-line p-5">
         {/* Recherche de client */}
-        <div>
+        <div ref={rechercheRef}>
           <ClientSearch 
             clients={clients} 
             onClientSelect={setSelectedClient}

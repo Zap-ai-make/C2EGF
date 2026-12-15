@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { useClients } from '../../hooks/useClients'
 
@@ -40,6 +40,7 @@ function DeplacerSim({ porteur, ficheId, sim, onDeplacee }) {
   const annulerRef = useRef(null)
   const deplacerRef = useRef(null)
   const retourAuBouton = useRef(false)
+  const idQuestion = useId()
   const nom = nomDeFiche(porteur.fiche)
 
   // Le bouton cliqué disparaît dans les deux sens : le focus suit, sans passer
@@ -55,6 +56,21 @@ function DeplacerSim({ porteur, ficheId, sim, onDeplacee }) {
   const annuler = () => {
     retourAuBouton.current = true
     setAConfirmer(false)
+  }
+
+  // Une erreur d'un essai précédent ne reste pas sous la nouvelle question
+  // (relecture du lot E3, M-4).
+  const demanderConfirmation = () => {
+    setErreur(null)
+    setAConfirmer(true)
+  }
+
+  // Échap annule le déplacement, pas la fenêtre qui l'entoure : `Dialog` écoute
+  // le document, et l'événement s'arrête ici.
+  const surTouche = (e) => {
+    if (e.key !== 'Escape' || enCours) return
+    e.stopPropagation()
+    annuler()
   }
 
   const deplacer = async () => {
@@ -79,8 +95,8 @@ function DeplacerSim({ porteur, ficheId, sim, onDeplacee }) {
   return (
     <div className="mt-2 space-y-2">
       {aConfirmer ? (
-        <div role="group" aria-label="Confirmer le déplacement" className="space-y-2">
-          <p className="text-sm font-medium text-ink">La fiche de {nom} sera supprimée. Déplacer quand même ?</p>
+        <div role="group" aria-label="Confirmer le déplacement" aria-describedby={idQuestion} onKeyDown={surTouche} className="space-y-2">
+          <p id={idQuestion} className="text-sm font-medium text-ink">La fiche de {nom} sera supprimée. Déplacer quand même ?</p>
           <div className="flex flex-wrap gap-2">
             <button
               ref={annulerRef}
@@ -107,7 +123,7 @@ function DeplacerSim({ porteur, ficheId, sim, onDeplacee }) {
           <button
             ref={deplacerRef}
             type="button"
-            onClick={porteur.derniere ? () => setAConfirmer(true) : deplacer}
+            onClick={porteur.derniere ? demanderConfirmation : deplacer}
             disabled={enCours}
             className="rounded border border-brand-500 px-3 py-1.5 text-sm font-medium text-brand-500 hover:bg-brand-50 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
           >

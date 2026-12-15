@@ -230,4 +230,19 @@ describe('TC-123-E — fenêtres empilées', () => {
 
     expect(surDessous).toHaveBeenCalledTimes(1)
   })
+
+  // Relecture du lot E3 : la pile reposait sur un `onClose` STABLE chez la
+  // fenêtre du dessous. Recréé à chaque rendu, il la faisait repasser au-dessus
+  // de la pile, et Échap fermait de nouveau toute la saisie (UI-07).
+  it('[DG-16] la fenêtre du dessous redessinée avec un nouvel onClose reste dessous', () => {
+    const surDessous = vi.fn()
+    const surDessus = vi.fn()
+    const { rerender } = render(<Pile surDessous={(...a) => surDessous(...a)} surDessus={surDessus} />)
+    rerender(<Pile surDessous={(...a) => surDessous(...a)} surDessus={surDessus} />)
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+
+    expect(surDessus).toHaveBeenCalledTimes(1)
+    expect(surDessous).not.toHaveBeenCalled()
+  })
 })

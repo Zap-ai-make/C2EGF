@@ -222,3 +222,27 @@ describe('TC-412 — la confirmation, une fenêtre dans la fenêtre', () => {
     expect(transactions.ajouterTransfertArgent).not.toHaveBeenCalled()
   })
 })
+
+describe('TC-412 — après Confirmer (relecture du lot E3)', () => {
+  const confirmer = async () => {
+    render(<Dialog open onClose={vi.fn()} title="Enregistrer une transaction"><TransfertArgentForm /></Dialog>)
+    remplir()
+    bouton().focus()
+    fireEvent.click(bouton())
+    const confirmation = await screen.findByRole('dialog', { name: 'Confirmer la transaction' })
+    await act(async () => { fireEvent.click(within(confirmation).getByRole('button', { name: 'Confirmer' })) })
+  }
+
+  it('[TC-412-11] réussi : le focus revient au premier service, pour le client suivant (M-6)', async () => {
+    await confirmer()
+    await waitFor(() => expect(radio('Western Union')).toHaveFocus())
+  })
+
+  it('[TC-412-12] refusé : la confirmation se ferme, la saisie reste, le focus revient sur « Non Terminées » (M-7)', async () => {
+    transactions.ajouterTransfertArgent.mockRejectedValue(new Error('Stock Orange insuffisant.'))
+    await confirmer()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Confirmer la transaction' })).toBeNull())
+    expect(champ('Nom du client')).toHaveValue('DIALLO Awa')
+    expect(bouton()).toHaveFocus()
+  })
+})
