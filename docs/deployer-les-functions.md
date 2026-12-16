@@ -742,14 +742,19 @@ Plans : `docs/superpowers/plans/2026-12-15-audit-e3.md` et
   confirmation d'une transaction est une fenêtre imbriquée, « Modifier la
   fiche » n'attend plus le réseau, et « Déplacer vers cette fiche » se confirme
   quand l'autre fiche disparaît.
-- **E4 : dix functions, puis le front.**
+- **E4 : douze functions, puis le front.**
   ```powershell
   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
-  npx firebase deploy --only "functions:storeTransactionCommand,functions:positionParTelephone,functions:rejectStoreCollaboration,functions:declareInternalDebtSettlement,functions:confirmInternalDebtSettlement,functions:rejectInternalDebtSettlement,functions:declareInternalDebtCompensation,functions:confirmInternalDebtCompensation,functions:rejectInternalDebtCompensation" --project production
+  npx firebase deploy --only "functions:storeTransactionCommand,functions:addTransactionPayment,functions:addTransactionRefund,functions:positionParTelephone,functions:rejectStoreCollaboration,functions:declareInternalDebtSettlement,functions:confirmInternalDebtSettlement,functions:rejectInternalDebtSettlement,functions:declareInternalDebtCompensation,functions:confirmInternalDebtCompensation,functions:rejectInternalDebtCompensation" --project production
   npx firebase deploy --only "functions:pointEntreeOxygen" --project production
   ```
   - `storeTransactionCommand` trie ses erreurs imprévues (RES-05) et garde le
-    code réseau d'un signal Oxygen raté (RES-02).
+    code réseau d'un signal Oxygen raté (RES-02). Après le commit, son journal
+    ne peut plus faire passer une opération faite pour refusée.
+  - `addTransactionPayment` et `addTransactionRefund` partagent avec elle la
+    reconnaissance des pannes passagères, qui compte maintenant une
+    transaction fermée par Firestore (000c740). Le §19 les déploie déjà : ce
+    n'est utile que si le §21 part seul.
   - Les dettes entre boutiques et le refus d'une collaboration relisent la
     boutique ; `pointEntreeOxygen` refuse « code_annule » un code émis par une
     boutique désactivée depuis (SEC-22). Le contrat Oxygen ne change pas : la
