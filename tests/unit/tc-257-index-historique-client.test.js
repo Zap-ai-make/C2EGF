@@ -88,13 +88,6 @@ describe('TC-257 — une requête, un index', () => {
   })
 
   /**
-   * ⚠ LE COMPTE PAR BOUTIQUE LIT EN PORTÉE COLLECTION, pas en groupe :
-   *   `clients/{storeId}/history`. Cet index existe automatiquement — SAUF si
-   *   un override sur le même champ l'a remplacé. C'est précisément ce que ce
-   *   test empêche : les deux overrides de `clientId` doivent conserver leurs
-   *   entrées COLLECTION, sinon le déploiement les supprime.
-   */
-  /**
    * Le mode `credits` (functions/src/clients/creditsReseau.js) : UNE requête
    * `OR` sur `drafts`, `clientId == …` ou `code in […]`. Firestore la sert
    * disjonction par disjonction : chaque champ doit être indexé en portée
@@ -109,6 +102,14 @@ describe('TC-257 — une requête, un index', () => {
     ]))
   })
 
+  /**
+   * ⚠ LE COMPTE PAR BOUTIQUE LIT EN PORTÉE COLLECTION, pas en groupe :
+   *   `clients/{storeId}/history`. Cet index existe automatiquement — SAUF si
+   *   un override sur le même champ l'a remplacé. C'est précisément ce que ce
+   *   test empêche : chaque override (`clientId` des deux collections, `code`
+   *   des non terminées) doit conserver ses entrées COLLECTION, sinon le
+   *   déploiement les supprime.
+   */
   it.each([
     ['history', 'clientId'],
     ['drafts', 'clientId'],

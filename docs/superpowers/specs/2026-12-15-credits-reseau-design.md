@@ -94,9 +94,18 @@ non terminées de toutes les boutiques et a déjà les bons contrôles (liste bl
   ```
 
   La boutique de la caissière y figure aussi, marquée « ici ».
-- **Hors ligne ou échec** : une ligne discrète, « Crédits du réseau non vérifiés :
-  pas de connexion. », pour que l'absence d'alerte ne se lise pas comme « aucun
-  crédit ». Aucun message d'erreur, aucun bouton.
+- **Hors ligne : rien** (décision de l'utilisateur du 2026-12-16 ; elle remplace
+  la ligne « non vérifiés : pas de connexion » d'abord prévue). Pas d'appel, pas
+  de message : l'écran reste comme avant. Seul un crédit appris il y a moins
+  d'une minute reste affiché.
+- **En ligne, le silence se lirait « aucun crédit »** (relecture de la
+  branche) : une ligne grise, sans bouton.
+  - une réponse qui tarde plus de 1,5 s : « Vérification des crédits de ce
+    client… » ;
+  - un échec, ou un appel coupé à 8 s : « Les crédits de ce client n'ont pas pu
+    être vérifiés. »
+- **Les codes** partent tels qu'écrits et, s'ils ont des espaces, aussi en
+  chiffres seuls ; les codes écrits d'abord si le plafond de 29 est atteint.
 
 ### Ce qui est laissé au constructeur
 
@@ -108,5 +117,5 @@ non terminées de toutes les boutiques et a déjà les bons contrôles (liste bl
 1. Index `drafts.code` (`firebase deploy --only firestore:indexes`), attendre qu'il
    soit construit.
 2. `listClientHistory` (les deux régions, comme aujourd'hui).
-3. Le front. Un front sans la function neuve affiche « non vérifiés » : sans
-   danger, dans n'importe quel ordre.
+3. Le front. Un front sans la function neuve affiche « Les crédits de ce client
+   n'ont pas pu être vérifiés. » : sans danger, dans n'importe quel ordre.

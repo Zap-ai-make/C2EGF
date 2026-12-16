@@ -15,8 +15,9 @@
  * CE QUE ÇA COÛTE, ET POURQUOI C'EST LE PLUS BAS POSSIBLE
  * ───────────────────────────────────────────────────────
  * La caisse appelle ce mode à chaque client désigné : ~1 500 fois par jour pour
- * le réseau. Une seule requête par appel, qui coûte UNE lecture quand le client
- * n'a rien, une par crédit sinon.
+ * le réseau. Une seule requête par appel, qui coûte UNE lecture quand elle ne
+ * trouve rien, et sinon une par non terminée trouvée — retraits compris : le
+ * tri entre dépôts et retraits se fait après la lecture.
  *
  * ⚠ `stores` N'EST PAS LU. L'historique lit toutes les boutiques pour les nommer
  *   (84 lectures) ; ici, ce serait 84 lectures par client servi, le budget

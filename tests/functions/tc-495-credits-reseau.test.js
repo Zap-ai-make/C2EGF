@@ -46,6 +46,7 @@ const CAISSIERE = { uid: 'u-caissiere', role: 'member', storeId: 'store-a', acti
 const DEALER = { uid: 'u-dealer', role: 'dealer', active: true, name: 'Le dealer' }
 const INACTIVE = { uid: 'u-inactive', role: 'member', storeId: 'store-a', active: false, name: 'Ex' }
 const FERMEE = { uid: 'u-fermee', role: 'member', storeId: 'store-c', active: true, name: 'Boutique fermée' }
+const PATRON = { uid: 'u-patron', role: 'system_manager', active: true, name: 'Le patron' }
 
 const appel = (uid, data) => listClientHistoryHandler({ auth: { uid }, data: { mode: 'credits', ...data } }, { db, Filter })
 
@@ -129,7 +130,9 @@ describe('TC-495 — les crédits du réseau', () => {
   })
 
   it('[TC-495-05] un dépôt pris « sans client enregistré » remonte par son code', async () => {
-    await poser('clients/store-b/drafts', 'm1', depotB({ clientId: null, code: '4082311', montant: 15000 }))
+    // La forme réelle d'une saisie « Non enregistré » : `clientDeLaTransaction`
+    // (src/utils/preparationTransaction.js) lui donne cet identifiant-là.
+    await poser('clients/store-b/drafts', 'm1', depotB({ clientId: 'manual-Orange-4082311', code: '4082311', montant: 15000 }))
 
     const parLaFiche = await appel('u-caissiere', { clientId: 'c1', codes: ['4082311'] })
     expect(parLaFiche.credits).toEqual([
@@ -155,6 +158,18 @@ describe('TC-495 — les crédits du réseau', () => {
     const reponse = await appel('u-caissiere', { clientId: 'c1' })
     expect(reponse.credits[0].reste).toBe(30000)
     expect(reponse.total).toBe(30000)
+  })
+
+  it('[TC-495-09] le patron, sans boutique, lit les crédits : aucune n’est « ici »', async () => {
+    await Promise.all([
+      db.doc(`users/${PATRON.uid}`).set(PATRON),
+      poser('clients/store-a/drafts', 'a1', depotA({ montant: 25000 })),
+      poser('clients/store-b/drafts', 'b1', depotB({ montant: 40000 })),
+    ])
+
+    const reponse = await appel(PATRON.uid, { clientId: 'c1' })
+    expect(reponse.credits.map((c) => [c.storeId, c.ici])).toEqual([['store-b', false], ['store-a', false]])
+    expect(reponse.total).toBe(65000)
   })
 
   it('[TC-495-08] sans `mode`, l’historique répond comme avant', async () => {

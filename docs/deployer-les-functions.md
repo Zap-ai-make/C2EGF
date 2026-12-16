@@ -791,7 +791,8 @@ bloqué. Aucune function nouvelle : c'est un mode de `listClientHistory`.
    Si la commande propose de SUPPRIMER des index, répondre non et s'arrêter :
    `firestore.indexes.json` ne doit qu'en ajouter un. Attendre qu'il soit
    « Activé » (console Firebase → Firestore → Index → Exemptions d'index
-   uniques). Sans lui, la requête est refusée et l'écran dit « non vérifiés ».
+   uniques). Sans lui, la requête est refusée et l'écran dit « Les crédits de
+   ce client n'ont pas pu être vérifiés. »
 2. **La function** (guillemets autour de `--only`, §1 ; découverte à 120 s,
    §2), les deux régions comme aujourd'hui :
    ```powershell
@@ -801,12 +802,13 @@ bloqué. Aucune function nouvelle : c'est un mode de `listClientHistory`.
 3. **Le front**, puis recharger les postes.
 
 L'ordre est sans danger : un front arrivé avant la function ou l'index affiche
-« Crédits du réseau non vérifiés. » sous la fiche, et la caisse marche comme
-avant. Essai : désigner un agent qui a une non terminée de dépôt dans une
-autre boutique ; l'encadré orange donne la boutique et le reste.
+« Les crédits de ce client n'ont pas pu être vérifiés. » sous la fiche, et la
+caisse marche comme avant. Hors ligne, rien ne s'affiche. Essai : désigner un
+agent qui a une non terminée de dépôt dans une autre boutique ; l'encadré
+orange donne la boutique et le reste.
 
 Coût : ~3 lectures par client désigné (profil, boutique active, la requête),
-gardées une minute par poste.
+gardées une minute par poste (docs/rester-dans-le-quota-gratuit.md §A6).
 
 ---
 

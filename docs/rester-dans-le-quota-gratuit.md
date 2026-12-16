@@ -428,6 +428,22 @@ relit `stores` comme avant.
 - La taxe des règles est de 1 à 2 lectures par requête.
 - Les 12 agrégations de `chiffreAffaires` coûtent une poignée de lectures.
 
+### A6. Le crédit dans le réseau (2026-12-16) — un poste nouveau, borné
+
+Spec : `docs/superpowers/specs/2026-12-15-credits-reseau-design.md`. Quand la
+caissière désigne un client, le formulaire de transaction demande au mode
+`credits` de `listClientHistory` s'il a un dépôt non terminé ailleurs.
+
+- **Par client désigné : ~3 lectures** — le profil, la boutique active, puis
+  UNE requête `OR` sur `drafts` (1 lecture si elle ne trouve rien, sinon une
+  par non terminée trouvée, retraits compris). `stores` n'est pas lu.
+- **Pour le réseau : ~4 500 par jour** pour ~1 500 opérations, soit ~9 % du
+  quota, ~55 par boutique.
+- **Ce qui le borne** : une pause de 400 ms avant l'appel, une mémoire d'une
+  minute par poste, aucun appel hors ligne, ni pour un nom tapé, ni en
+  modification. Écartée pour son coût : une copie des crédits du réseau sur
+  chaque appareil (~10 000 à 15 000 lectures par jour).
+
 ### Ce que ça donne
 
 | Ouverture d'une session boutique | Lectures |
