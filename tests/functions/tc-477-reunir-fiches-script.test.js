@@ -11,13 +11,15 @@
 
 import { beforeAll, afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { initializeApp, getApps, deleteApp } from 'firebase-admin/app'
 import { getFirestore, Timestamp } from 'firebase-admin/firestore'
 import { COLLECTION_ANNUAIRE, DOC_ETAT, construireTranches } from '../../functions/src/clients/annuaireClients.js'
 import { COLLECTION_LIAISONS } from '../../functions/src/oxygen/genererCodeLiaison.js'
+import { departsDuJournal } from '../../functions/src/clients/journalSims.js'
+import { simsDe } from '../../functions/src/clients/simsFiche.js'
 
 let app
 let db
@@ -124,5 +126,125 @@ describe('TC-477 — le rapport', () => {
     expect(code).toBe(1)
     expect(sortie).toContain('Annuaire incomplet')
     expect(lire('groupes.csv')).toBeNull()
+  }, 120_000)
+})
+
+/** Écrit « oui » dans `valider` sur la ligne gardée de ces fiches, comme l'utilisateur dans Excel. */
+function valider(dossier, ...gardees) {
+  const fichier = path.join(dossier, 'groupes.csv')
+  const lignes = readFileSync(fichier, 'utf8').split('\r\n')
+  writeFileSync(fichier, lignes.map((l) => (gardees.some((id) => l.includes(`;${id};oui;`)) ? `${l}oui` : l)).join('\r\n'))
+}
+const fusionner = (dossier) => lancer('--execute', `--rapport=${dossier}`)
+const lireFiche = (id) => db.doc(`globalClients/${id}`).get()
+
+describe('TC-477 — la fusion', () => {
+  it('[TC-477-05] un groupe validé : une fiche reste, chaque SIM avec sa boutique et sa date ; le journal dit le départ', async () => {
+    const r = rapport()
+    valider(r.dossier, 'f1')
+    const { code, sortie } = fusionner(r.dossier)
+    expect(code, sortie).toBe(0)
+    expect(sortie).toMatch(/Fusionnés : 1 · sautés : 0 · abandonnés : 0 · déjà faits : 0/)
+    expect((await lireFiche('f2')).exists).toBe(false)
+    const f1 = (await lireFiche('f1')).data()
+    expect(simsDe(f1).map((s) => [s.codeAgent, s.registeredStoreId, s.dateAjout])).toEqual([
+      ['4082157', 'store-a', '01/10/2026'],
+      ['4082311', 'store-b', '01/10/2026'],
+    ])
+    expect(f1.identifiantsAgent).toEqual(['4082157', '4082311'])
+    expect(f1.anciennesFiches).toEqual(['f2'])
+    expect((await departsDuJournal(db, 'f2')).map((d) => d.avant.codeAgent)).toEqual(['4082311'])
+    // Le groupe non validé n'a pas bougé.
+    expect((await lireFiche('f3')).exists).toBe(true)
+    expect((await lireFiche('f4')).exists).toBe(true)
+  }, 180_000)
+
+  it('[TC-477-06] un groupe bloqué, même validé, n’est pas fusionné', async () => {
+    await db.doc(`${COLLECTION_LIAISONS}/l2`).set({ clientId: 'f2', compteOxygen: 'cpt-2', finLe: null })
+    const r = rapport()
+    valider(r.dossier, 'f1')
+    const { code, sortie } = fusionner(r.dossier)
+    expect(code, sortie).toBe(0)
+    expect(sortie).toMatch(/bloqué/)
+    expect(sortie).toMatch(/Fusionnés : 0/)
+    expect((await lireFiche('f2')).exists).toBe(true)
+    expect((await lireFiche('f1')).data().sims).toBeUndefined()
+  }, 180_000)
+
+  it('[TC-477-07] une fiche modifiée depuis le rapport : le groupe est sauté, rien n’est écrit (Review Focus 2)', async () => {
+    const r = rapport()
+    valider(r.dossier, 'f1')
+    await db.doc('globalClients/f2').update({ numeroAgent: '70998877' })
+    const { code, sortie } = fusionner(r.dossier)
+    expect(code, sortie).toBe(0)
+    expect(sortie).toMatch(/sautés : 1/)
+    expect(sortie).toMatch(/a changé depuis le rapport/)
+    expect((await lireFiche('f2')).exists).toBe(true)
+    expect((await lireFiche('f1')).data().sims).toBeUndefined()
+    expect(await compter('journalSims')).toBe(0)
+  }, 180_000)
+
+  it('[TC-477-08] une demande d’agent en attente sur une fiche à supprimer : sauté', async () => {
+    const r = rapport()
+    valider(r.dossier, 'f1')
+    await db.doc('clients/store-a/demandesAgent/dm1').set({ clientId: 'f2', etat: 'en_attente' })
+    const { sortie } = fusionner(r.dossier)
+    expect(sortie).toMatch(/sautés : 1/)
+    expect(sortie).toMatch(/demande d’agent en attente/)
+    expect((await lireFiche('f2')).exists).toBe(true)
+  }, 180_000)
+
+  it('[TC-477-09] une SIM du groupe aussi portée par une fiche hors du groupe : abandonné, rien n’est écrit', async () => {
+    const r = rapport()
+    valider(r.dossier, 'f1')
+    await db.doc('globalClients/f11').set(ancienne('AUTRE', 'Personne', '4082311'))
+    const { sortie } = fusionner(r.dossier)
+    expect(sortie).toMatch(/abandonnés : 1/)
+    expect((await lireFiche('f2')).exists).toBe(true)
+    expect(await compter('journalSims')).toBe(0)
+  }, 180_000)
+
+  it('[TC-477-10] relancée : « déjà fait », le journal ne bouge pas (Review Focus 3)', async () => {
+    const r = rapport()
+    valider(r.dossier, 'f1')
+    expect(fusionner(r.dossier).code).toBe(0)
+    const journal = await compter('journalSims')
+    const { code, sortie } = fusionner(r.dossier)
+    expect(code, sortie).toBe(0)
+    expect(sortie).toMatch(/Fusionnés : 0 · sautés : 0 · abandonnés : 0 · déjà faits : 1/)
+    expect(await compter('journalSims')).toBe(journal)
+  }, 240_000)
+
+  it('[TC-477-11] la copie des fiches du groupe est écrite avant, telle qu’avant', async () => {
+    const r = rapport()
+    valider(r.dossier, 'f1')
+    expect(fusionner(r.dossier).code).toBe(0)
+    const copies = readdirSync(r.dossier).filter((n) => /^copie-.*\.ndjson$/.test(n))
+    expect(copies).toHaveLength(1)
+    const lignes = readFileSync(path.join(r.dossier, copies[0]), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+    expect(lignes.map((l) => l.path).sort()).toEqual(['globalClients/f1', 'globalClients/f2'])
+    expect(lignes.find((l) => l.path === 'globalClients/f2').data).toMatchObject({ nom: 'TRAORE', codeAgent: '4082311', registeredStoreId: 'store-b' })
+    const fusion = readFileSync(path.join(r.dossier, 'fusion.ndjson'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+    expect(fusion).toEqual([expect.objectContaining({ gardeeId: 'f1', supprimees: ['f2'], copie: copies[0] })])
+  }, 180_000)
+
+  // ⚠ Ces deux cas nomment la production sans rien pouvoir y faire : aucun
+  //   identifiant, l'émulateur de test dans l'environnement, et le refus tombe
+  //   avant toute lecture.
+  it('[TC-477-12] la production : sans sa variable, refusée en la nommant ; avec un émulateur dans le shell, refusée', () => {
+    const versLaProduction = (...options) => {
+      const env = { ...process.env, GCLOUD_PROJECT: 'c2egf-b0b5a' }
+      delete env.GOOGLE_APPLICATION_CREDENTIALS
+      delete env.AKAYIS_ALLOW_REUNION
+      const r = spawnSync(process.execPath, ['scripts/reunirFiches.mjs', ...options], { env, encoding: 'utf8', timeout: 60_000 })
+      return { code: r.status, sortie: `${r.stdout}${r.stderr}` }
+    }
+    const sansVariable = versLaProduction('--execute', '--allow-production', '--rapport=x')
+    expect(sansVariable.code).toBe(1)
+    expect(sansVariable.sortie).toContain("AKAYIS_ALLOW_REUNION='true'")
+    const avecEmulateur = versLaProduction()
+    expect(avecEmulateur.code).toBe(1)
+    expect(avecEmulateur.sortie).toContain('FIRESTORE_EMULATOR_HOST')
+    expect(avecEmulateur.sortie).not.toContain('Groupes :')
   }, 120_000)
 })

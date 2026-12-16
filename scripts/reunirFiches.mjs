@@ -28,20 +28,43 @@
  *   3. AKAYIS_ALLOW_REUNION='true', propre à cette opération
  *   4. le projectId tapé au clavier, sur un vrai terminal
  *
+ * LA FUSION, GROUPE PAR GROUPE
+ * ────────────────────────────
+ *   · un groupe validé mais bloqué au rapport n'est pas fusionné ;
+ *   · un groupe dont une fiche a changé depuis le rapport, ou qui a une
+ *     demande d'agent en attente sur une fiche à supprimer, est SAUTÉ : il faut
+ *     refaire le rapport ;
+ *   · la copie de toutes les fiches des groupes retenus est écrite, relue et
+ *     comparée AVANT la première écriture ; un écart abandonne tout ;
+ *   · puis une transaction par groupe. Une SIM aussi portée par une fiche hors
+ *     du groupe l'ABANDONNE, sans rien écrire ;
+ *   · le journal des SIM garde, pour chaque SIM, la trace d'un déplacement :
+ *     Oxygen et l'historique d'une SIM la lisent comme celle de « Déplacer ».
+ *     Un document par groupe (`reunion-<lot>-<groupe>`) dit qu'il est fait :
+ *     relancée, la fusion ne le refait pas.
+ *
  * Usage :
- *   node scripts/reunirFiches.mjs                       le rapport
- *   node scripts/reunirFiches.mjs --sortie=<dossier>    le rapport, ailleurs
+ *   node scripts/reunirFiches.mjs                                le rapport
+ *   node scripts/reunirFiches.mjs --sortie=<dossier>             le rapport, ailleurs
+ *   node scripts/reunirFiches.mjs --rapport=<dossier>            ce que ferait la fusion
+ *   node scripts/reunirFiches.mjs --rapport=<dossier> --execute --allow-production
  */
 
 import { initializeApp, cert, applicationDefault } from 'firebase-admin/app'
-import { getFirestore } from 'firebase-admin/firestore'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { getFirestore, Timestamp } from 'firebase-admin/firestore'
+import { randomBytes } from 'node:crypto'
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { resolveResetProject, PRODUCTION_PROJECT_ID } from './lib/assertResetProject.mjs'
 import { echouerAvecAide } from './lib/aideIdentifiants.mjs'
+import { NdjsonWriter, readNdjson, serializeValue } from './lib/firestoreBackup.mjs'
 import { COLLECTION_ANNUAIRE, DOC_ETAT } from '../functions/src/clients/annuaireClients.js'
+import { COLLECTION_JOURNAL_SIMS } from '../functions/src/clients/journalSims.js'
+import { identifiantsAgentDe } from '../functions/src/clients/simsFiche.js'
+import { COLLECTION_DEMANDES, ETATS_DEMANDE } from '../functions/src/oxygen/demande.js'
 import {
-  analyserGroupe, clesDeRemplissage, ecartesCsv, empreinteFiche, grouperPersonnes, rapportCsv,
+  analyserGroupe, clesDeRemplissage, ecartesCsv, empreinteFiche, groupesValides, grouperPersonnes, rapportCsv,
+  reunirGroupe,
 } from './lib/reunionFiches.mjs'
 
 /** Celle de `functions/src/oxygen/genererCodeLiaison.js` ; TC-477 l'importe de là pour s'en assurer. */
@@ -55,6 +78,7 @@ const option = (nom) => {
 const execute = argv.includes('--execute')
 const allowProductionFlag = argv.includes('--allow-production')
 const sortie = option('sortie')
+const dossierRapport = option('rapport')
 
 const echouer = (message) => {
   console.error('')
@@ -226,4 +250,218 @@ async function faireLeRapport() {
   console.log('À faire : ouvrir groupes.csv, écrire « oui » dans « valider » sur la ligne gardée des groupes à réunir.')
 }
 
-await faireLeRapport()
+// ─── La fusion ───────────────────────────────────────────────────────────────
+
+/** Un groupe sauté : rien n'est écrit, il faut refaire le rapport. */
+class Saut extends Error {}
+/** Un groupe abandonné dans sa transaction : rien n'est écrit. */
+class Abandon extends Error {}
+
+const chiffres = (valeur) => String(valeur ?? '').replace(/\D/g, '')
+const journalSims = (id) => db.collection(COLLECTION_JOURNAL_SIMS).doc(id)
+const marqueDuGroupe = (lot, groupeId) => journalSims(`reunion-${lot}-${groupeId}`)
+
+/**
+ * Les boutiques : leurs fiches `stores`, plus les dossiers `clients/{id}` sans
+ * fiche (comme `effacerCodesTransfert.mjs`) — une demande peut y dormir.
+ */
+async function boutiquesConnues() {
+  const [stores, dossiers] = await Promise.all([db.collection('stores').get(), db.collection('clients').listDocuments()])
+  return [...new Set([...stores.docs.map((d) => d.id), ...dossiers.map((d) => d.id)])]
+}
+
+/**
+ * Les fiches qui ont une demande d'agent en attente, une requête par boutique.
+ *
+ * ⚠ UNE FICHE À SUPPRIMER NE DOIT EN AVOIR AUCUNE : à l'acceptation, la caisse
+ *   relit la fiche de la demande, qui n'existerait plus (spec du 4 décembre).
+ */
+async function fichesAvecDemandeEnAttente() {
+  const fiches = new Set()
+  await parPaquets(await boutiquesConnues(), 10, async (storeId) => {
+    const snap = await db.collection(`clients/${storeId}/${COLLECTION_DEMANDES}`).where('etat', '==', ETATS_DEMANDE.EN_ATTENTE).get()
+    for (const doc of snap.docs) if (doc.data().clientId) fiches.add(doc.data().clientId)
+  })
+  return fiches
+}
+
+/** Les fiches du groupe, telles qu'en base, si aucune n'a changé depuis le rapport. */
+function fichesInchangees(groupe, snaps) {
+  return snaps.map((snap, i) => {
+    if (!snap.exists) throw new Saut(`${groupe.fiches[i].id} a été supprimée depuis le rapport`)
+    const fiche = { id: snap.id, ...snap.data() }
+    if (empreinteFiche(fiche) !== groupe.fiches[i].empreinte) throw new Saut(`${snap.id} a changé depuis le rapport`)
+    return fiche
+  })
+}
+
+/**
+ * Une SIM réunie ne doit être portée par aucune fiche hors du groupe : les
+ * quatre chemins de `refuserDoublons` (`commandeSim.js`).
+ */
+async function refuserHorsDuGroupe(t, deplacements, idsDuGroupe) {
+  const fiches = db.collection('globalClients')
+  for (const { apres } of deplacements) {
+    for (const valeur of [apres.codeAgent, apres.numeroAgent].filter(Boolean)) {
+      const requetes = ['codeAgent', 'numeroAgent', 'orange'].map((champ) => fiches.where(champ, '==', valeur).limit(3))
+      requetes.push(fiches.where('identifiantsAgent', 'array-contains', chiffres(valeur)).limit(3))
+      const docs = (await Promise.all(requetes.map((r) => t.get(r)))).flatMap((s) => s.docs)
+      const autre = docs.find((doc) => !idsDuGroupe.includes(doc.id))
+      if (autre) throw new Abandon(`la SIM ${valeur} est aussi sur la fiche ${autre.id}, hors du groupe`)
+    }
+  }
+}
+
+/**
+ * La copie de toutes les fiches des groupes retenus, écrite puis RELUE depuis
+ * le disque et comparée, avant la première écriture en base. Un fichier par
+ * lancement : une relance n'efface jamais la copie d'avant une fusion faite.
+ */
+async function ecrireLaCopie(dossier, prets) {
+  const nom = `copie-${horodatage()}.ndjson`
+  const fichier = path.join(dossier, nom)
+  const ecrivain = new NdjsonWriter(fichier)
+  const attendu = []
+  for (const { fiches } of prets) {
+    for (const { id, ...donnees } of fiches) {
+      await ecrivain.writeDoc(`globalClients/${id}`, donnees)
+      attendu.push(JSON.stringify({ path: `globalClients/${id}`, data: serializeValue(donnees) }))
+    }
+  }
+  await ecrivain.close()
+  const relues = (await readNdjson(fichier)).map((ligne) => JSON.stringify(ligne))
+  if (relues.length !== attendu.length || relues.some((ligne, i) => ligne !== attendu[i])) {
+    echouer(`ABANDON : la copie relue (${fichier}) ne correspond pas aux fiches lues. Aucune écriture effectuée.`)
+  }
+  console.log(`Copie  : ${fichier} (${attendu.length} fiches, relue et vérifiée)`)
+  return nom
+}
+
+/**
+ * Un groupe, dans une transaction : relire, réunir en mémoire, refuser une SIM
+ * portée hors du groupe, puis supprimer, écrire la gardée et le journal.
+ *
+ * @returns {Promise<'deja' | {empreinte: string, supprimees: string[], journal: string[]}>}
+ */
+function fusionnerUnGroupe(lot, groupe) {
+  const marque = marqueDuGroupe(lot, groupe.id)
+  return db.runTransaction(async (t) => {
+    if ((await t.get(marque)).exists) return 'deja'
+    const fiches = fichesInchangees(groupe, await t.getAll(...groupe.fiches.map((f) => db.doc(`globalClients/${f.id}`))))
+    let reunion
+    try {
+      reunion = reunirGroupe(fiches, groupe.gardeeId, { nouvelId: () => `r${randomBytes(6).toString('hex')}` })
+    } catch (erreur) {
+      throw new Abandon(erreur.message)
+    }
+    await refuserHorsDuGroupe(t, reunion.deplacements, groupe.fiches.map((f) => f.id))
+
+    const heure = Timestamp.now()
+    const donneesDe = (id) => {
+      const { id: _id, ...donnees } = fiches.find((f) => f.id === id)
+      return donnees
+    }
+    const commun = { motif: 'reunion', lot, uid: 'script', role: 'script', heure }
+
+    for (const id of reunion.supprimees) t.delete(db.doc(`globalClients/${id}`))
+    t.set(db.doc(`globalClients/${groupe.gardeeId}`), { ...reunion.gardee, updatedAt: heure })
+    const journal = reunion.deplacements.map((d, rang) => {
+      const id = `reunion-${lot}-${groupe.id}-${rang}`
+      t.set(journalSims(id), {
+        commandeId: id,
+        action: 'deplacer',
+        clientId: groupe.gardeeId,
+        sourceId: d.sourceId,
+        simId: d.simId,
+        sourceSimId: d.sourceSimId,
+        avant: d.avant,
+        apres: d.apres,
+        identifiants: identifiantsAgentDe([d.avant, d.apres]),
+        ...(d.derniere ? { ficheSupprimee: donneesDe(d.sourceId) } : {}),
+        storeId: d.avant.registeredStoreId,
+        storeName: d.avant.registeredStoreName,
+        ...commun,
+        resultat: { success: true, clientId: groupe.gardeeId, simId: d.simId, sourceId: d.sourceId, sourceSupprimee: d.derniere },
+      })
+      return id
+    })
+    t.set(marque, {
+      commandeId: marque.id,
+      action: 'reunir',
+      clientId: groupe.gardeeId,
+      supprimees: reunion.supprimees,
+      fichesSansSim: reunion.sansSim.map((id) => ({ id, ficheSupprimee: donneesDe(id) })),
+      numerosEnTrop: reunion.numerosEnTrop,
+      ...commun,
+      resultat: { success: true, clientId: groupe.gardeeId, supprimees: reunion.supprimees },
+    })
+    return { empreinte: empreinteFiche(reunion.gardee), supprimees: reunion.supprimees, journal: [...journal, marque.id] }
+  })
+}
+
+async function reunirLesGroupesValides(dossier) {
+  const lot = path.basename(path.resolve(dossier))
+  const groupes = JSON.parse(await readFile(path.join(dossier, 'groupes.json'), 'utf8'))
+  const valides = groupesValides(await readFile(path.join(dossier, 'groupes.csv'), 'utf8'))
+  const choisis = groupes.filter((g) => valides.has(g.id))
+  const candidats = choisis.filter((g) => !g.bloque)
+  const bilan = { fusionnes: 0, sautes: [], abandonnes: [], dejaFaits: 0 }
+
+  console.log(`Mode   : ${execute ? '⚠ EXECUTE — les groupes validés vont être réunis' : 'aperçu de la fusion (aucune écriture)'}`)
+  console.log(`Validés : ${choisis.length} (dont ${choisis.length - candidats.length} bloqués)`)
+  for (const g of choisis.filter((g) => g.bloque)) console.log(`  ${g.id} : bloqué au rapport, non fusionné`)
+
+  const enAttente = await fichesAvecDemandeEnAttente()
+  const prets = []
+  for (const groupe of candidats) {
+    if ((await marqueDuGroupe(lot, groupe.id).get()).exists) {
+      bilan.dejaFaits += 1
+      continue
+    }
+    try {
+      const fiches = fichesInchangees(groupe, await db.getAll(...groupe.fiches.map((f) => db.doc(`globalClients/${f.id}`))))
+      const aSupprimer = fiches.filter((f) => f.id !== groupe.gardeeId)
+      const enDemande = aSupprimer.find((f) => enAttente.has(f.id))
+      if (enDemande) throw new Saut(`demande d’agent en attente sur ${enDemande.id}`)
+      for (const f of aSupprimer) {
+        // `delete()` ne supprime pas les sous-collections : elles survivraient,
+        // invisibles, à leur fiche (purge d'octobre).
+        if ((await db.doc(`globalClients/${f.id}`).listCollections()).length > 0) throw new Saut(`${f.id} porte des sous-collections`)
+      }
+      prets.push({ groupe, fiches })
+    } catch (erreur) {
+      if (!(erreur instanceof Saut)) throw erreur
+      bilan.sautes.push([groupe.id, erreur.message])
+    }
+  }
+
+  if (execute && prets.length > 0) {
+    const copie = await ecrireLaCopie(dossier, prets)
+    for (const { groupe } of prets) {
+      try {
+        const fait = await fusionnerUnGroupe(lot, groupe)
+        if (fait === 'deja') {
+          bilan.dejaFaits += 1
+          continue
+        }
+        await appendFile(path.join(dossier, 'fusion.ndjson'), `${JSON.stringify({
+          groupe: groupe.id, gardeeId: groupe.gardeeId, ...fait, copie,
+        })}\n`, 'utf8')
+        bilan.fusionnes += 1
+      } catch (erreur) {
+        if (erreur instanceof Saut) bilan.sautes.push([groupe.id, erreur.message])
+        else if (erreur instanceof Abandon || erreur?.code === 'TROP_DE_SIM' || erreur?.code === 'SIM_INVALIDE') bilan.abandonnes.push([groupe.id, erreur.message])
+        else throw erreur
+      }
+    }
+  }
+
+  if (!execute) console.log(`Prêts à fusionner : ${prets.length}`)
+  console.log(`Fusionnés : ${bilan.fusionnes} · sautés : ${bilan.sautes.length} · abandonnés : ${bilan.abandonnes.length} · déjà faits : ${bilan.dejaFaits}`)
+  for (const [id, raison] of bilan.sautes) console.log(`  ${id} sauté : ${raison}`)
+  for (const [id, raison] of bilan.abandonnes) console.log(`  ${id} abandonné : ${raison}`)
+}
+
+if (dossierRapport) await reunirLesGroupesValides(dossierRapport)
+else if (execute) echouer('--execute demande --rapport=<dossier> : le dossier du rapport validé.')
+else await faireLeRapport()
