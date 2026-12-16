@@ -205,7 +205,7 @@ describe('TC-448 — prendre la SIM, puis continuer de remplir', () => {
 // SIM dans cette fiche » se confirme quand l'autre fiche va disparaître —
 // la même règle que la décision n° 1 du 14 décembre.
 describe('TC-448 — la confirmation à la création', () => {
-  it('[TC-448-19] la dernière SIM de l’autre fiche : le clic demande confirmation, ne prend rien, le focus va sur « Annuler le déplacement »', () => {
+  it('[TC-448-25] la dernière SIM de l’autre fiche : le clic demande confirmation, ne prend rien, le focus va sur « Annuler le déplacement »', () => {
     afficher()
     taper('Code agent', '3981120')
     fireEvent.click(screen.getByRole('button', { name: BOUTON }))
@@ -214,7 +214,7 @@ describe('TC-448 — la confirmation à la création', () => {
     expect(screen.queryByText(/sera supprimée à l’enregistrement/)).toBeNull()
   })
 
-  it('[TC-448-20] « Annuler le déplacement », ou Échap : rien n’est pris, le focus revient au bouton', () => {
+  it('[TC-448-26] « Annuler le déplacement », ou Échap : rien n’est pris, le focus revient au bouton', () => {
     afficher()
     taper('Code agent', '3981120')
     fireEvent.click(screen.getByRole('button', { name: BOUTON }))
@@ -229,11 +229,51 @@ describe('TC-448 — la confirmation à la création', () => {
     expect(screen.queryByText(/sera supprimée à l’enregistrement/)).toBeNull()
   })
 
-  it('[TC-448-21] une SIM qui n’est pas la dernière se prend d’un clic, sans question', () => {
+  it('[TC-448-27] une SIM qui n’est pas la dernière se prend d’un clic, sans question', () => {
     afficher()
     taper('Code agent', '4082311')
     fireEvent.click(screen.getByRole('button', { name: BOUTON }))
     expect(screen.queryByRole('group', { name: 'Confirmer le déplacement' })).toBeNull()
+  })
+
+  // Relecture du lot E4, mineur 3 : un chiffre effacé puis retapé ne rouvre pas
+  // la question, qui prendrait le focus en pleine frappe.
+  it('[TC-448-28] le code changé puis retapé : la question ne revient pas, le focus reste dans le champ', () => {
+    afficher()
+    taper('Code agent', '3981120')
+    fireEvent.click(screen.getByRole('button', { name: BOUTON }))
+    const champ = screen.getByLabelText('Code agent')
+    champ.focus()
+    taper('Code agent', '398112')
+    expect(screen.queryByRole('group', { name: 'Confirmer le déplacement' })).toBeNull()
+    taper('Code agent', '3981120')
+    expect(screen.queryByRole('group', { name: 'Confirmer le déplacement' })).toBeNull()
+    expect(screen.getByRole('button', { name: BOUTON })).toBeInTheDocument()
+    expect(champ).toHaveFocus()
+  })
+
+  // Relecture du lot E4, mineur 8 : Échap dans la vraie fenêtre « Ajouter un
+  // client » annule la question sans fermer la fenêtre.
+  it('[TC-448-29] dans la fenêtre « Ajouter un client », Échap annule la question et la fenêtre reste ouverte', () => {
+    render(<MemoryRouter>{avecContextes(<Clients />)}</MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter un client' }))
+    taper('Code agent', '3981120')
+    fireEvent.click(screen.getByRole('button', { name: BOUTON }))
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Annuler le déplacement' }), { key: 'Escape' })
+    expect(screen.queryByRole('group', { name: 'Confirmer le déplacement' })).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Ajouter un client' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: BOUTON })).toHaveFocus()
+  })
+
+  // Relecture du lot E4 (non tranché) : dans la zone d'alerte, la question
+  // serait relue avec toute l'alerte, puis encore une fois avec le focus.
+  it('[TC-448-30] la question n’est pas dans la zone d’alerte : elle n’est lue qu’une fois', () => {
+    afficher()
+    taper('Code agent', '3981120')
+    fireEvent.click(screen.getByRole('button', { name: BOUTON }))
+    const groupe = screen.getByRole('group', { name: 'Confirmer le déplacement' })
+    expect(groupe.closest('[role="alert"]')).toBeNull()
+    expect(screen.getByLabelText('Code agent')).not.toHaveAccessibleDescription(/Déplacer quand même/)
   })
 })
 

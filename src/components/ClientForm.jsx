@@ -454,6 +454,9 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
    */
   const clePorteur = porteur ? `${porteur.fiche.id}:${porteur.sim.id}` : null
   const [confirmerPour, setConfirmerPour] = useState(null)
+  // Un code changé ferme la question pour de bon : retapé, il ne la rouvre pas
+  // en pleine frappe (relecture du lot E4, mineur 3).
+  useEffect(() => { setConfirmerPour(null) }, [clePorteur])
   const confirmationOuverte = confirmerPour !== null && confirmerPour === clePorteur
   const idQuestionPrise = useId()
   const annulerPriseRef = useRef(null)
@@ -669,46 +672,46 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
             )}
           </div>
         ) : doublonBloquant && (
-          <div
-            id="client-doublon-agent"
-            role="alert"
-            className={`${embedded ? 'md:col-span-2' : ''} rounded border border-warn/40 bg-warn-soft p-3`}
-          >
-            <p className="text-sm font-semibold text-gray-900">
-              {messageFicheExistante(doublonBloquant.existant, storeIdCourant, doublonBloquant.sorte, { creation: !ficheCible })}
-            </p>
-            <p className="mt-1 text-sm text-gray-700">
-              {ligneIdentite(doublonBloquant.existant, doublonBloquant.sim)}
-            </p>
-            {/* Seulement quand le déplacement est proposé (relecture du plan 9, I-1) :
-                sur la fiche de la personne choisie, rien ne serait supprimé. */}
-            {deplacable && porteur.derniere && !confirmationOuverte && (
-              <p className="mt-1 text-sm text-gray-700">La fiche de {nomDeFiche(porteur.fiche)} sera supprimée.</p>
-            )}
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              {onOuvrirFiche ? (
-                <button
-                  type="button"
-                  onClick={() => onOuvrirFiche(doublonBloquant.existant, doublonBloquant.sim)}
-                  className="rounded bg-brand-500 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
-                >
-                  Ouvrir sa fiche pour la modifier
-                </button>
-              ) : (
-                <p className="text-sm text-gray-700">
-                  Ouvrir sa fiche depuis la liste des clients pour la modifier.
-                </p>
+          <div className={`${embedded ? 'md:col-span-2' : ''} rounded border border-warn/40 bg-warn-soft p-3`}>
+            {/* La question est hors de l'alerte : dedans, elle serait relue avec
+                toute l'alerte, puis encore avec le focus (relecture du lot E4). */}
+            <div id="client-doublon-agent" role="alert">
+              <p className="text-sm font-semibold text-gray-900">
+                {messageFicheExistante(doublonBloquant.existant, storeIdCourant, doublonBloquant.sorte, { creation: !ficheCible })}
+              </p>
+              <p className="mt-1 text-sm text-gray-700">
+                {ligneIdentite(doublonBloquant.existant, doublonBloquant.sim)}
+              </p>
+              {/* Seulement quand le déplacement est proposé (relecture du plan 9, I-1) :
+                  sur la fiche de la personne choisie, rien ne serait supprimé. */}
+              {deplacable && porteur.derniere && !confirmationOuverte && (
+                <p className="mt-1 text-sm text-gray-700">La fiche de {nomDeFiche(porteur.fiche)} sera supprimée.</p>
               )}
-              {deplacable && !confirmationOuverte && (
-                <button
-                  ref={boutonPriseRef}
-                  type="button"
-                  onClick={demanderPrise}
-                  className="rounded border border-brand-500 px-4 py-1.5 text-sm font-medium text-brand-500 hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
-                >
-                  Déplacer la SIM dans cette fiche
-                </button>
-              )}
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {onOuvrirFiche ? (
+                  <button
+                    type="button"
+                    onClick={() => onOuvrirFiche(doublonBloquant.existant, doublonBloquant.sim)}
+                    className="rounded bg-brand-500 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                  >
+                    Ouvrir sa fiche pour la modifier
+                  </button>
+                ) : (
+                  <p className="text-sm text-gray-700">
+                    Ouvrir sa fiche depuis la liste des clients pour la modifier.
+                  </p>
+                )}
+                {deplacable && !confirmationOuverte && (
+                  <button
+                    ref={boutonPriseRef}
+                    type="button"
+                    onClick={demanderPrise}
+                    className="rounded border border-brand-500 px-4 py-1.5 text-sm font-medium text-brand-500 hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                  >
+                    Déplacer la SIM dans cette fiche
+                  </button>
+                )}
+              </div>
             </div>
             {deplacable && confirmationOuverte && (
               <div
