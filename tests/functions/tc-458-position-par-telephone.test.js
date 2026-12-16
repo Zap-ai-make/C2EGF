@@ -21,7 +21,7 @@ import { describe, it, beforeAll, afterAll, beforeEach, expect } from 'vitest'
 import { initializeApp, getApps, deleteApp } from 'firebase-admin/app'
 import { getFirestore, Timestamp } from 'firebase-admin/firestore'
 import {
-  COLLECTION_JETONS_POSITION, DUREE_JETON_MS, positionParTelephoneHandler,
+  COLLECTION_JETONS_POSITION, DUREE_JETON_MS, creerLimiteurDepots, positionParTelephoneHandler,
 } from '../../functions/src/boutiques/positionParTelephone.js'
 
 let app
@@ -40,9 +40,13 @@ const T0 = Date.UTC(2026, 11, 13, 9, 0)
 let maintenantMs = T0
 const ALEA = Buffer.from('0123456789abcdef')
 const JETON = ALEA.toString('base64url')
+// Un limiteur par test (relecture du lot E4, mineur 8) : celui du module,
+// partagé avec une horloge figée, comptait les dépôts de tout le fichier. La
+// limite elle-même est testée dans TC-473.
+let limiteur = creerLimiteurDepots()
 const appel = (uid, data) => positionParTelephoneHandler(
   { auth: uid ? { uid } : null, data },
-  { db, Timestamp, maintenant: () => maintenantMs, aleatoire: () => ALEA },
+  { db, Timestamp, maintenant: () => maintenantMs, aleatoire: () => ALEA, limiteur },
 )
 const echec = (promesse) => promesse.then(() => null, (e) => e)
 const jeton = async () => (await db.doc(`${COLLECTION_JETONS_POSITION}/${JETON}`).get()).data()
@@ -51,6 +55,7 @@ const ICI = { lat: 12.371431, lng: -1.519712, precisionM: 8 }
 
 beforeEach(async () => {
   maintenantMs = T0
+  limiteur = creerLimiteurDepots()
   await fetch(`http://${HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: 'DELETE' })
   await Promise.all([
     db.doc('users/u-admin').set({ role: 'store_admin', active: true, storeId: 'store-a', name: 'Awa' }),

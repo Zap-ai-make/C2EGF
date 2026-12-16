@@ -685,3 +685,26 @@ describe('TC-377-SEC22 — le code secret, par une boutique désactivée depuis'
     expect((await db.doc('codesLiaisonOxygen/f-awa').get()).get('utiliseLe')).toBeNull()
   })
 })
+
+// Relecture du lot E4, mineur 8 : le rejeu passe AVANT la relecture de la
+// boutique. Oxygen, qui retente après une réponse perdue, reçoit la même
+// réponse, même si la boutique a été désactivée entre-temps.
+describe('TC-377-SEC22 — le rejeu d’un code déjà utilisé, la boutique désactivée depuis', () => {
+  it('[TC-377-SEC22-03] relier rejoué : la même réponse, pas « code_annule »', async () => {
+    const { code } = await generer('u-a', 'f-awa')
+    const premiere = await relier('1234567', code)
+    expect(premiere).toMatchObject({ prenomAgent: 'Awa', nomAgent: 'OUEDRAOGO' })
+    await db.doc('stores/store-a').update({ active: false })
+    expect(await relier('1234567', code)).toEqual(premiere)
+    expect(await actives()).toHaveLength(1)
+  })
+
+  it('[TC-377-SEC22-04] le code secret rejoué : la même réponse, pas « code_annule »', async () => {
+    await relier('1234567', (await generer('u-a', 'f-awa')).code, 'cpt-1')
+    const { code } = await generer('u-a', 'f-awa')
+    const consommer = async () => (await demander({ action: 'consommerPourCodeSecret', distributeurId: 'c2egf', code, compteOxygen: 'cpt-1' })).corps
+    expect(await consommer()).toEqual({ ok: true })
+    await db.doc('stores/store-a').update({ active: false })
+    expect(await consommer()).toEqual({ ok: true })
+  })
+})

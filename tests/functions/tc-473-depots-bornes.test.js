@@ -46,4 +46,13 @@ describe('TC-473 — le volume de `deposer`', () => {
     expect(await deposer()).toBe('ok')
     expect(transactions()).toBe(1)
   })
+
+  // Relecture du lot E4, mineur 8 : TC-458 a maintenant son propre limiteur ;
+  // le branchement de celui du module se vérifie ici.
+  it('[TC-473-03] sans limiteur donné, le handler applique celui du module : 30 dépôts par minute', async () => {
+    const { deposer, transactions } = monter(undefined)
+    for (let i = 0; i < 30; i += 1) expect(await deposer()).toBe('ok')
+    expect(await deposer()).toBe('TROP_DE_DEPOTS')
+    expect(transactions()).toBe(30)
+  })
 })
