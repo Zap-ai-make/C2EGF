@@ -158,3 +158,16 @@ describe('TC-497 — l’alerte sous la fiche', () => {
     expect(within(alerte()).getByText('Gounghin')).toBeInTheDocument()
   })
 })
+
+describe('TC-497 — la vérification qui tarde', () => {
+  it('[TC-497-08] au-delà d’une seconde et demie, l’écran dit qu’il vérifie', async () => {
+    vi.mocked(chargerCreditsReseau).mockImplementation(() => new Promise(() => {}))
+    render(<TransactionForm clients={CLIENTS} />)
+    taper('45441020')
+
+    await waitFor(
+      () => expect(within(alerte()).getByText('Vérification des crédits du réseau…')).toBeInTheDocument(),
+      { timeout: 2500 },
+    )
+  })
+})

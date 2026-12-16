@@ -16,7 +16,7 @@ import { formatCurrency } from '../../utils/formatCurrency.js'
  *   lirait comme « aucun crédit ». Une ligne grise, sans bouton : la caissière
  *   n'a rien à faire, elle sait seulement que l'écran ne sait pas.
  *
- * @param {{ etat: 'rien'|'credits'|'non-verifie', credits: Array<{storeId: string, storeName: string, reste: number, nombre: number, ici: boolean}>, total: number, horsLigne: boolean }} props
+ * @param {{ etat: 'rien'|'verification'|'credits'|'non-verifie', credits: Array<{storeId: string, storeName: string, reste: number, nombre: number, ici: boolean}>, total: number, horsLigne: boolean }} props
  */
 function AlerteCreditsReseau({ etat, credits = [], total = 0, horsLigne = false }) {
   return (
@@ -45,6 +45,9 @@ function AlerteCreditsReseau({ etat, credits = [], total = 0, horsLigne = false 
             </p>
           )}
         </div>
+      )}
+      {etat === 'verification' && (
+        <p className="mt-2 text-sm text-gray-600">Vérification des crédits du réseau…</p>
       )}
       {etat === 'non-verifie' && (
         <p className="mt-2 text-sm text-gray-600">

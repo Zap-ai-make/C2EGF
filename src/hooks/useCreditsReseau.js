@@ -17,10 +17,14 @@ import { useEnLigne } from './useEnLigne.js'
  * ⚠ HORS LIGNE OU EN ÉCHEC, ON LE DIT (`non-verifie`). L'absence d'alerte se
  *   lirait sinon comme « aucun crédit ».
  *
+ * ⚠ UNE RÉPONSE QUI TARDE AUSSI (`verification`), passé 1,5 s. En deçà, rien :
+ *   la plupart des réponses arrivent avant, et une ligne qui clignoterait à
+ *   chaque client serait du bruit.
  */
 
 const MEMOIRE_MS = 60_000
 const PAUSE_MS = 400
+const ATTENTE_VISIBLE_MS = 1500
 
 /** cle → { valeur, a } : les réponses de la dernière minute, pour tout le poste. */
 const memoire = new Map()
@@ -38,13 +42,15 @@ const lire = (valeur) => (valeur?.credits?.length > 0
 
 /**
  * @param {{ cle: string, clientId?: string, codes: string[] } | null} demande  `demandeDeCredits`
- * @returns {{ etat: 'rien'|'credits'|'non-verifie', credits: object[], total: number, horsLigne: boolean }}
+ * @returns {{ etat: 'rien'|'verification'|'credits'|'non-verifie', credits: object[], total: number, horsLigne: boolean }}
  */
 export function useCreditsReseau(demande) {
   const enLigne = useEnLigne()
   const cle = demande?.cle ?? null
   // `{ cle, valeur }` ou `{ cle, echec: true }` : la réponse du DERNIER appel.
   const [reponse, setReponse] = useState(null)
+  // La `cle` dont l'appel a passé ATTENTE_VISIBLE_MS sans réponse.
+  const [lente, setLente] = useState(null)
 
   // La demande courante, lue par l'appel sans en faire une dépendance : elle
   // change d'objet à chaque mise à jour de la liste, sa `cle`, elle, ne bouge pas.
@@ -57,8 +63,10 @@ export function useCreditsReseau(demande) {
     if (gardee && Date.now() - gardee.a < MEMOIRE_MS) return undefined
 
     let abandonne = false
+    let lenteur = null
     const minuteur = setTimeout(async () => {
       const { clientId, codes } = courante.current ?? {}
+      lenteur = setTimeout(() => { if (!abandonne) setLente(cle) }, ATTENTE_VISIBLE_MS)
       try {
         const valeur = await chargerCreditsReseau({ ...(clientId ? { clientId } : {}), codes })
         memoire.set(cle, { valeur, a: Date.now() })
@@ -66,17 +74,23 @@ export function useCreditsReseau(demande) {
         if (!abandonne) setReponse({ cle, valeur })
       } catch {
         if (!abandonne) setReponse({ cle, echec: true })
+      } finally {
+        clearTimeout(lenteur)
       }
     }, PAUSE_MS)
     return () => {
       abandonne = true
       clearTimeout(minuteur)
+      clearTimeout(lenteur)
     }
   }, [cle, enLigne])
 
   if (!cle) return RIEN
   if (!enLigne) return { ...RIEN, etat: 'non-verifie', horsLigne: true }
   if (reponse?.cle === cle) return reponse.echec ? { ...RIEN, etat: 'non-verifie' } : lire(reponse.valeur)
-  // Pas encore de réponse pour ce client : celle de la mémoire, sinon rien.
-  return lire(memoire.get(cle)?.valeur)
+  // Pas encore de réponse pour ce client : celle de la mémoire, sinon, passé
+  // le délai, « vérification », sinon rien.
+  const gardee = memoire.get(cle)
+  if (gardee) return lire(gardee.valeur)
+  return lente === cle ? { ...RIEN, etat: 'verification' } : RIEN
 }

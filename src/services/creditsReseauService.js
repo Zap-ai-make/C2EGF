@@ -14,11 +14,18 @@ import { httpsCallable } from 'firebase/functions'
 import { functions } from '../config/firebase'
 
 /**
+ * ⚠ 8 SECONDES, PAS LES 70 DU SDK. Sur un réseau lent, la caissière finissait
+ *   l'opération devant un écran muet, lu comme « aucun crédit ». Coupé à 8 s,
+ *   l'appel tombe en échec et l'écran dit « non vérifiés ».
+ */
+const DELAI_MS = 8000
+
+/**
  * @param {{ clientId?: string, codes: string[] }} demande
  * @returns {Promise<{ credits: Array<{storeId: string, storeName: string, reste: number, nombre: number, ici: boolean}>, total: number }>}
  */
 export async function chargerCreditsReseau({ clientId, codes }) {
-  const reponse = await httpsCallable(functions, 'listClientHistory')({
+  const reponse = await httpsCallable(functions, 'listClientHistory', { timeout: DELAI_MS })({
     mode: 'credits',
     ...(clientId ? { clientId } : {}),
     codes,

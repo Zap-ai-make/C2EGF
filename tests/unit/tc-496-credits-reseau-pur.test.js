@@ -163,3 +163,46 @@ describe('TC-496 — le hook useCreditsReseau', () => {
     expect(chargerCreditsReseau).toHaveBeenCalledWith({ clientId: 'f2', codes: ['6000000'] })
   })
 })
+
+/**
+ * Pendant la vérification, l'écran ne se tait pas longtemps : au-delà d'une
+ * seconde et demie, il dit qu'il vérifie. Un silence se lirait « aucun
+ * crédit » (relecture de la branche, point important n° 2). En deçà, rien :
+ * une ligne qui clignote à chaque client serait du bruit.
+ */
+describe('TC-496 — la vérification qui tarde', () => {
+  const F1 = { cle: 'f1|4082311', clientId: 'f1', codes: ['4082311'] }
+  const CREDITS = [{ storeId: 'b', storeName: 'Tanghin', reste: 25000, nombre: 1, ici: false }]
+
+  beforeEach(() => {
+    Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => true })
+    oublierCreditsReseau()
+    vi.mocked(chargerCreditsReseau).mockReset()
+  })
+
+  it('[TC-496-18] une réponse rapide ne montre jamais « vérification »', async () => {
+    vi.mocked(chargerCreditsReseau).mockResolvedValue({ credits: [], total: 0 })
+    const { result } = renderHook(() => useCreditsReseau(F1))
+    const etats = new Set()
+    await waitFor(() => {
+      etats.add(result.current.etat)
+      expect(chargerCreditsReseau).toHaveBeenCalledTimes(1)
+    })
+    await new Promise((r) => setTimeout(r, 1700))
+    etats.add(result.current.etat)
+    expect(etats.has('verification')).toBe(false)
+  })
+
+  it('[TC-496-19] une réponse qui tarde : « vérification » après 1,5 s, puis la réponse', async () => {
+    let rendre
+    vi.mocked(chargerCreditsReseau).mockImplementation(() => new Promise((resolve) => { rendre = resolve }))
+    const { result } = renderHook(() => useCreditsReseau(F1))
+
+    await waitFor(() => expect(chargerCreditsReseau).toHaveBeenCalledTimes(1))
+    expect(result.current.etat).toBe('rien')
+    await waitFor(() => expect(result.current.etat).toBe('verification'), { timeout: 2500 })
+
+    await act(async () => { rendre({ credits: CREDITS, total: 25000 }) })
+    expect(result.current.etat).toBe('credits')
+  })
+})
