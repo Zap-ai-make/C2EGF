@@ -86,7 +86,7 @@ function rapport() {
   dossiers.push(dossier)
   const resultat = lancer(`--sortie=${dossier}`)
   const lire = (nom) => (existsSync(path.join(dossier, nom)) ? readFileSync(path.join(dossier, nom), 'utf8') : null)
-  return { ...resultat, dossier, lire, groupes: () => JSON.parse(lire('groupes.json')) }
+  return { ...resultat, dossier, lire, groupes: () => JSON.parse(lire('groupes.json')).groupes }
 }
 
 const compter = async (collection) => (await db.collection(collection).count().get()).data().count
@@ -200,6 +200,8 @@ describe('TC-477 — la fusion', () => {
     await db.doc('globalClients/f11').set(ancienne('AUTRE', 'Personne', '4082311'))
     const { sortie } = fusionner(r.dossier)
     expect(sortie).toMatch(/abandonnés : 1/)
+    // Aucun numéro de SIM au terminal (relecture de la branche, M7).
+    expect(sortie).not.toContain('4082311')
     expect((await lireFiche('f2')).exists).toBe(true)
     expect(await compter('journalSims')).toBe(0)
   }, 180_000)
@@ -290,7 +292,7 @@ describe('TC-477 — défaire une fusion', () => {
     const { code, sortie } = annuler(dossier, '--execute')
     expect(code, sortie).toBe(0)
     expect(sortie).toMatch(/sautés : 1/)
-    expect(sortie).toMatch(/a changé depuis la fusion/)
+    expect(sortie).toContain('a changé depuis la fusion (localite)')
     expect((await lireFiche('f2')).exists).toBe(false)
   }, 240_000)
 
@@ -309,5 +311,114 @@ describe('TC-477 — défaire une fusion', () => {
     const journal = await compter('journalSims')
     expect(annuler(dossier, '--execute').sortie).toMatch(/Annulés : 0 · sautés : 0 · déjà annulés : 1/)
     expect(await compter('journalSims')).toBe(journal)
+  }, 300_000)
+})
+
+// Relecture indépendante de la branche (16 décembre).
+describe('TC-477 — après la relecture', () => {
+  const fusionFaite = () => {
+    const r = rapport()
+    valider(r.dossier, 'f1')
+    expect(fusionner(r.dossier).code).toBe(0)
+    return r.dossier
+  }
+
+  it('[TC-477-18] I1 : sans fusion.ndjson (arrêt après le commit), l’annulation défait quand même le groupe', async () => {
+    const dossier = fusionFaite()
+    rmSync(path.join(dossier, 'fusion.ndjson'))
+    const { code, sortie } = lancer('--execute', `--annuler=${dossier}`)
+    expect(code, sortie).toBe(0)
+    expect(sortie).toMatch(/Annulés : 1/)
+    expect((await lireFiche('f2')).data()).toEqual(FICHES.f2)
+  }, 240_000)
+
+  it('[TC-477-19] M4 : la colonne « gardee » déplacée dans le tableur : le groupe est sauté', async () => {
+    const r = rapport()
+    const fichier = path.join(r.dossier, 'groupes.csv')
+    const lignes = readFileSync(fichier, 'utf8').split('\r\n').map((l) => {
+      if (l.includes(';f1;oui;')) return l.replace(';f1;oui;', ';f1;;')
+      if (l.includes(';f2;;')) return `${l.replace(';f2;;', ';f2;oui;')}oui`
+      return l
+    })
+    writeFileSync(fichier, lignes.join('\r\n'))
+    const { sortie } = fusionner(r.dossier)
+    expect(sortie).toMatch(/sautés : 1/)
+    expect(sortie).toMatch(/colonne « gardee »/)
+    expect((await lireFiche('f2')).exists).toBe(true)
+  }, 180_000)
+
+  it('[TC-477-20] M8 : un groupe annulé ne se refusionne pas dans le même lot, et le script le dit', async () => {
+    const dossier = fusionFaite()
+    expect(lancer('--execute', `--annuler=${dossier}`).code).toBe(0)
+    const { sortie } = fusionner(dossier)
+    expect(sortie).toMatch(/sautés : 1/)
+    expect(sortie).toMatch(/annulé depuis : refaire un rapport/)
+    expect((await lireFiche('f2')).exists).toBe(true)
+  }, 300_000)
+
+  it('[TC-477-21] une sous-collection sur une fiche à supprimer : le groupe est sauté', async () => {
+    const r = rapport()
+    valider(r.dossier, 'f1')
+    await db.doc('globalClients/f2/notes/n1').set({ texte: 'à garder' })
+    const { sortie } = fusionner(r.dossier)
+    expect(sortie).toMatch(/sautés : 1/)
+    expect(sortie).toMatch(/sous-collections/)
+  }, 180_000)
+
+  it('[TC-477-22] une supprimée recréée depuis : l’annulation saute le groupe', async () => {
+    const dossier = fusionFaite()
+    await db.doc('globalClients/f2').set({ nom: 'RECREEE' })
+    const { sortie } = lancer('--execute', `--annuler=${dossier}`)
+    expect(sortie).toMatch(/sautés : 1/)
+    expect(sortie).toMatch(/f2 existe de nouveau/)
+  }, 240_000)
+
+  /**
+   * Le cas complet : une gardée d'avant les SIM sans code (le plus
+   * d'opérations), une fiche à plusieurs SIM, une fiche sans SIM, un code écrit
+   * à l'ancienne, et le même compte Oxygen sur deux fiches — qui fusionne.
+   */
+  it('[TC-477-23] le cas complet se réunit, puis se défait à l’identique', async () => {
+    const simDe = (id, codeAgent, dateAjout) => ({ id, codeAgent, numeroAgent: '', localite: 'Gounghin', agentCommercial: 'PAUL', registeredStoreId: 'store-b', registeredStoreName: 'Boutique B', dateAjout })
+    const EN_PLUS = {
+      g1: ancienne('OUEDRAOGO', 'Awa', '', { orange: '', numeroPersonnel: '77001122', createdAt: Timestamp.fromMillis(500) }),
+      g2: {
+        ...ancienne('OUEDRAOGO', 'Awa', '4120001', { numeroPersonnel: '77 00 11 22' }),
+        sims: [simDe('principale', '4120001', '02/11/2026'), simDe('s2', '4120002', '01/11/2026')],
+        identifiantsAgent: ['4120001', '4120002'],
+      },
+      g3: ancienne('OUEDRAOGO', 'Awa', '', { orange: '', numeroPersonnel: '77001122', numeroIdentite: 'B99887766' }),
+      g4: ancienne('OUEDRAOGO', 'A.', '70-55-44-33', { numeroPersonnel: '77001122' }),
+    }
+    const toutes = { ...FICHES, ...EN_PLUS }
+    const tranches = construireTranches(Object.entries(toutes).map(([id, donnees]) => ({ id, donnees })))
+    await Promise.all([
+      ...Object.entries(EN_PLUS).map(([id, donnees]) => db.doc(`globalClients/${id}`).set(donnees)),
+      ...[...tranches].map(([id, entrees]) => db.doc(`${COLLECTION_ANNUAIRE}/${id}`).set({ entrees })),
+      ...['h1', 'h2', 'h3'].map((h) => db.doc(`clients/store-b/history/g1${h}`).set(operation('g1'))),
+      db.doc(`${COLLECTION_LIAISONS}/lg1`).set({ clientId: 'g1', compteOxygen: 'cpt-9', finLe: null }),
+      db.doc(`${COLLECTION_LIAISONS}/lg2`).set({ clientId: 'g2', compteOxygen: 'cpt-9', finLe: null }),
+    ])
+
+    const r = rapport()
+    expect(r.groupes().find((g) => g.gardeeId === 'g1')?.bloque).toBe(false)
+    valider(r.dossier, 'g1')
+    const fusion = fusionner(r.dossier)
+    expect(fusion.code, fusion.sortie).toBe(0)
+    expect(fusion.sortie).toMatch(/Fusionnés : 1 · sautés : 0 · abandonnés : 0/)
+
+    const g1 = (await lireFiche('g1')).data()
+    expect(simsDe(g1).map((s) => [s.codeAgent, s.dateAjout])).toEqual([
+      ['4120002', '01/11/2026'], ['4120001', '02/11/2026'], ['70554433', '01/10/2026'],
+    ])
+    expect(g1.numeroIdentite).toBe('B99887766')
+    expect(g1.anciennesFiches).toEqual(expect.arrayContaining(['g2', 'g3', 'g4']))
+    for (const id of ['g2', 'g3', 'g4']) expect((await lireFiche(id)).exists).toBe(false)
+
+    const annulation = lancer('--execute', `--annuler=${r.dossier}`)
+    expect(annulation.code, annulation.sortie).toBe(0)
+    for (const id of ['g2', 'g3', 'g4']) expect((await lireFiche(id)).data()).toEqual(EN_PLUS[id])
+    const { updatedAt: _u, ...g1Rendue } = (await lireFiche('g1')).data()
+    expect(g1Rendue).toEqual(EN_PLUS.g1)
   }, 300_000)
 })

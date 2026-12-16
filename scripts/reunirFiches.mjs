@@ -61,7 +61,7 @@
  */
 
 import { initializeApp, cert, applicationDefault } from 'firebase-admin/app'
-import { GeoPoint, getFirestore, Timestamp } from 'firebase-admin/firestore'
+import { FieldValue, GeoPoint, getFirestore, Timestamp } from 'firebase-admin/firestore'
 import { randomBytes } from 'node:crypto'
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -73,8 +73,8 @@ import { COLLECTION_JOURNAL_SIMS } from '../functions/src/clients/journalSims.js
 import { identifiantsAgentDe } from '../functions/src/clients/simsFiche.js'
 import { COLLECTION_DEMANDES, ETATS_DEMANDE } from '../functions/src/oxygen/demande.js'
 import {
-  analyserGroupe, clesDeRemplissage, ecartesCsv, empreinteDocument, empreinteFiche, groupesValides, grouperPersonnes,
-  rapportCsv, reunirGroupe,
+  MAX_FICHES_PAR_GROUPE, analyserGroupe, clesChangees, clesDeRemplissage, ecartesCsv, empreinteDocument, empreinteFiche,
+  empreintesParCle, grouperPersonnes, lireValidations, rapportCsv, reunirGroupe,
 } from './lib/reunionFiches.mjs'
 
 /** Celle de `functions/src/oxygen/genererCodeLiaison.js` ; TC-477 l'importe de là pour s'en assurer. */
@@ -232,18 +232,23 @@ async function faireLeRapport() {
   const ids = groupes.flatMap((g) => g.fiches.map((f) => f.id))
   const [{ operations, nonTerminees }, liaisons] = await Promise.all([compterOperations(ids), lireLiaisons(ids)])
   const contexte = { operations, nonTerminees, liaisons }
-  const analyses = groupes.map((g) => ({ ...g, ...analyserGroupe(g, contexte), ...contexte }))
+  const analyses = groupes.map((g) => ({ ...g, ...analyserGroupe(g, { ...contexte, exclues }), ...contexte }))
 
   const dossier = sortie ?? path.join('backups', `reunion-${horodatage()}`)
   await mkdir(dossier, { recursive: true })
   await writeFile(path.join(dossier, 'groupes.csv'), rapportCsv(analyses), 'utf8')
   await writeFile(path.join(dossier, 'ecartes.csv'), ecartesCsv(ecartees), 'utf8')
-  await writeFile(path.join(dossier, 'groupes.json'), `${JSON.stringify(analyses.map((a) => ({
-    id: a.id,
-    gardeeId: a.gardeeId,
-    bloque: a.blocages.length > 0,
-    fiches: a.fiches.map((f) => ({ id: f.id, empreinte: empreinteFiche(f) })),
-  })), null, 2)}\n`, 'utf8')
+  // Les clés écartées vont avec : la fusion ne doit pas reprendre un numéro de
+  // remplissage sur la gardée (relecture de la branche, I2).
+  await writeFile(path.join(dossier, 'groupes.json'), `${JSON.stringify({
+    exclues: [...exclues].sort(),
+    groupes: analyses.map((a) => ({
+      id: a.id,
+      gardeeId: a.gardeeId,
+      bloque: a.blocages.length > 0,
+      fiches: a.fiches.map((f) => ({ id: f.id, empreinte: empreinteFiche(f) })),
+    })),
+  }, null, 2)}\n`, 'utf8')
 
   // ⚠ AUCUN NOM AU TERMINAL : il reste dans l'historique du shell. Les noms,
   //   identités et téléphones ne sont que dans le dossier, ignoré par git.
@@ -271,6 +276,7 @@ class Abandon extends Error {}
 const chiffres = (valeur) => String(valeur ?? '').replace(/\D/g, '')
 const journalSims = (id) => db.collection(COLLECTION_JOURNAL_SIMS).doc(id)
 const marqueDuGroupe = (lot, groupeId) => journalSims(`reunion-${lot}-${groupeId}`)
+const marqueDAnnulation = (lot, groupeId) => journalSims(`annulation-${lot}-${groupeId}`)
 
 /**
  * Les boutiques : leurs fiches `stores`, plus les dossiers `clients/{id}` sans
@@ -308,7 +314,9 @@ function fichesInchangees(groupe, snaps) {
 
 /**
  * Une SIM réunie ne doit être portée par aucune fiche hors du groupe : les
- * quatre chemins de `refuserDoublons` (`commandeSim.js`).
+ * quatre chemins de `refuserDoublons` (`commandeSim.js`). Le message ne montre
+ * pas la SIM : c'est un numéro, et le terminal reste dans l'historique du
+ * shell (relecture de la branche, M7).
  */
 async function refuserHorsDuGroupe(t, deplacements, idsDuGroupe) {
   const fiches = db.collection('globalClients')
@@ -318,7 +326,7 @@ async function refuserHorsDuGroupe(t, deplacements, idsDuGroupe) {
       requetes.push(fiches.where('identifiantsAgent', 'array-contains', chiffres(valeur)).limit(3))
       const docs = (await Promise.all(requetes.map((r) => t.get(r)))).flatMap((s) => s.docs)
       const autre = docs.find((doc) => !idsDuGroupe.includes(doc.id))
-      if (autre) throw new Abandon(`la SIM ${valeur} est aussi sur la fiche ${autre.id}, hors du groupe`)
+      if (autre) throw new Abandon(`une SIM du groupe est aussi sur la fiche ${autre.id}, hors du groupe`)
     }
   }
 }
@@ -363,29 +371,63 @@ async function ecrireLaCopie(dossier, prets) {
   return nom
 }
 
+/** Ce que l'annulation relit d'un groupe fusionné, et rien d'autre. */
+const resumeDe = (d) => ({
+  groupe: d.groupe,
+  gardeeId: d.gardeeId,
+  copie: d.copie,
+  empreinte: d.empreinte,
+  ecrite: d.ecrite,
+  ecriteParCle: d.ecriteParCle,
+  supprimees: d.supprimees,
+  journal: d.journal,
+})
+
+const ajouterAFusion = (dossier, resume) => appendFile(path.join(dossier, 'fusion.ndjson'), `${JSON.stringify(resumeDe(resume))}\n`, 'utf8')
+
 /**
  * Un groupe, dans une transaction : relire, réunir en mémoire, refuser une SIM
  * portée hors du groupe, puis supprimer, écrire la gardée et le journal.
  *
- * @returns {Promise<'deja' | {empreinte: string, supprimees: string[], journal: string[]}>}
+ * ⚠ LA MARQUE DU GROUPE PORTE TOUT CE QUE L'ANNULATION RELIT (relecture de la
+ *   branche, I1) : la copie, ce qui a été écrit, les supprimées, le journal.
+ *   Un arrêt entre le commit et l'ajout à `fusion.ndjson`, ou une réponse
+ *   perdue que `runTransaction` rejoue, ne rend plus un groupe impossible à
+ *   défaire : l'annulation lit les marques en base.
+ *
+ * ⚠ L'HEURE DU SERVEUR, PAS CELLE DU POSTE (relecture, M2) : un PC mal réglé
+ *   daterait un départ de SIM avant le début d'une liaison, et Oxygen ne le
+ *   verrait pas.
+ *
+ * @returns {Promise<{deja: object} | {resume: object}>}
  */
-function fusionnerUnGroupe(lot, groupe) {
+function fusionnerUnGroupe(lot, groupe, { exclues, attendues, copie }) {
   const marque = marqueDuGroupe(lot, groupe.id)
+  const idsDuGroupe = groupe.fiches.map((f) => f.id)
   return db.runTransaction(async (t) => {
-    if ((await t.get(marque)).exists) return 'deja'
-    const fiches = fichesInchangees(groupe, await t.getAll(...groupe.fiches.map((f) => db.doc(`globalClients/${f.id}`))))
+    const deja = await t.get(marque)
+    if (deja.exists) return { deja: deja.data() }
+    const fiches = fichesInchangees(groupe, await t.getAll(...idsDuGroupe.map((id) => db.doc(`globalClients/${id}`))))
+    // La copie a été prise avant ; une modification depuis, même hors de
+    // l'empreinte du rapport, ne serait pas défaite à l'identique (M1).
+    const changee = fiches.find(({ id, ...donnees }) => empreinteDocument(donnees) !== attendues.get(id))
+    if (changee) throw new Saut(`${changee.id} a changé depuis la copie`)
+
     let reunion
     try {
-      reunion = reunirGroupe(fiches, groupe.gardeeId, { nouvelId: () => `r${randomBytes(6).toString('hex')}` })
+      reunion = reunirGroupe(fiches, groupe.gardeeId, { nouvelId: () => `r${randomBytes(6).toString('hex')}`, exclues })
     } catch (erreur) {
       throw new Abandon(erreur.message)
     }
-    await refuserHorsDuGroupe(t, reunion.deplacements, groupe.fiches.map((f) => f.id))
-    if ((await comptesOxygen((requete) => t.get(requete), groupe.fiches.map((f) => f.id))).size > 1) {
+    if (reunion.gardee.anciennesFiches.length >= MAX_FICHES_PAR_GROUPE) {
+      throw new Abandon(`plus de ${MAX_FICHES_PAR_GROUPE} fiches avec ses anciennes`)
+    }
+    await refuserHorsDuGroupe(t, reunion.deplacements, idsDuGroupe)
+    if ((await comptesOxygen((requete) => t.get(requete), idsDuGroupe)).size > 1) {
       throw new Abandon('liaisons Oxygen de comptes différents')
     }
 
-    const heure = Timestamp.now()
+    const heure = FieldValue.serverTimestamp()
     const donneesDe = (id) => {
       const { id: _id, ...donnees } = fiches.find((f) => f.id === id)
       return donnees
@@ -414,31 +456,37 @@ function fusionnerUnGroupe(lot, groupe) {
       })
       return id
     })
+    const resume = {
+      groupe: groupe.id,
+      gardeeId: groupe.gardeeId,
+      copie,
+      empreinte: empreinteFiche(reunion.gardee),
+      // Ce que l'annulation comparera : le document entier écrit, hors `updatedAt`.
+      ecrite: empreinteDocument(reunion.gardee),
+      ecriteParCle: empreintesParCle(reunion.gardee),
+      supprimees: reunion.supprimees,
+      journal,
+    }
     t.set(marque, {
       commandeId: marque.id,
       action: 'reunir',
       clientId: groupe.gardeeId,
-      supprimees: reunion.supprimees,
+      ...resume,
       fichesSansSim: reunion.sansSim.map((id) => ({ id, ficheSupprimee: donneesDe(id) })),
       numerosEnTrop: reunion.numerosEnTrop,
       ...commun,
       resultat: { success: true, clientId: groupe.gardeeId, supprimees: reunion.supprimees },
     })
-    return {
-      empreinte: empreinteFiche(reunion.gardee),
-      // Ce que l'annulation comparera : le document entier écrit, hors `updatedAt`.
-      ecrite: empreinteDocument(reunion.gardee),
-      supprimees: reunion.supprimees,
-      journal: [...journal, marque.id],
-    }
+    return { resume }
   })
 }
 
 async function reunirLesGroupesValides(dossier) {
   const lot = path.basename(path.resolve(dossier))
-  const groupes = JSON.parse(await readFile(path.join(dossier, 'groupes.json'), 'utf8'))
-  const valides = groupesValides(await readFile(path.join(dossier, 'groupes.csv'), 'utf8'))
-  const choisis = groupes.filter((g) => valides.has(g.id))
+  const { exclues: listeExclues = [], groupes } = JSON.parse(await readFile(path.join(dossier, 'groupes.json'), 'utf8'))
+  const exclues = new Set(listeExclues)
+  const validations = lireValidations(await readFile(path.join(dossier, 'groupes.csv'), 'utf8'))
+  const choisis = groupes.filter((g) => validations.get(g.id)?.valide)
   const candidats = choisis.filter((g) => !g.bloque)
   const bilan = { fusionnes: 0, sautes: [], abandonnes: [], dejaFaits: 0 }
 
@@ -450,10 +498,19 @@ async function reunirLesGroupesValides(dossier) {
   const prets = []
   for (const groupe of candidats) {
     if ((await marqueDuGroupe(lot, groupe.id).get()).exists) {
-      bilan.dejaFaits += 1
+      // Annulé depuis : la marque reste, et « déjà fait » serait trompeur (M8).
+      if ((await marqueDAnnulation(lot, groupe.id).get()).exists) {
+        bilan.sautes.push([groupe.id, 'annulé depuis : refaire un rapport pour le réunir de nouveau'])
+      } else bilan.dejaFaits += 1
       continue
     }
     try {
+      // La gardée est celle du rapport ; la déplacer dans le tableur ne la
+      // change pas, et la fusion ne le ferait pas sans le dire (M4).
+      const { gardees } = validations.get(groupe.id)
+      if (gardees.length !== 1 || gardees[0] !== groupe.gardeeId) {
+        throw new Saut('la colonne « gardee » a changé dans le tableur : refaire le rapport')
+      }
       const fiches = fichesInchangees(groupe, await db.getAll(...groupe.fiches.map((f) => db.doc(`globalClients/${f.id}`))))
       const aSupprimer = fiches.filter((f) => f.id !== groupe.gardeeId)
       const enDemande = aSupprimer.find((f) => enAttente.has(f.id))
@@ -475,20 +532,21 @@ async function reunirLesGroupesValides(dossier) {
 
   if (execute && prets.length > 0) {
     const copie = await ecrireLaCopie(dossier, prets)
+    const attendues = new Map(prets.flatMap(({ fiches }) => fiches.map(({ id, ...donnees }) => [id, empreinteDocument(donnees)])))
     for (const { groupe } of prets) {
       try {
-        const fait = await fusionnerUnGroupe(lot, groupe)
-        if (fait === 'deja') {
+        const fait = await fusionnerUnGroupe(lot, groupe, { exclues, attendues, copie })
+        // La marque de CE lancement : une réponse perdue après le commit, que
+        // `runTransaction` a rejouée. Le groupe est bien fusionné maintenant.
+        if (fait.deja && fait.deja.copie !== copie) {
           bilan.dejaFaits += 1
           continue
         }
-        await appendFile(path.join(dossier, 'fusion.ndjson'), `${JSON.stringify({
-          groupe: groupe.id, gardeeId: groupe.gardeeId, ...fait, copie,
-        })}\n`, 'utf8')
+        await ajouterAFusion(dossier, fait.deja ?? fait.resume)
         bilan.fusionnes += 1
       } catch (erreur) {
         if (erreur instanceof Saut) bilan.sautes.push([groupe.id, erreur.message])
-        else if (erreur instanceof Abandon || erreur?.code === 'TROP_DE_SIM' || erreur?.code === 'SIM_INVALIDE') bilan.abandonnes.push([groupe.id, erreur.message])
+        else if (erreur instanceof Abandon) bilan.abandonnes.push([groupe.id, erreur.message])
         else throw erreur
       }
     }
@@ -502,10 +560,36 @@ async function reunirLesGroupesValides(dossier) {
 
 // ─── Défaire une fusion ──────────────────────────────────────────────────────
 
+/**
+ * Les fusions d'un lot : LES MARQUES EN BASE D'ABORD (relecture de la branche,
+ * I1), puis `fusion.ndjson` pour ce qu'elles ne disent pas. Un groupe fusionné
+ * dont la ligne locale manque se défait quand même.
+ */
+async function fusionsDuLot(dossier, lot) {
+  const parGroupe = new Map()
+  const marques = await db.collection(COLLECTION_JOURNAL_SIMS).where('lot', '==', lot).where('action', '==', 'reunir').get()
+  for (const doc of marques.docs) {
+    const marque = doc.data()
+    if (marque.groupe && marque.ecrite) parGroupe.set(marque.groupe, resumeDe(marque))
+  }
+  try {
+    for (const ligne of await readNdjson(path.join(dossier, 'fusion.ndjson'))) {
+      if (!parGroupe.has(ligne.groupe)) parGroupe.set(ligne.groupe, ligne)
+    }
+  } catch {
+    // Pas de fusion.ndjson : les marques suffisent.
+  }
+  return [...parGroupe.values()]
+}
+
 /** La gardée telle que la fusion l'a écrite, et aucune supprimée recréée depuis. */
 function etatDeLaFusion(fusion, gardeeSnap, supprimeesSnaps) {
   if (!gardeeSnap.exists) throw new Saut(`la fiche gardée ${fusion.gardeeId} n’existe plus`)
-  if (empreinteDocument(gardeeSnap.data()) !== fusion.ecrite) throw new Saut(`${fusion.gardeeId} a changé depuis la fusion`)
+  if (empreinteDocument(gardeeSnap.data()) !== fusion.ecrite) {
+    // Les champs, pas leurs valeurs : de quoi savoir quoi regarder (M3).
+    const cles = clesChangees(fusion.ecriteParCle ?? {}, empreintesParCle(gardeeSnap.data()))
+    throw new Saut(`${fusion.gardeeId} a changé depuis la fusion (${cles.join(', ')})`)
+  }
   const recreee = supprimeesSnaps.find((snap) => snap.exists)
   if (recreee) throw new Saut(`${recreee.id} existe de nouveau`)
 }
@@ -516,16 +600,16 @@ function etatDeLaFusion(fusion, gardeeSnap, supprimeesSnaps) {
  * — la trace d'un déplacement, comme à l'aller.
  */
 function annulerUnGroupe(lot, fusion, original) {
-  const marque = journalSims(`annulation-${lot}-${fusion.groupe}`)
+  const marque = marqueDAnnulation(lot, fusion.groupe)
   const gardeeRef = db.doc(`globalClients/${fusion.gardeeId}`)
-  const allers = fusion.journal.filter((id) => id !== `reunion-${lot}-${fusion.groupe}`)
+  const allers = (fusion.journal ?? []).filter((id) => id !== `reunion-${lot}-${fusion.groupe}`)
   return db.runTransaction(async (t) => {
     if ((await t.get(marque)).exists) return 'deja'
     const [gardeeSnap, ...supprimeesSnaps] = await t.getAll(gardeeRef, ...fusion.supprimees.map((id) => db.doc(`globalClients/${id}`)))
     etatDeLaFusion(fusion, gardeeSnap, supprimeesSnaps)
     const entrees = allers.length > 0 ? await t.getAll(...allers.map(journalSims)) : []
 
-    const heure = Timestamp.now()
+    const heure = FieldValue.serverTimestamp()
     const commun = { motif: 'annulation', lot, uid: 'script', role: 'script', heure }
     t.set(gardeeRef, { ...original(fusion.gardeeId), updatedAt: heure })
     for (const id of fusion.supprimees) t.set(db.doc(`globalClients/${id}`), original(id))
@@ -563,12 +647,8 @@ function annulerUnGroupe(lot, fusion, original) {
 
 async function annulerLesFusions(dossier) {
   const lot = path.basename(path.resolve(dossier))
-  let fusions
-  try {
-    fusions = await readNdjson(path.join(dossier, 'fusion.ndjson'))
-  } catch (erreur) {
-    echouer(`Aucune fusion à défaire dans ${dossier} (fusion.ndjson illisible : ${erreur.message}).`)
-  }
+  const fusions = await fusionsDuLot(dossier, lot)
+  if (fusions.length === 0) echouer(`Aucune fusion à défaire pour le lot ${lot}.`)
   const copies = new Map()
   const copieDe = async (nom) => {
     if (!copies.has(nom)) copies.set(nom, new Map((await readNdjson(path.join(dossier, nom))).map((l) => [l.path, l.data])))
@@ -580,7 +660,7 @@ async function annulerLesFusions(dossier) {
   console.log(`Mode   : ${execute ? '⚠ EXECUTE — les fusions vont être défaites' : 'aperçu de l’annulation (aucune écriture)'}`)
   for (const fusion of fusions) {
     try {
-      if ((await journalSims(`annulation-${lot}-${fusion.groupe}`).get()).exists) {
+      if ((await marqueDAnnulation(lot, fusion.groupe).get()).exists) {
         bilan.dejaAnnules += 1
         continue
       }

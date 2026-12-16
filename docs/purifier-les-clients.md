@@ -465,7 +465,7 @@ terminal où traîne `FIRESTORE_EMULATOR_HOST` est refusé en production. Le dos
 téléphones. Le terminal, lui, n'affiche aucun nom.
 
 **Avant la première fusion** : `listClientHistory` déployée
-(`docs/deployer-les-functions.md` §23), et tous les postes caisse rechargés.
+(`docs/deployer-les-functions.md` §24), et tous les postes caisse rechargés.
 
 ## Ce que dit le rapport
 
@@ -480,17 +480,27 @@ d'égalité. Sur sa ligne, les signaux et les blocages du groupe :
 | Consigne dans le nom | « INTERDIT », « PAS DE DEPOT »… à reporter à la main sur la gardée |
 | Plus de 3 numéros personnels | ceux en trop ne restent que dans la copie |
 | Non terminées sur une fiche à supprimer | elles restent encaissables à la caisse |
+| Liaison Oxygen active sur une fiche à supprimer | l'agent relié à cette fiche ne pourra plus rien demander tant que son patron ne s'est pas relié à la gardée |
 
-**Bloquent** : plus de 10 SIM ; une même SIM sur deux fiches ; des liaisons
-Oxygen de comptes différents (à régler dans Oxygen d'abord). Un groupe bloqué
-n'est jamais fusionné, même validé.
+**Bloquent** : plus de 10 SIM ; plus de 30 fiches ; une même SIM sur deux
+fiches ; des liaisons Oxygen de comptes différents (à régler dans Oxygen
+d'abord) ; « Fusion impossible : … », quand le rapport a essayé la réunion en
+mémoire et qu'elle échouerait (une localité trop longue, par exemple). Un
+groupe bloqué n'est jamais fusionné, même validé.
+
+La gardée est celle du rapport. Déplacer « oui » de la colonne `gardee` sur une
+autre fiche ne la change pas : la fusion saute alors le groupe.
 
 ## Ce que fait la fusion
 
 - Chaque SIM passe sur la gardée avec **sa** boutique, **sa** date, **sa**
   localité et **son** commercial : elle ne change pas de mains.
 - Un champ vide de la gardée (nom, prénom, identité) est complété ; son nom
-  n'est jamais remplacé. Les numéros personnels sont réunis, 3 au plus.
+  n'est jamais remplacé. Une identité « NEANT » compte pour vide. Les numéros
+  personnels sont réunis, 3 au plus ; d'une autre fiche, seuls les vrais
+  numéros sont repris (ni « NEANT », ni un numéro de remplissage, ni un texte
+  que les règles refuseraient). Un code écrit « 70-12-34-56 » passe en
+  chiffres seuls.
 - `anciennesFiches` de la gardée reçoit les fiches supprimées : son historique
   les lit. Aucune opération n'est écrite.
 - Le journal des SIM garde, pour chaque SIM, la trace d'un déplacement : Oxygen
@@ -503,16 +513,27 @@ n'est jamais fusionné, même validé.
   **abandonné** si une de ses SIM est aussi sur une fiche hors du groupe. Dans
   les deux cas, rien n'est écrit.
 - La copie des fiches (`copie-<horodatage>.ndjson`, une par lancement) est
-  écrite et relue avant la première écriture. `fusion.ndjson` dit, pour chaque
-  groupe fusionné, quelle copie le défait.
-- Relancée, la fusion ne refait pas un groupe déjà fait.
+  écrite et relue avant la première écriture. Une fiche modifiée entre la copie
+  et sa transaction fait sauter le groupe.
+- Chaque groupe fusionné laisse en base une marque (`journalSims`,
+  `reunion-<lot>-<groupe>`) qui dit quelle copie le défait et ce qui a été
+  écrit. `fusion.ndjson` en garde une trace locale.
+- Relancée, la fusion ne refait pas un groupe déjà fait. Les dates sont celles
+  du serveur, pas du poste.
 
 ## Défaire
 
-`--annuler` reprend `fusion.ndjson` groupe par groupe : la gardée retrouve ses
-données d'avant, les supprimées sont recréées, et le journal dit le retour de
-chaque SIM. Un groupe est sauté si la gardée a bougé depuis la fusion — même sa
-seule localité — ou si une supprimée existe de nouveau.
+`--annuler` lit les marques du lot en base (puis `fusion.ndjson`) : un groupe
+fusionné se défait même si le script s'est arrêté avant d'écrire sa ligne
+locale. La gardée retrouve ses données d'avant, les supprimées sont recréées,
+et le journal dit le retour de chaque SIM.
+
+Un groupe est sauté si la gardée a bougé depuis la fusion — même sa seule
+localité, et le script nomme les champs changés — ou si une supprimée existe
+de nouveau. **Défaire avant la réouverture des caisses** : une simple
+modification de la fiche par une caissière bloque l'annulation.
+
+Un groupe annulé ne se refusionne pas avec le même dossier : refaire un rapport.
 
 ## Tests
 

@@ -11,7 +11,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   COLONNES_RAPPORT, analyserGroupe, choisirGardee, clesDeRemplissage, clesPersonne, ecartesCsv, empreinteDocument,
-  empreinteFiche, groupesValides, grouperPersonnes, lireValidations, rapportCsv, reunirGroupe,
+  clesChangees, empreinteFiche, empreintesParCle, groupesValides, grouperPersonnes, lireValidations, rapportCsv,
+  reunirGroupe,
 } from '../../scripts/lib/reunionFiches.mjs'
 import { simsDe } from '../../functions/src/clients/simsFiche.js'
 
@@ -367,5 +368,14 @@ describe('TC-476 — après la relecture', () => {
       ['g-1', { valide: true, gardees: ['b'] }],
       ['g-2', { valide: true, gardees: ['c'] }],
     ]))
+  })
+})
+
+describe('TC-476 — dire ce qui a changé', () => {
+  it('[TC-476-34] M3 : les champs changés, sans leurs valeurs ; `updatedAt` n’en est pas', () => {
+    const avant = { nom: 'TRAORE', localite: 'Tanghin', sims: [{ id: 'principale', codeAgent: '4082157' }] }
+    const apres = { ...avant, localite: 'Pissy', updatedAt: { seconds: 9 }, autresNumerosPersonnels: ['76000001'] }
+    expect(clesChangees(empreintesParCle(avant), empreintesParCle(apres))).toEqual(['autresNumerosPersonnels', 'localite'])
+    expect(clesChangees(empreintesParCle(avant), empreintesParCle({ ...avant }))).toEqual([])
   })
 })

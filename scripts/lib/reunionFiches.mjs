@@ -334,6 +334,24 @@ export function empreinteDocument(donnees) {
   return sha1(JSON.stringify(stable(serializeValue(reste))))
 }
 
+/**
+ * L'empreinte de chaque champ d'un document, hors `updatedAt`. L'annulation
+ * dit ainsi QUELS champs ont bougé depuis la fusion, sans en montrer les
+ * valeurs (relecture de la branche, M3).
+ *
+ * @param {object} donnees
+ * @returns {Record<string, string>}
+ */
+export function empreintesParCle(donnees) {
+  const { updatedAt: _updatedAt, ...reste } = donnees ?? {}
+  return Object.fromEntries(Object.keys(reste).sort().map((cle) => [cle, sha1(JSON.stringify(stable(serializeValue(reste[cle]))))]))
+}
+
+/** Les champs dont l'empreinte diffère, triés. */
+export function clesChangees(avant = {}, apres = {}) {
+  return [...new Set([...Object.keys(avant), ...Object.keys(apres)])].filter((cle) => avant[cle] !== apres[cle]).sort()
+}
+
 /** « jj/mm/aaaa » en « aaaammjj », pour trier ; illisible : en dernier. */
 const dateTriable = (dateAjout) => {
   const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(texte(dateAjout))

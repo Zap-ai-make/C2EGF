@@ -782,10 +782,10 @@ Plans : `docs/superpowers/plans/2026-12-15-audit-e3.md` et
 4. Plus tard : le script des codes de retrait (§20, étape 4) et la TTL
    ci-dessus.
 
-## 23. Réunir les fiches d'une même personne : une function, puis le script
+## 24. Réunir les fiches d’une même personne : une function, puis le script
 
-(Numéroté 23 : le §22 est celui du crédit dans le réseau, sur la branche
-`feat/credits-reseau`.)
+(Numéroté 24 : les §22 et §23 sont le tableau de bord et le crédit dans le réseau,
+fusionnés en local dans `feat/espace-patron`.)
 
 Spec : `docs/superpowers/specs/2026-12-16-reunir-fiches-personne-design.md`.
 Script et commandes : `docs/purifier-les-clients.md`, « Réunir les fiches d'une
