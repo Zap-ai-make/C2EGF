@@ -247,6 +247,12 @@ export function analyserGroupe(groupe, { operations = new Map(), nonTerminees = 
   const blocages = []
 
   const identites = new Set(fiches.map((f) => cleNumeroIdentite(f.numeroIdentite)).filter((cle) => cle && !exclues.has(`id:${cle}`)))
+  // ⚠ LE CHEMIN DE L'ÉCHEC N° 1 DE LA SPEC, SIGNALÉ AVANT TOUT (réponse de
+  //   l'utilisateur, 16 décembre : signaler, pas bloquer). Deux pièces et une
+  //   liaison active, où qu'elle soit : si ce sont deux personnes, le compte
+  //   relié verrait l'activité de l'autre.
+  const relie = fiches.some((f) => (liaisons.get(f.id)?.size ?? 0) > 0)
+  if (identites.size > 1 && relie) signaux.push('Identités différentes et liaison Oxygen active : un compte Oxygen verrait l’activité d’une autre personne')
   if (identites.size > 1) signaux.push('Identités différentes : sans doute deux personnes')
   if (new Set(fiches.map(nomComplet)).size > 1) signaux.push('Noms différents')
   for (const fiche of fiches) {

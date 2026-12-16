@@ -243,6 +243,6 @@ Verdict : avec corrections. Aucun critique ; quatre importants et dix mineurs, *
 
 **Non tranché par la relecture, et maintenu** : liaisons des fiches supprimées actives (plan 6) ; aucun signal à Oxygen (spec) ; demandes en attente non relues dans la transaction (la fusion se lance caisses fermées) ; codes Moov/Telecel/Coris/Sank non repris (C2EGF n'a qu'Orange ; ils restent dans la copie et le journal) ; « 70112233 76000001 » sans séparateur = une clé (comme l'écran) ; un doublon hors groupe écrit avec espaces et sans `identifiantsAgent` échappe au `==` (comme `refuserDoublons`) ; pas de `fsync` de la copie.
 
-**Questions laissées à l'utilisateur** :
-1. La gardée est la fiche qui a le plus d'opérations, même quand la liaison Oxygen active est sur une autre fiche du groupe. Faut-il préférer la fiche reliée ? (Aujourd'hui : un signal au rapport.)
-2. Faut-il **bloquer**, et non seulement signaler, un groupe qui cumule « Identités différentes » et une liaison Oxygen active ?
+**Réponses de l'utilisateur (16 décembre)** aux deux questions de la relecture :
+1. La gardée reste la fiche qui a le plus d'opérations, même quand la liaison Oxygen active est sur une autre fiche : aucun changement (le signal M10 reste).
+2. Un groupe qui cumule « Identités différentes » et une liaison Oxygen active se **signale**, sans bloquer : un signal dédié, en tête du groupe, où que soit la liaison (TC-476-35, 36).

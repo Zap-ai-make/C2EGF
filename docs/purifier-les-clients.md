@@ -475,6 +475,7 @@ d'égalité. Sur sa ligne, les signaux et les blocages du groupe :
 
 | Signal | Ce qu'il faut regarder |
 |---|---|
+| Identités différentes et liaison Oxygen active | en tête de tout : si ce sont deux personnes, le compte Oxygen relié verrait l’activité de l’autre. Signalé, pas bloqué (décision du 16 décembre) |
 | Identités différentes : sans doute deux personnes | toujours en tête : deux pièces sur un même téléphone, c'est souvent une famille |
 | Noms différents | une faute de frappe, ou deux personnes |
 | Consigne dans le nom | « INTERDIT », « PAS DE DEPOT »… à reporter à la main sur la gardée |

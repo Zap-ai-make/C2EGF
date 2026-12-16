@@ -379,3 +379,32 @@ describe('TC-476 — dire ce qui a changé', () => {
     expect(clesChangees(empreintesParCle(avant), empreintesParCle({ ...avant }))).toEqual([])
   })
 })
+
+// Réponses de l'utilisateur (16 décembre) : la gardée reste celle qui a le
+// plus d'opérations ; un groupe aux identités différentes avec une liaison
+// Oxygen active se SIGNALE, en tête, sans bloquer.
+describe('TC-476 — les réponses de l’utilisateur', () => {
+  const SIGNAL = 'Identités différentes et liaison Oxygen active : un compte Oxygen verrait l’activité d’une autre personne'
+
+  it('[TC-476-35] identités différentes et une liaison active, même sur la gardée : signalé en tête, sans bloquer', () => {
+    const groupe = groupeDe([
+      fiche('a', { numeroPersonnel: '70112233', numeroIdentite: 'B11111111' }),
+      fiche('b', { numeroPersonnel: '70112233', numeroIdentite: 'B22222222' }),
+    ])
+    const { gardeeId, signaux, blocages } = analyserGroupe(groupe, contexte({ operations: { a: 2 }, liaisons: { a: ['cpt-1'] } }))
+    expect(gardeeId).toBe('a')
+    expect(signaux[0]).toBe(SIGNAL)
+    expect(signaux).toContain('Identités différentes : sans doute deux personnes')
+    expect(blocages).toEqual([])
+  })
+
+  it('[TC-476-36] sans liaison, ou avec une seule identité : pas ce signal', () => {
+    const differentes = groupeDe([
+      fiche('a', { numeroPersonnel: '70112233', numeroIdentite: 'B11111111' }),
+      fiche('b', { numeroPersonnel: '70112233', numeroIdentite: 'B22222222' }),
+    ])
+    expect(analyserGroupe(differentes, contexte()).signaux).not.toContain(SIGNAL)
+    const memes = groupeDe([fiche('a', { numeroPersonnel: '70112233' }), fiche('b', { numeroPersonnel: '70112233' })])
+    expect(analyserGroupe(memes, contexte({ liaisons: { a: ['cpt-1'] } })).signaux).not.toContain(SIGNAL)
+  })
+})
