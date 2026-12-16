@@ -23,16 +23,13 @@ import {
 } from '../dealerRequests/shared.js'
 import { construireHistoriqueClient } from './historiqueClient.js'
 import { listerCreditsReseau, validerDemandeCredits } from './creditsReseau.js'
+import { validerClientId } from './validerClientId.js'
 
 /** La taille d'une page. Le panneau charge la suite à la demande. */
 export const PAGE = 50
 
-export function validerClientId(valeur) {
-  if (typeof valeur !== 'string' || valeur.trim().length === 0 || valeur !== valeur.trim() || valeur.length > 128) {
-    throw new DealerRequestError('INVALID_CLIENT_ID', 'Identifiant client invalide.')
-  }
-  return valeur
-}
+// Réexporté : `commandeSim` et `genererCodeLiaison` le lisent ici depuis toujours.
+export { validerClientId }
 
 /**
  * Le curseur, ou `null` s'il n'y en a pas.

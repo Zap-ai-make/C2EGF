@@ -39,7 +39,7 @@
 
 import { DealerRequestError } from '../errors.js'
 import { ligneDeDocument } from './historiqueClient.js'
-import { validerClientId } from './listClientHistory.js'
+import { validerClientId } from './validerClientId.js'
 
 export const MAX_CODES = 29
 
