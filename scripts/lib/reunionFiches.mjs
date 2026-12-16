@@ -357,3 +357,109 @@ export function reunirGroupe(fiches, gardeeId, { nouvelId }) {
   gardee = { ...gardee, anciennesFiches: [...new Set(anciennes)].filter((id) => id !== gardeeId) }
   return { gardee, supprimees, deplacements, sansSim, numerosEnTrop: enTrop }
 }
+
+// ─── Le rapport ──────────────────────────────────────────────────────────────
+
+export const COLONNES_RAPPORT = Object.freeze([
+  'groupe', 'fiche', 'gardee', 'nom', 'prenom', 'identite', 'numerosPersonnels', 'sims', 'boutique',
+  'operations', 'nonTerminees', 'liaisons', 'signaux', 'valider',
+])
+
+const BOM = String.fromCharCode(0xfeff)
+const SEPARATEUR = ';'
+const FIN_DE_LIGNE = '\r\n'
+
+/**
+ * Une case de tableur.
+ *
+ * ⚠ UNE FORMULE EST DÉSARMÉE. Le rapport s'ouvre dans Excel, et un nom saisi
+ *   « =… » s'y exécuterait : une apostrophe en tête le garde en texte.
+ */
+function caseCsv(valeur) {
+  let v = String(valeur ?? '')
+  if (/^[=+\-@]/.test(v)) v = `'${v}`
+  return /[;"\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v
+}
+
+const ligneCsv = (valeurs) => valeurs.map(caseCsv).join(SEPARATEUR)
+
+/**
+ * Le rapport pour l'utilisateur : une ligne par fiche, groupées, la gardée
+ * d'abord. Les signaux et blocages du groupe sont sur la ligne gardée, et
+ * c'est là que se valide le groupe : `oui` dans `valider`.
+ *
+ * @param {Array<{id: string, fiches: object[], gardeeId: string, signaux: string[], blocages: string[], operations: Map<string, number>, nonTerminees: Map<string, number>, liaisons: Map<string, Set<string>>}>} groupesAnalyses
+ * @returns {string}  UTF-8 avec BOM, séparé par « ; », pour Excel
+ */
+export function rapportCsv(groupesAnalyses) {
+  const lignes = [ligneCsv(COLONNES_RAPPORT)]
+  for (const g of groupesAnalyses) {
+    const commentaire = [...g.signaux, ...g.blocages.map((b) => `BLOQUÉ : ${b}`)].join(' | ')
+    for (const f of ordreFusion(g.fiches, g.gardeeId)) {
+      const gardee = f.id === g.gardeeId
+      lignes.push(ligneCsv([
+        g.id, f.id, gardee ? 'oui' : '', texte(f.nom), texte(f.prenom), texte(f.numeroIdentite),
+        numerosPersonnelsDe(f).join(' / '),
+        simsUtiles(f).map((sim) => sim.codeAgent || sim.numeroAgent).join(' / '),
+        texte(f.registeredStoreName) || texte(f.registeredStoreId),
+        g.operations?.get(f.id) ?? 0,
+        g.nonTerminees?.get(f.id) ?? 0,
+        [...(g.liaisons?.get(f.id) ?? [])].join(' / '),
+        gardee ? commentaire : '',
+        '',
+      ]))
+    }
+  }
+  return BOM + lignes.join(FIN_DE_LIGNE) + FIN_DE_LIGNE
+}
+
+/** Les clés écartées comme remplissage, pour que l'utilisateur les voie. */
+export function ecartesCsv(ecartees) {
+  const lignes = [ligneCsv(['cle', 'fiches', 'nomsDistincts']), ...ecartees.map((e) => ligneCsv([e.cle, e.fiches, e.nomsDistincts]))]
+  return BOM + lignes.join(FIN_DE_LIGNE) + FIN_DE_LIGNE
+}
+
+/** Les lignes d'un tableur, guillemets respectés. Le séparateur est lu sur l'en-tête. */
+function lireCsv(contenu) {
+  const brut = String(contenu ?? '').replace(new RegExp(`^${BOM}`), '')
+  const premiereLigne = brut.split(/\r?\n/, 1)[0]
+  const separateur = premiereLigne.includes(';') ? ';' : ','
+  const lignes = []
+  let ligne = []
+  let valeur = ''
+  let entreGuillemets = false
+  for (let i = 0; i < brut.length; i += 1) {
+    const c = brut[i]
+    if (entreGuillemets) {
+      if (c === '"' && brut[i + 1] === '"') { valeur += '"'; i += 1 }
+      else if (c === '"') entreGuillemets = false
+      else valeur += c
+    } else if (c === '"') entreGuillemets = true
+    else if (c === separateur) { ligne.push(valeur); valeur = '' }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && brut[i + 1] === '\n') i += 1
+      ligne.push(valeur)
+      lignes.push(ligne)
+      ligne = []
+      valeur = ''
+    } else valeur += c
+  }
+  if (valeur !== '' || ligne.length > 0) { ligne.push(valeur); lignes.push(ligne) }
+  return lignes.filter((l) => l.some((v) => v.trim() !== ''))
+}
+
+/**
+ * Les groupes que l'utilisateur a validés : `oui` dans `valider` sur la ligne
+ * gardée, casse et espaces ignorés. Un `oui` ailleurs ne compte pas.
+ *
+ * @param {string} contenu  le tableur, tel qu'Excel l'a enregistré
+ * @returns {Set<string>}
+ */
+export function groupesValides(contenu) {
+  const [entete = [], ...lignes] = lireCsv(contenu)
+  const colonne = (nom) => entete.findIndex((c) => c.trim() === nom)
+  const [iGroupe, iGardee, iValider] = [colonne('groupe'), colonne('gardee'), colonne('valider')]
+  if (iGroupe < 0 || iGardee < 0 || iValider < 0) return new Set()
+  const oui = (v) => String(v ?? '').trim().toLowerCase() === 'oui'
+  return new Set(lignes.filter((l) => oui(l[iGardee]) && oui(l[iValider])).map((l) => l[iGroupe].trim()))
+}

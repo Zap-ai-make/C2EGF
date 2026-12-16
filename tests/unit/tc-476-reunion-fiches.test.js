@@ -10,7 +10,8 @@
 
 import { describe, expect, it } from 'vitest'
 import {
-  analyserGroupe, choisirGardee, clesDeRemplissage, clesPersonne, empreinteFiche, grouperPersonnes, reunirGroupe,
+  COLONNES_RAPPORT, analyserGroupe, choisirGardee, clesDeRemplissage, clesPersonne, ecartesCsv, empreinteFiche,
+  groupesValides, grouperPersonnes, rapportCsv, reunirGroupe,
 } from '../../scripts/lib/reunionFiches.mjs'
 import { simsDe } from '../../functions/src/clients/simsFiche.js'
 
@@ -233,5 +234,53 @@ describe('TC-476 — réunir un groupe, en mémoire', () => {
     expect(sansSim).toEqual(['c'])
     expect(supprimees).toEqual(['c'])
     expect(deplacements).toEqual([])
+  })
+})
+
+describe('TC-476 — le rapport et ses validations', () => {
+  const BOM = String.fromCharCode(0xfeff)
+  const analyse = (fiches, gardeeId, { signaux = [], blocages = [] } = {}) => ({
+    id: 'g-0000000a', fiches, gardeeId, signaux, blocages,
+    operations: new Map([[gardeeId, 4]]), nonTerminees: new Map(), liaisons: new Map([[gardeeId, new Set(['cpt-1'])]]),
+  })
+  const lignesDe = (csv) => csv.replace(BOM, '').trim().split('\r\n')
+
+  it('[TC-476-21] l’en-tête exact, le BOM, la gardée d’abord, `valider` vide', () => {
+    const a = fiche('a', { nom: 'TRAORE', prenom: 'Moussa', numeroPersonnel: '70112233', codeAgent: '4082157', numeroAgent: '', registeredStoreName: 'S1' })
+    const b = fiche('b', { nom: 'TRAORE', prenom: 'Moussa', numeroPersonnel: '70112233', codeAgent: '4082311', numeroAgent: '', registeredStoreName: 'S2' })
+    const csv = rapportCsv([analyse([b, a], 'a', { signaux: ['Noms différents'] })])
+    expect(csv.startsWith(BOM)).toBe(true)
+    const [entete, premiere, seconde] = lignesDe(csv)
+    expect(entete).toBe(COLONNES_RAPPORT.join(';'))
+    expect(COLONNES_RAPPORT).toEqual(['groupe', 'fiche', 'gardee', 'nom', 'prenom', 'identite', 'numerosPersonnels', 'sims', 'boutique', 'operations', 'nonTerminees', 'liaisons', 'signaux', 'valider'])
+    expect(premiere).toBe('g-0000000a;a;oui;TRAORE;Moussa;;70112233;4082157;S1;4;0;cpt-1;Noms différents;')
+    expect(seconde).toBe('g-0000000a;b;;TRAORE;Moussa;;70112233;4082311;S2;0;0;;;')
+  })
+
+  it('[TC-476-22] un nom avec « ; » et des guillemets reste intact ; une formule est désarmée', () => {
+    const a = fiche('a', { nom: 'SHOP "FADA"; RELAI', prenom: '=SOMME(1)', codeAgent: '4082157', numeroAgent: '' })
+    const csv = rapportCsv([analyse([a, fiche('b', { codeAgent: '4082311', numeroAgent: '' })], 'a')])
+    expect(lignesDe(csv)[1]).toContain(';"SHOP ""FADA""; RELAI";\'=SOMME(1);')
+  })
+
+  it('[TC-476-23] ne sont validés que les groupes dont la ligne gardée porte « oui »', () => {
+    const csv = [
+      BOM + COLONNES_RAPPORT.join(';'),
+      'g-1;a;oui;A;;;;;;0;0;;;OUI ',
+      'g-1;b;;B;;;;;;0;0;;;',
+      'g-2;c;oui;"C; D";;;;;;0;0;;;',
+      'g-2;d;;D;;;;;;0;0;;;oui',
+      'g-3;e;oui;E;;;;;;0;0;;"Noms différents";oui',
+    ].join('\r\n')
+    expect([...groupesValides(csv)]).toEqual(['g-1', 'g-3'])
+  })
+
+  it('[TC-476-24] un groupe bloqué le dit ; les clés écartées ont leur fichier', () => {
+    const a = fiche('a', { codeAgent: '4082157', numeroAgent: '' })
+    const csv = rapportCsv([analyse([a, fiche('b', { codeAgent: '4082157', numeroAgent: '' })], 'a', {
+      signaux: ['Noms différents'], blocages: ['Une même SIM sur deux fiches : 4082157'],
+    })])
+    expect(lignesDe(csv)[1]).toContain(';Noms différents | BLOQUÉ : Une même SIM sur deux fiches : 4082157;')
+    expect(lignesDe(ecartesCsv([{ cle: 'tel:70000000', fiches: 66, nomsDistincts: 53 }]))).toEqual(['cle;fiches;nomsDistincts', 'tel:70000000;66;53'])
   })
 })
