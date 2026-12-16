@@ -14,7 +14,9 @@
  *
  * ⚠ LES CODES TELS QU'ÉCRITS, ROGNÉS : une non terminée recopie le code de la
  *   fiche tel quel (`preparerTransaction`), et le serveur le compare à
- *   l'identique.
+ *   l'identique. Un code écrit avec des espaces part AUSSI en chiffres seuls :
+ *   le même code a pu être tapé sans espaces dans l'autre boutique. Au-delà
+ *   de 29, les codes tels qu'écrits passent avant leurs variantes.
  *
  * PUR : aucun React, aucun Firebase.
  */
@@ -30,6 +32,13 @@ const CHIFFRES_MINIMUM = 7
 
 const rogner = (valeur) => String(valeur ?? '').trim()
 
+/** Les codes tels qu'écrits, puis leurs variantes en chiffres seuls ; 29 au plus, triés. */
+const avecVariantes = (ecrits) => {
+  const uniques = [...new Set(ecrits)].sort()
+  const variantes = uniques.map((code) => code.replace(/\s/g, ''))
+  return [...new Set([...uniques, ...variantes])].slice(0, MAX_CODES).sort()
+}
+
 /**
  * @param {{ client: object|null, lignes: object[] }} p
  *   `client` : la ligne de la fiche désignée, ou le client manuel `{ isManual, orange }`
@@ -41,19 +50,18 @@ export function demandeDeCredits({ client, lignes = [] }) {
   if (client.isManual) {
     const code = rogner(client.orange)
     if (!CODE_VALIDE.test(code) || code.replace(/\s/g, '').length < CHIFFRES_MINIMUM) return null
-    return { cle: `|${code}`, codes: [code] }
+    const codes = avecVariantes([code])
+    return { cle: `|${codes.join(',')}`, codes }
   }
 
   const clientId = rogner(client.id)
   if (!clientId) return null
 
   const sims = (Array.isArray(lignes) ? lignes : []).filter((ligne) => rogner(ligne?.id) === clientId)
-  const codes = [...new Set([client, ...sims]
+  const codes = avecVariantes([client, ...sims]
     .flatMap((ligne) => [ligne.codeAgent, ligne.numeroAgent, ligne.orange])
     .map(rogner)
-    .filter((code) => CODE_VALIDE.test(code)))]
-    .sort()
-    .slice(0, MAX_CODES)
+    .filter((code) => CODE_VALIDE.test(code)))
 
   return { cle: `${clientId}|${codes.join(',')}`, clientId, codes }
 }

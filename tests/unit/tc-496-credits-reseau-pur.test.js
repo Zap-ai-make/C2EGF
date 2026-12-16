@@ -28,9 +28,28 @@ describe('TC-496 — la demande de crédits', () => {
     expect(parLaPremiere).toEqual({
       cle: expect.any(String),
       clientId: 'f1',
-      codes: ['4082311', '5123456', '70112233', '76 00 11 22'],
+      // « 76 00 11 22 » part aussi en chiffres seuls : une non terminée prise
+      // sans fiche a pu l'écrire sans espaces.
+      codes: ['4082311', '5123456', '70112233', '76 00 11 22', '76001122'],
     })
     expect(parLaSeconde).toEqual(parLaPremiere)
+  })
+
+  it('[TC-496-06] un code tapé avec des espaces part aussi en chiffres seuls', () => {
+    expect(demandeDeCredits({ client: { isManual: true, orange: '4082 311' }, lignes: LIGNES }).codes)
+      .toEqual(['4082 311', '4082311'])
+  })
+
+  it('[TC-496-07] au-delà de 29, les codes tels qu’écrits passent avant leurs variantes', () => {
+    const espaces = Array.from({ length: 15 }, (_, i) => ({
+      id: 'f8', codeAgent: `40 ${String(10000 + i)}`, numeroAgent: `70 ${String(100000 + i)}`, orange: '',
+    }))
+    const demande = demandeDeCredits({ client: espaces[0], lignes: espaces })
+
+    expect(demande.codes).toHaveLength(29)
+    // Les 30 codes écrits ne tiennent pas tous : ce sont eux qui remplissent
+    // la demande, aucune variante n'y entre.
+    expect(demande.codes.every((code) => code.includes(' '))).toBe(true)
   })
 
   it('[TC-496-02] un code tapé sans fiche : ce code seul, sans fiche', () => {
