@@ -10,8 +10,9 @@
 
 import { describe, expect, it } from 'vitest'
 import {
-  analyserGroupe, choisirGardee, clesDeRemplissage, clesPersonne, empreinteFiche, grouperPersonnes,
+  analyserGroupe, choisirGardee, clesDeRemplissage, clesPersonne, empreinteFiche, grouperPersonnes, reunirGroupe,
 } from '../../scripts/lib/reunionFiches.mjs'
+import { simsDe } from '../../functions/src/clients/simsFiche.js'
 
 const fiche = (id, champs = {}) => ({ id, nom: `NOM-${id}`, prenom: 'P', ...champs })
 const idsDes = (groupes) => groupes.map((g) => g.fiches.map((f) => f.id))
@@ -158,5 +159,79 @@ describe('TC-476 — analyser un groupe', () => {
     expect(gardeeId).toBe('a')
     expect(signaux).toContain('Plus de 3 numéros personnels : 76000003')
     expect(signaux).toContain('Non terminées sur une fiche à supprimer : 2')
+  })
+})
+
+describe('TC-476 — réunir un groupe, en mémoire', () => {
+  const nouvelIds = () => { let n = 0; return () => `n${++n}` }
+  const ancienne = (id, codeAgent, champs = {}) => fiche(id, {
+    codeAgent, numeroAgent: '', orange: codeAgent, localite: '', agentCommercial: '',
+    registeredStoreId: 's1', registeredStoreName: 'S1', dateAjout: '01/10/2026', numeroPersonnel: '70112233', ...champs,
+  })
+
+  it('[TC-476-14] chaque SIM garde sa boutique, sa date, sa localité, son commercial ; la principale de la gardée reste première', () => {
+    const a = ancienne('a', '4082157', { createdAt: { seconds: 1 } })
+    const b = ancienne('b', '4082311', { localite: 'Tanghin', agentCommercial: 'PAUL', registeredStoreId: 's2', registeredStoreName: 'S2', dateAjout: '05/11/2026' })
+    const { gardee, supprimees } = reunirGroupe([a, b], 'a', { nouvelId: nouvelIds() })
+    const sims = simsDe(gardee)
+    expect(sims[0]).toMatchObject({ id: 'principale', codeAgent: '4082157' })
+    expect(sims[1]).toMatchObject({ id: 'n1', codeAgent: '4082311', localite: 'Tanghin', agentCommercial: 'PAUL', registeredStoreId: 's2', registeredStoreName: 'S2', dateAjout: '05/11/2026' })
+    expect(gardee.identifiantsAgent).toEqual(['4082157', '4082311'])
+    expect(gardee).not.toHaveProperty('id')
+    expect(supprimees).toEqual(['b'])
+  })
+
+  it('[TC-476-15] les déplacements, dans l’ordre des dates ; « derniere » sur celui qui vide la fiche', () => {
+    const a = ancienne('a', '4082157')
+    const b = fiche('b', {
+      numeroPersonnel: '70112233',
+      sims: [sim('principale', '4090001', { dateAjout: '03/11/2026' }), sim('s2', '4090002', { dateAjout: '01/11/2026' })],
+      codeAgent: '4090001', numeroAgent: '',
+    })
+    const { deplacements } = reunirGroupe([a, b], 'a', { nouvelId: nouvelIds() })
+    expect(deplacements.map((d) => [d.sourceId, d.sourceSimId, d.simId, d.avant.codeAgent, d.apres.codeAgent, d.derniere])).toEqual([
+      ['b', 's2', 'n1', '4090002', '4090002', false],
+      ['b', 'principale', 'n2', '4090001', '4090001', true],
+    ])
+  })
+
+  it('[TC-476-16] les numéros personnels réunis : trois gardés, le reste en trop ; un même numéro écrit autrement compte une fois', () => {
+    const a = ancienne('a', '4082157', { autresNumerosPersonnels: ['76000001', '76000002'] })
+    const b = ancienne('b', '4082311', { numeroPersonnel: '70 11 22 33', autresNumerosPersonnels: ['76000003'] })
+    const { gardee, numerosEnTrop } = reunirGroupe([a, b], 'a', { nouvelId: nouvelIds() })
+    expect(gardee.numeroPersonnel).toBe('70112233')
+    expect(gardee.autresNumerosPersonnels).toEqual(['76000001', '76000002'])
+    expect(numerosEnTrop).toEqual(['76000003'])
+  })
+
+  it('[TC-476-17] une gardée sans code ni numéro : la première SIM réunie prend sa place (Review Focus 4)', () => {
+    const vide = ancienne('a', '', { orange: '' })
+    const b = ancienne('b', '4082311')
+    const { gardee } = reunirGroupe([vide, b], 'a', { nouvelId: nouvelIds() })
+    const sims = simsDe(gardee)
+    expect(sims).toHaveLength(1)
+    expect(sims[0].codeAgent).toBe('4082311')
+  })
+
+  it('[TC-476-18] un champ vide de la gardée est complété ; son nom n’est jamais remplacé', () => {
+    const a = ancienne('a', '4082157', { nom: 'TRAORE', prenom: 'Moussa', numeroIdentite: '' })
+    const b = ancienne('b', '4082311', { nom: 'TRAORÉ MOUSSA', prenom: 'M', numeroIdentite: 'B12345678' })
+    const { gardee } = reunirGroupe([a, b], 'a', { nouvelId: nouvelIds() })
+    expect(gardee).toMatchObject({ nom: 'TRAORE', prenom: 'Moussa', numeroIdentite: 'B12345678' })
+  })
+
+  it('[TC-476-19] `anciennesFiches` : celles de la gardée, les supprimées, et les leurs', () => {
+    const a = ancienne('a', '4082157', { anciennesFiches: ['x'] })
+    const b = ancienne('b', '4082311', { anciennesFiches: ['y'] })
+    expect(reunirGroupe([a, b], 'a', { nouvelId: nouvelIds() }).gardee.anciennesFiches).toEqual(['x', 'b', 'y'])
+  })
+
+  it('[TC-476-20] une fiche sans aucune SIM utile : supprimée, sans déplacement', () => {
+    const a = ancienne('a', '4082157')
+    const c = ancienne('c', '', { orange: '' })
+    const { supprimees, sansSim, deplacements } = reunirGroupe([a, c], 'a', { nouvelId: nouvelIds() })
+    expect(sansSim).toEqual(['c'])
+    expect(supprimees).toEqual(['c'])
+    expect(deplacements).toEqual([])
   })
 })

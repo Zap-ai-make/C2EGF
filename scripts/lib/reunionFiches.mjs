@@ -26,7 +26,7 @@
 import { createHash } from 'node:crypto'
 import { cleNumeroIdentite, clesNumerosPersonnels } from '../../src/utils/agentFields.js'
 import { numerosPersonnelsDe } from '../../src/utils/simsFiche.js'
-import { MAX_SIMS, simsDe } from '../../functions/src/clients/simsFiche.js'
+import { MAX_SIMS, appliquerGeste, simsDe } from '../../functions/src/clients/simsFiche.js'
 import { annotationsDansLeNom, nomComplet } from './doublonsClients.mjs'
 
 export const SEUIL_FICHES_REMPLISSAGE = 5
@@ -274,4 +274,86 @@ export function empreinteFiche(fiche) {
     numeros: [...numerosPersonnelsDe(fiche)].sort(),
     sims: simsDe(fiche).map((sim) => [sim.id, sim.codeAgent, sim.numeroAgent, sim.registeredStoreId]),
   }))
+}
+
+/** « jj/mm/aaaa » en « aaaammjj », pour trier ; illisible : en dernier. */
+const dateTriable = (dateAjout) => {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(texte(dateAjout))
+  return m ? `${m[3]}${m[2]}${m[1]}` : '99999999'
+}
+
+/** Les champs de la personne qu'une autre fiche complète quand la gardée les a vides. */
+const CHAMPS_PERSONNE = Object.freeze(['nom', 'prenom', 'numeroIdentite'])
+
+/**
+ * Réunir un groupe, en mémoire : ce que la fusion écrira.
+ *
+ * ⚠ LA SIM NE CHANGE PAS DE MAINS. Contrairement à « Déplacer », la boutique
+ *   et la date passées à `appliquerGeste` sont celles de la SIM : c'est la
+ *   boutique qui pourra la retirer, et la date dit depuis quand l'agent l'a.
+ *
+ * ⚠ LE NOM DE LA GARDÉE N'EST JAMAIS REMPLACÉ. « Le plus complet » ferait
+ *   gagner « BANQUE RETRAIT DEPOT » sur « MME SAWADOGO » (purge d'octobre,
+ *   lot D) : un champ n'est pris ailleurs que s'il est vide.
+ *
+ * Lève l'erreur de `appliquerGeste` telle quelle (`TROP_DE_SIM`,
+ * `SIM_INVALIDE`…) : le script abandonne alors le groupe.
+ *
+ * @param {Array<{id: string}>} fiches
+ * @param {string} gardeeId
+ * @param {{nouvelId: () => string}} options  l'identifiant de chaque SIM ajoutée
+ * @returns {{gardee: object, supprimees: string[], deplacements: Array<{sourceId: string, sourceSimId: string, simId: string, avant: object, apres: object, derniere: boolean}>, sansSim: string[], numerosEnTrop: string[]}}
+ */
+export function reunirGroupe(fiches, gardeeId, { nouvelId }) {
+  const ordre = ordreFusion(fiches, gardeeId)
+  const { id: _gardeeId, ...donneesGardee } = ordre[0]
+  let gardee = donneesGardee
+  const supprimees = []
+  const deplacements = []
+  const sansSim = []
+  const anciennes = Array.isArray(gardee.anciennesFiches) ? [...gardee.anciennesFiches] : []
+
+  for (const { id: sourceId, ...donnees } of ordre.slice(1)) {
+    supprimees.push(sourceId)
+    anciennes.push(sourceId, ...(Array.isArray(donnees.anciennesFiches) ? donnees.anciennesFiches : []))
+    const utiles = simsUtiles(donnees)
+      .map((sim, rang) => ({ sim, rang }))
+      .sort((a, b) => dateTriable(a.sim.dateAjout).localeCompare(dateTriable(b.sim.dateAjout)) || a.rang - b.rang)
+      .map(({ sim }) => sim)
+    if (utiles.length === 0) {
+      sansSim.push(sourceId)
+      continue
+    }
+
+    let source = donnees
+    utiles.forEach((sim, i) => {
+      const retrait = appliquerGeste(source, { action: 'retirer', simId: sim.id })
+      const simId = nouvelId()
+      const { avant } = retrait
+      const ajout = appliquerGeste(gardee, {
+        action: 'ajouter',
+        simId,
+        sim: { codeAgent: avant.codeAgent, numeroAgent: avant.numeroAgent, localite: avant.localite, agentCommercial: avant.agentCommercial },
+        dateAjout: avant.dateAjout,
+      }, { boutique: { storeId: avant.registeredStoreId, storeName: avant.registeredStoreName } })
+      source = retrait.fiche
+      gardee = ajout.fiche
+      deplacements.push({ sourceId, sourceSimId: sim.id, simId, avant, apres: ajout.apres, derniere: i === utiles.length - 1 })
+    })
+  }
+
+  for (const champ of CHAMPS_PERSONNE) {
+    if (texte(gardee[champ])) continue
+    const autre = ordre.slice(1).find((f) => texte(f[champ]))
+    if (autre) gardee = { ...gardee, [champ]: texte(autre[champ]) }
+  }
+
+  const { gardes, enTrop } = numerosReunis(ordre)
+  if (gardes.length > 0) {
+    gardee = { ...gardee, numeroPersonnel: gardes[0] }
+    if (gardes.length > 1 || Array.isArray(gardee.autresNumerosPersonnels)) gardee = { ...gardee, autresNumerosPersonnels: gardes.slice(1) }
+  }
+
+  gardee = { ...gardee, anciennesFiches: [...new Set(anciennes)].filter((id) => id !== gardeeId) }
+  return { gardee, supprimees, deplacements, sansSim, numerosEnTrop: enTrop }
 }
