@@ -12,14 +12,16 @@ import { useEnLigne } from './useEnLigne.js'
  *   · une PAUSE de 400 ms : un numéro de huit chiffres tapé au clavier passe
  *     par sept chiffres, qui feraient sinon un appel pour rien ;
  *   · une MÉMOIRE d'une minute : le même client redésigné ne refait pas
- *     d'appel.
+ *     d'appel. Au-delà, elle n'est plus lue : un crédit payé entre-temps
+ *     s'afficherait encore.
  *
- * ⚠ HORS LIGNE OU EN ÉCHEC, ON LE DIT (`non-verifie`). L'absence d'alerte se
- *   lirait sinon comme « aucun crédit ».
+ * ⚠ HORS LIGNE, RIEN (décision de l'utilisateur, 2026-12-16) : pas d'appel,
+ *   pas de message, l'écran reste comme avant. Seul un crédit appris il y a
+ *   moins d'une minute reste affiché : c'est une information, pas un message.
  *
- * ⚠ UNE RÉPONSE QUI TARDE AUSSI (`verification`), passé 1,5 s. En deçà, rien :
- *   la plupart des réponses arrivent avant, et une ligne qui clignoterait à
- *   chaque client serait du bruit.
+ * ⚠ EN LIGNE, LE SILENCE SE LIRAIT « AUCUN CRÉDIT ». D'où `verification` pour
+ *   une réponse qui tarde (passé 1,5 s : en deçà, une ligne qui clignoterait à
+ *   chaque client serait du bruit), et `non-verifie` pour un échec.
  */
 
 const MEMOIRE_MS = 60_000
@@ -34,23 +36,52 @@ export function oublierCreditsReseau() {
   memoire.clear()
 }
 
-const RIEN = Object.freeze({ etat: 'rien', credits: [], total: 0, horsLigne: false })
+/** La réponse gardée pour cette clé, si elle a moins d'une minute. */
+const memoireFraiche = (cle) => {
+  const gardee = memoire.get(cle)
+  return gardee && Date.now() - gardee.a < MEMOIRE_MS ? gardee : null
+}
+
+/** Garde une réponse, et jette au passage celles qui ont passé la minute. */
+const memoriser = (cle, valeur) => {
+  const a = Date.now()
+  for (const [autre, gardee] of memoire) {
+    if (a - gardee.a >= MEMOIRE_MS) memoire.delete(autre)
+  }
+  memoire.set(cle, { valeur, a })
+  return a
+}
+
+const RIEN = Object.freeze({ etat: 'rien', credits: [], total: 0 })
+const VERIFICATION = Object.freeze({ ...RIEN, etat: 'verification' })
+const NON_VERIFIE = Object.freeze({ ...RIEN, etat: 'non-verifie' })
 
 const lire = (valeur) => (valeur?.credits?.length > 0
-  ? { etat: 'credits', credits: valeur.credits, total: valeur.total, horsLigne: false }
+  ? { etat: 'credits', credits: valeur.credits, total: valeur.total }
   : RIEN)
 
 /**
  * @param {{ cle: string, clientId?: string, codes: string[] } | null} demande  `demandeDeCredits`
- * @returns {{ etat: 'rien'|'verification'|'credits'|'non-verifie', credits: object[], total: number, horsLigne: boolean }}
+ * @returns {{ etat: 'rien'|'verification'|'credits'|'non-verifie', credits: object[], total: number }}
  */
 export function useCreditsReseau(demande) {
   const enLigne = useEnLigne()
   const cle = demande?.cle ?? null
-  // `{ cle, valeur }` ou `{ cle, echec: true }` : la réponse du DERNIER appel.
+  // `{ cle, valeur, a }` ou `{ cle, echec: true, a }` : la réponse du dernier
+  // appel POUR LE CLIENT DÉSIGNÉ.
   const [reponse, setReponse] = useState(null)
   // La `cle` dont l'appel a passé ATTENTE_VISIBLE_MS sans réponse.
   const [lente, setLente] = useState(null)
+
+  // ⚠ UN NOUVEAU CLIENT DÉSIGNÉ REPART À ZÉRO, même s'il revient. La réponse
+  //   d'une désignation d'il y a cinq minutes ne vaut plus ; celle de la
+  //   mémoire, si elle a moins d'une minute, prend le relais.
+  const [cleVue, setCleVue] = useState(cle)
+  if (cle !== cleVue) {
+    setCleVue(cle)
+    setReponse(null)
+    setLente(null)
+  }
 
   // La demande courante, lue par l'appel sans en faire une dépendance : elle
   // change d'objet à chaque mise à jour de la liste, sa `cle`, elle, ne bouge pas.
@@ -58,9 +89,7 @@ export function useCreditsReseau(demande) {
   useEffect(() => { courante.current = demande })
 
   useEffect(() => {
-    if (!cle || !enLigne) return undefined
-    const gardee = memoire.get(cle)
-    if (gardee && Date.now() - gardee.a < MEMOIRE_MS) return undefined
+    if (!cle || !enLigne || memoireFraiche(cle)) return undefined
 
     let abandonne = false
     let lenteur = null
@@ -69,11 +98,11 @@ export function useCreditsReseau(demande) {
       lenteur = setTimeout(() => { if (!abandonne) setLente(cle) }, ATTENTE_VISIBLE_MS)
       try {
         const valeur = await chargerCreditsReseau({ ...(clientId ? { clientId } : {}), codes })
-        memoire.set(cle, { valeur, a: Date.now() })
+        const a = memoriser(cle, valeur)
         // Une réponse pour le client d'avant ne s'affiche jamais sur le suivant.
-        if (!abandonne) setReponse({ cle, valeur })
+        if (!abandonne) setReponse({ cle, valeur, a })
       } catch {
-        if (!abandonne) setReponse({ cle, echec: true })
+        if (!abandonne) setReponse({ cle, echec: true, a: Date.now() })
       } finally {
         clearTimeout(lenteur)
       }
@@ -86,11 +115,15 @@ export function useCreditsReseau(demande) {
   }, [cle, enLigne])
 
   if (!cle) return RIEN
-  if (!enLigne) return { ...RIEN, etat: 'non-verifie', horsLigne: true }
-  if (reponse?.cle === cle) return reponse.echec ? { ...RIEN, etat: 'non-verifie' } : lire(reponse.valeur)
-  // Pas encore de réponse pour ce client : celle de la mémoire, sinon, passé
-  // le délai, « vérification », sinon rien.
-  const gardee = memoire.get(cle)
-  if (gardee) return lire(gardee.valeur)
-  return lente === cle ? { ...RIEN, etat: 'verification' } : RIEN
+
+  // La plus récente des deux sources : la réponse de cette désignation, ou
+  // celle qu'un autre formulaire du poste a obtenue depuis.
+  const gardee = memoireFraiche(cle)
+  const derniere = reponse?.cle === cle ? reponse : null
+  const plusRecente = derniere && (!gardee || derniere.a >= gardee.a) ? derniere : gardee
+
+  if (plusRecente && !plusRecente.echec) return lire(plusRecente.valeur)
+  if (!enLigne) return RIEN
+  if (plusRecente?.echec) return NON_VERIFIE
+  return lente === cle ? VERIFICATION : RIEN
 }

@@ -108,11 +108,14 @@ describe('TC-496 — le hook useCreditsReseau', () => {
     await waitFor(() => expect(result.current.etat).toBe('rien'))
   })
 
-  it('[TC-496-13] hors ligne : non vérifié, aucun appel ; le réseau revenu, l’appel part', async () => {
+  // Décision de l'utilisateur (2026-12-16) : hors ligne, l'écran reste comme
+  // avant, sans alerte ni message.
+  it('[TC-496-13] hors ligne : rien, aucun appel ; le réseau revenu, l’appel part', async () => {
     enLigne = false
     const { result } = renderHook(() => useCreditsReseau(F1))
-    expect(result.current).toMatchObject({ etat: 'non-verifie', horsLigne: true })
+    expect(result.current).toEqual({ etat: 'rien', credits: [], total: 0 })
     await new Promise((r) => setTimeout(r, 450))
+    expect(result.current.etat).toBe('rien')
     expect(chargerCreditsReseau).not.toHaveBeenCalled()
 
     enLigne = true
@@ -120,11 +123,54 @@ describe('TC-496 — le hook useCreditsReseau', () => {
     await waitFor(() => expect(chargerCreditsReseau).toHaveBeenCalledTimes(1))
   })
 
-  it('[TC-496-14] un échec du serveur : non vérifié, sans parler de connexion', async () => {
+  it('[TC-496-14] un échec du serveur : non vérifié', async () => {
     vi.mocked(chargerCreditsReseau).mockRejectedValue(new Error('Données invalides.'))
     const { result } = renderHook(() => useCreditsReseau(F1))
     await waitFor(() => expect(result.current.etat).toBe('non-verifie'))
-    expect(result.current.horsLigne).toBe(false)
+  })
+
+  it('[TC-496-20] hors ligne, un crédit appris il y a moins d’une minute reste affiché', async () => {
+    vi.mocked(chargerCreditsReseau).mockResolvedValue({ credits: CREDITS, total: 25000 })
+    const premier = renderHook(() => useCreditsReseau(F1))
+    await waitFor(() => expect(premier.result.current.etat).toBe('credits'))
+    premier.unmount()
+
+    enLigne = false
+    const second = renderHook(() => useCreditsReseau({ ...F1 }))
+    expect(second.result.current).toMatchObject({ etat: 'credits', total: 25000 })
+  })
+
+  it('[TC-496-21] une réponse de plus d’une minute ne s’affiche plus : un nouvel appel part', async () => {
+    const debut = Date.now()
+    const horloge = vi.spyOn(Date, 'now').mockReturnValue(debut)
+    try {
+      vi.mocked(chargerCreditsReseau).mockResolvedValueOnce({ credits: CREDITS, total: 25000 })
+      const premier = renderHook(() => useCreditsReseau(F1))
+      await waitFor(() => expect(premier.result.current.etat).toBe('credits'))
+      premier.unmount()
+
+      horloge.mockReturnValue(debut + 61_000)
+      vi.mocked(chargerCreditsReseau).mockImplementation(() => new Promise(() => {}))
+      const second = renderHook(() => useCreditsReseau({ ...F1 }))
+      expect(second.result.current.etat).not.toBe('credits')
+      await waitFor(() => expect(chargerCreditsReseau).toHaveBeenCalledTimes(2))
+    } finally {
+      horloge.mockRestore()
+    }
+  })
+
+  it('[TC-496-22] entre un échec et une réponse plus récente du même client, la plus récente gagne', async () => {
+    vi.mocked(chargerCreditsReseau).mockRejectedValueOnce(new Error('Service temporairement indisponible.'))
+    const caisse = renderHook(({ demande }) => useCreditsReseau(demande), { initialProps: { demande: F1 } })
+    await waitFor(() => expect(caisse.result.current.etat).toBe('non-verifie'))
+
+    // Un autre formulaire du même poste obtient la réponse juste après.
+    vi.mocked(chargerCreditsReseau).mockResolvedValueOnce({ credits: CREDITS, total: 25000 })
+    const autre = renderHook(() => useCreditsReseau({ ...F1 }))
+    await waitFor(() => expect(autre.result.current.etat).toBe('credits'))
+
+    caisse.rerender({ demande: { ...F1 } })
+    expect(caisse.result.current.etat).toBe('credits')
   })
 
   it('[TC-496-15] le même client dans la minute : un seul appel', async () => {

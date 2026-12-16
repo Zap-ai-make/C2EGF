@@ -12,13 +12,14 @@ import { formatCurrency } from '../../utils/formatCurrency.js'
  *   n'annonce que ce qui change DANS une zone déjà présente : montée en même
  *   temps que son texte, l'alerte passerait sous silence.
  *
- * ⚠ « NON VÉRIFIÉS » SE DIT. Sans réponse du serveur, l'absence d'encadré se
- *   lirait comme « aucun crédit ». Une ligne grise, sans bouton : la caissière
- *   n'a rien à faire, elle sait seulement que l'écran ne sait pas.
+ * ⚠ EN LIGNE, L'ÉCRAN DIT QU'IL VÉRIFIE OU QU'IL N'A PAS PU. Sans cela,
+ *   l'absence d'encadré se lirait comme « aucun crédit ». Une ligne grise,
+ *   sans bouton : la caissière n'a rien à faire. Hors ligne, rien (décision de
+ *   l'utilisateur) : le hook rend alors `rien`.
  *
- * @param {{ etat: 'rien'|'verification'|'credits'|'non-verifie', credits: Array<{storeId: string, storeName: string, reste: number, nombre: number, ici: boolean}>, total: number, horsLigne: boolean }} props
+ * @param {{ etat: 'rien'|'verification'|'credits'|'non-verifie', credits: Array<{storeId: string, storeName: string, reste: number, nombre: number, ici: boolean}>, total: number }} props
  */
-function AlerteCreditsReseau({ etat, credits = [], total = 0, horsLigne = false }) {
+function AlerteCreditsReseau({ etat, credits = [], total = 0 }) {
   return (
     <div role="status" data-testid="credits-reseau">
       {etat === 'credits' && (
@@ -47,12 +48,10 @@ function AlerteCreditsReseau({ etat, credits = [], total = 0, horsLigne = false 
         </div>
       )}
       {etat === 'verification' && (
-        <p className="mt-2 text-sm text-gray-600">Vérification des crédits du réseau…</p>
+        <p className="mt-2 text-sm text-gray-600">Vérification des crédits de ce client…</p>
       )}
       {etat === 'non-verifie' && (
-        <p className="mt-2 text-sm text-gray-600">
-          {horsLigne ? 'Crédits du réseau non vérifiés : pas de connexion.' : 'Crédits du réseau non vérifiés.'}
-        </p>
+        <p className="mt-2 text-sm text-gray-600">Les crédits de ce client n’ont pas pu être vérifiés.</p>
       )}
     </div>
   )

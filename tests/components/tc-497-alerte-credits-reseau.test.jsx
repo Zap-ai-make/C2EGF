@@ -93,22 +93,24 @@ describe('TC-497 — l’alerte sous la fiche', () => {
     expect(alerte()).toBeEmptyDOMElement()
   })
 
-  it('[TC-497-03] hors ligne : « non vérifiés : pas de connexion », et aucun appel', async () => {
+  // Décision de l'utilisateur (2026-12-16) : hors ligne, l'écran reste comme
+  // avant, sans alerte ni message.
+  it('[TC-497-03] hors ligne : rien ne s’affiche, et aucun appel', async () => {
     enLigne = false
     render(<TransactionForm clients={CLIENTS} />)
     taper('45441020')
 
-    expect(within(alerte()).getByText('Crédits du réseau non vérifiés : pas de connexion.')).toBeInTheDocument()
     await attendre(500)
+    expect(alerte()).toBeEmptyDOMElement()
     expect(chargerCreditsReseau).not.toHaveBeenCalled()
   })
 
-  it('[TC-497-04] le serveur refuse : « non vérifiés », et la saisie continue', async () => {
+  it('[TC-497-04] le serveur refuse : l’écran le dit, et la saisie continue', async () => {
     vi.mocked(chargerCreditsReseau).mockRejectedValue(new Error('Données invalides.'))
     render(<TransactionForm clients={CLIENTS} />)
     taper('45441020')
 
-    await waitFor(() => expect(within(alerte()).getByText('Crédits du réseau non vérifiés.')).toBeInTheDocument())
+    await waitFor(() => expect(within(alerte()).getByText('Les crédits de ce client n’ont pas pu être vérifiés.')).toBeInTheDocument())
     fireEvent.change(screen.getByPlaceholderText('Saisir le montant'), { target: { value: '5000' } })
     fireEvent.click(screen.getByRole('radio', { name: 'Dépôt' }))
     expect(screen.getByRole('button', { name: 'Valider' })).toBeEnabled()
@@ -166,8 +168,29 @@ describe('TC-497 — la vérification qui tarde', () => {
     taper('45441020')
 
     await waitFor(
-      () => expect(within(alerte()).getByText('Vérification des crédits du réseau…')).toBeInTheDocument(),
+      () => expect(within(alerte()).getByText('Vérification des crédits de ce client…')).toBeInTheDocument(),
       { timeout: 2500 },
     )
+  })
+})
+
+describe('TC-497 — après une opération enregistrée', () => {
+  it('[TC-497-09] la réponse gardée est oubliée : le même client redésigné refait un appel', async () => {
+    render(<TransactionForm clients={CLIENTS} />)
+    taper('45441020')
+    await waitFor(() => expect(chargerCreditsReseau).toHaveBeenCalledTimes(1))
+
+    fireEvent.change(screen.getByPlaceholderText('Saisir le montant'), { target: { value: '5000' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Dépôt' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Non Terminées' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirmer' })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmer' }))
+    await waitFor(() => expect(transactionsValue.addTransaction).toHaveBeenCalled())
+    // Le formulaire se vide APRÈS l'enregistrement : retaper avant ferait
+    // effacer la nouvelle saisie par ce vidage.
+    await waitFor(() => expect(screen.getByPlaceholderText(/code agent/i)).toHaveValue(''))
+
+    taper('45441020')
+    await waitFor(() => expect(chargerCreditsReseau).toHaveBeenCalledTimes(2))
   })
 })
