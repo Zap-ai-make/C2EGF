@@ -162,6 +162,9 @@ export async function listClientHistoryHandler(request, { db, taillePage = PAGE 
   const actorUid = validateAuthUid(request.auth?.uid)
   validateInputPayload(request.data ?? {}, ['clientId', 'curseur'])
   const clientId = validerClientId(request.data?.clientId)
+  // La fiche est relue (ses `anciennesFiches`) : « a/b » serait un chemin de
+  // collection. Refusé net, comme `commandeSim`, plutôt qu'une erreur interne.
+  if (clientId.includes('/')) throw new DealerRequestError('INVALID_CLIENT_ID', 'Identifiant client invalide.')
   const curseur = validerCurseur(request.data?.curseur)
 
   const { profile } = await readValidatedProfile(db, actorUid, validerProfilBoutique)

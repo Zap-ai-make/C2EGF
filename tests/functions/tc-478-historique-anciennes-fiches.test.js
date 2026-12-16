@@ -85,4 +85,10 @@ describe('TC-478 — l’historique d’une fiche réunie', () => {
     const absente = await appel('ancienne')
     expect(absente.lignes.map((l) => l.id)).toEqual(['h2', 'h3'])
   })
+
+  // Relecture de la branche, M5 : la fiche est relue, et 'a/b' serait un chemin
+  // de collection. Refusé net, comme commandeSim, au lieu d'une erreur interne.
+  it('[TC-478-05] un identifiant qui contient « / » est refusé', async () => {
+    await expect(appel('globalClients/x')).rejects.toMatchObject({ code: 'INVALID_CLIENT_ID' })
+  })
 })
