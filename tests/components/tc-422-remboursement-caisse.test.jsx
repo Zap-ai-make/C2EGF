@@ -145,6 +145,19 @@ describe('TC-422 — le remboursement demandé par l’agent', () => {
     expect(boutons('d1')).toEqual(['Accepter', 'Rejeter'])
   })
 
+  // Relecture du lot E1, M5 : décidé, le signal vaut aussi pour une ligne déjà
+  // soldée au serveur par une tranche du comptoir postérieure à la demande.
+  it('[TC-422-18] soldée au serveur après la demande : la demande seule dit « Encaissé à … ? » ; avant la demande, rien', () => {
+    const soldee = (heure) => ({ ...CREDIT, remainingAmount: 0, settlementStatus: 'settled', statut: 'Encaissé par Cash', reglements: [{ montant: 60_000, mode: 'Cash', le: new Date(2026, 10, 26, heure, 30) }] })
+    contextValue = { ...contexte([]), completedTransactions: [soldee(11)] }
+    const { unmount } = render(<TransactionTable />)
+    expect(within(rangee('d1')).getByText('Encaissé à 11:30 ?')).toBeInTheDocument()
+    unmount()
+    contextValue = { ...contexte([]), completedTransactions: [soldee(9)] }
+    render(<TransactionTable />)
+    expect(within(rangee('d1')).queryByText(/Encaissé à/)).toBeNull()
+  })
+
   it('[TC-422-04] un remboursement siège se lit « Remb. siège », demande de l’agent, avec son mode', () => {
     demandesMock = [demande('s1', { nature: 'remb_siege', cibleId: undefined, mode: 'Orange Money', montant: 3000 })]
     render(<TransactionTable />)
@@ -187,6 +200,31 @@ describe('TC-422 — le remboursement demandé par l’agent', () => {
     const le = (heure) => new Date(2026, 10, 26, heure, 0)
     expect(encaisseApres(d, { reglements: [{ le: le(11), demandeId: 'r-om' }] })).toBeNull()
     expect(encaisseApres(d, { reglements: [{ le: le(11), demandeId: 'r-om' }, { le: le(12) }] })).toBe(le(12).getTime())
+  })
+
+  // ─── Les tranches encore dans la file (audit du 14 décembre, BUG-15) ──────
+  // Sans elles, l'agent pouvait payer deux fois : la tranche au comptoir
+  // attend son envoi, la demande est acceptée par un appel direct, et la
+  // tranche est refusée ensuite, l'argent dans le tiroir sans écriture.
+
+  const enFile = (heure, extra = {}) => ({ id: `op-${heure}`, type: 'reglement', amount: 5000, paymentMethod: 'Cash', etat: 'en_attente', le: new Date(2026, 10, 26, heure, 0).getTime(), ...extra })
+
+  it('[TC-422-08c] encaisseApres compte une tranche encore dans la file, pas une refusée ni un rendu', () => {
+    const d = demande('d1')
+    expect(encaisseApres(d, { reglementsEnAttente: [enFile(11)] })).toBe(new Date(2026, 10, 26, 11, 0).getTime())
+    expect(encaisseApres(d, { reglementsEnAttente: [enFile(9)] })).toBeNull()
+    expect(encaisseApres(d, { reglementsEnAttente: [enFile(11, { etat: 'refusee' })] })).toBeNull()
+    expect(encaisseApres(d, { reglementsEnAttente: [enFile(11, { type: 'remboursement' })] })).toBeNull()
+    expect(encaisseApres(d, { reglements: [{ le: new Date(2026, 10, 26, 12, 0) }], reglementsEnAttente: [enFile(11)] }))
+      .toBe(new Date(2026, 10, 26, 11, 0).getTime())
+  })
+
+  it('[TC-422-17] la tranche en file solde la ligne à l’écran : la demande seule dit « Encaissé à … ? »', () => {
+    contextValue = { ...contexte([]), completedTransactions: [{ ...CREDIT, remainingAmount: 0, settlementStatus: 'settled', statut: 'Encaissé par Cash', reglementsEnAttente: [enFile(11)] }] }
+    render(<TransactionTable />)
+    expect(within(rangee('d1')).getByText('Cette ligne n’est plus en attente.')).toBeInTheDocument()
+    expect(within(rangee('d1')).getByText('Encaissé à 11:00 ?')).toBeInTheDocument()
+    expect(boutons('d1')).toEqual(['Accepter', 'Rejeter'])
   })
 
   it('[TC-422-09] la plus ancienne demande d’abord, qu’elle ait sa ligne ou non', () => {
@@ -296,5 +334,26 @@ describe('TC-422 — le remboursement demandé par l’agent', () => {
     expect(demande('o2', { nature: undefined }).nature).toBe('operation')
     expect(demande('r9')).toMatchObject({ nature: 'remboursement', cibleId: 'op-1', mode: 'Cash', type: 'Dépôt' })
     expect(demande('s9', { nature: 'remb_siege' }).type).toBe('Remb. siège')
+  })
+})
+
+// Audit du 14 décembre, UI-09 (M-9).
+describe('TC-422 — après la réponse à une demande', () => {
+  it('[TC-422-20] réussie : la ligne part, le focus revient au tableau, pas à la page', async () => {
+    demandesMock = [demande('d1'), demande('d2', { mode: 'Orange Money' })]
+    render(<TransactionTable />)
+    const bouton = within(sousLigne('d2')).getByRole('button', { name: 'Rejeter' })
+    bouton.focus()
+    fireEvent.click(bouton)
+    await waitFor(() => expect(rejeter).toHaveBeenCalledWith('d2'))
+    await waitFor(() => expect(screen.getByRole('table')).toHaveFocus())
+  })
+
+  it('[TC-422-21] refusée : le refus est une alerte, lue par le lecteur d’écran', async () => {
+    rejeter.mockRejectedValueOnce(new Error('Cette demande a déjà été acceptée.'))
+    demandesMock = [demande('d1')]
+    render(<TransactionTable />)
+    fireEvent.click(within(sousLigne('d1')).getByRole('button', { name: 'Rejeter' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cette demande a déjà été acceptée.')
   })
 })

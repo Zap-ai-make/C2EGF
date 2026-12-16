@@ -32,9 +32,11 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   assertFails,
+  assertSucceeds,
   getAuthenticatedContext,
   getUnauthenticatedContext,
   seedDocument,
+  emulateurFirestore,
 } from './helpers.js'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -61,8 +63,7 @@ beforeAll(async () => {
     projectId: 'demo-akayis-test',
     firestore: {
       rules,
-      host: '127.0.0.1',
-      port: 8080,
+      ...emulateurFirestore(),
     },
   })
 })
@@ -267,8 +268,13 @@ describe('TC-009 — Création et modification profil users (MASTER-SEC-001 corr
       role: 'member',
       storeName: 'Store A',
     })
+    // Relecture du lot E2, m2 : sans sa boutique active, `hasProfile()` refusait
+    // avant la garde des champs, que ce test ne prouvait plus. Le témoin
+    // `lastLogin` dit que seule la garde refuse.
+    await seedDocument(testEnv, 'stores', 'store-test-aaa', { active: true })
     const ctx = getAuthenticatedContext(testEnv, 'uid-existing-aaa')
     const ref = doc(ctx.firestore(), 'users', 'uid-existing-aaa')
+    await assertSucceeds(updateDoc(ref, { lastLogin: new Date() }))
     await assertFails(updateDoc(ref, { role: 'store_admin' }))
   })
 
@@ -286,8 +292,13 @@ describe('TC-009 — Création et modification profil users (MASTER-SEC-001 corr
       role: 'member',
       storeName: 'Store A',
     })
+    // Relecture du lot E2, m2 : sans sa boutique active, `hasProfile()` refusait
+    // avant la garde des champs, que ce test ne prouvait plus. Le témoin
+    // `lastLogin` dit que seule la garde refuse.
+    await seedDocument(testEnv, 'stores', 'store-test-aaa', { active: true })
     const ctx = getAuthenticatedContext(testEnv, 'uid-existing-aaa')
     const ref = doc(ctx.firestore(), 'users', 'uid-existing-aaa')
+    await assertSucceeds(updateDoc(ref, { lastLogin: new Date() }))
     await assertFails(updateDoc(ref, { storeId: 'store-test-bbb' }))
   })
 

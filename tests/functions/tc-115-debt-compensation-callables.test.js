@@ -100,6 +100,8 @@ const debtDoc = (id, over = {}) => ({
 })
 
 async function seedBase({ d1 = 20000, d2 = 12000 } = {}) {
+  // SEC-22 : les commandes relisent la boutique du compte, active.
+  for (const [id, nom] of [[STORE_A, 'Boutique A'], [STORE_B, 'Boutique B'], [STORE_C, 'Boutique C']]) await db.doc(`stores/${id}`).set({ name: nom, active: true })
   await db.doc(`users/${ADMIN_A}`).set({ role: 'store_admin', active: true, storeId: STORE_A, email: 'a@t.test', name: 'Admin A' })
   await db.doc(`users/${ADMIN_B}`).set({ role: 'store_admin', active: true, storeId: STORE_B, email: 'b@t.test', name: 'Admin B' })
   await db.doc(`users/${ADMIN_C}`).set({ role: 'store_admin', active: true, storeId: STORE_C, email: 'c@t.test', name: 'Admin C' })
@@ -568,5 +570,21 @@ describe('TC-115-IV — invariants', () => {
     expect(d1.remainingAmount).toBe(0)
     expect(d1.status).toBe('settled')
     expect(d1.settledAmount).toBe(20000)
+  })
+})
+
+// Audit du 14 décembre, SEC-22 : une boutique désactivée perd aussi ses dettes
+// entre boutiques, comme la base clients et les SIM (SEC-18).
+describe('TC-115-SEC22 — une boutique désactivée', () => {
+  it('[TC-115-SEC22-01] ne déclare plus', async () => {
+    await db.doc(`stores/${STORE_A}`).update({ active: false })
+    await expectError(declare(ADMIN_A, validDeclare()), 'STORE_INACTIVE')
+  })
+
+  it('[TC-115-SEC22-02] ne confirme ni ne refuse plus', async () => {
+    const { settlementId } = await declare(ADMIN_A, validDeclare())
+    await db.doc(`stores/${STORE_B}`).update({ active: false })
+    await expectError(confirm(ADMIN_B, { debtId: D1, settlementId }), 'STORE_INACTIVE')
+    await expectError(reject(ADMIN_B, { debtId: D1, settlementId, rejectionReason: 'Non reçu' }), 'STORE_INACTIVE')
   })
 })

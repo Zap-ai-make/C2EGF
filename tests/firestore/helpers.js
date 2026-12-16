@@ -49,3 +49,14 @@ export async function seedDocument(testEnv, path, docId, data) {
     await setDoc(doc(fs, ...parts, docId), data)
   })
 }
+
+/**
+ * L'émulateur Firestore de l'environnement, 8080 à défaut.
+ *
+ * `npm run test:firestore` le fixe lui-même ; un émulateur de test séparé
+ * (port 8180) laisse ainsi tranquille celui du serveur de dev (8080).
+ */
+export function emulateurFirestore() {
+  const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080').split(':')
+  return { host, port: Number(port) }
+}

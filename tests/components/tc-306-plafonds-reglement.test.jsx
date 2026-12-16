@@ -88,6 +88,9 @@ describe('TC-306 — encaisser et payer', () => {
     ouvrir('Encaisser')
     confirmerAvec('0')
     expect(screen.getByText('Montant invalide (entier supérieur à 0)')).toBeInTheDocument()
+    // Relié au champ (audit du 14 décembre, UI-09, M-9).
+    expect(screen.getByRole('spinbutton')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('spinbutton')).toHaveAccessibleDescription('Montant invalide (entier supérieur à 0)')
     expect(addPaymentTranche).not.toHaveBeenCalled()
   })
 

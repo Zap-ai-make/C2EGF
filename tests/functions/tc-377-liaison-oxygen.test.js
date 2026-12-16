@@ -78,6 +78,8 @@ beforeEach(async () => {
   maintenantMs = T0
   await Promise.all(COLLECTIONS.map(effacer))
   await Promise.all([
+    // SEC-18 : les callables relisent la boutique du compte, active.
+    ...['store-a', 'store-b'].map((id) => db.doc(`stores/${id}`).set({ active: true })),
     ...[CAISSIERE_A, CAISSIERE_B, DEALER, PATRON, INACTIVE].map((p) => db.doc(`users/${p.uid}`).set(p)),
     // Fiche rangée : code et numéro séparés.
     db.doc('globalClients/f-awa').set(fiche({ codeAgent: '1234567', numeroAgent: '70112233', orange: '1234567' })),
@@ -658,5 +660,28 @@ describe('TC-377 — qui peut appeler le point d’entrée', () => {
   it('[TC-377-41] sans projet connu : privé, jamais public', () => {
     expect(invokerOxygen({})).toEqual(['private'])
     expect(invokerOxygen({ FIREBASE_CONFIG: 'pas du json' })).toEqual(['private'])
+  })
+})
+
+// Audit du 14 décembre, SEC-22 : `relier` ne relisait pas la boutique qui a
+// émis le code. Un code émis juste avant la désactivation restait bon 15 minutes.
+describe('TC-377-SEC22 — un code d’une boutique désactivée depuis', () => {
+  it('[TC-377-SEC22-01] est annulé : aucune liaison, et le code reste là', async () => {
+    const { code } = await generer('u-a', 'f-awa')
+    await db.doc('stores/store-a').update({ active: false })
+    expect(await relier('1234567', code)).toEqual({ ok: false, raison: 'code_annule' })
+    expect((await db.collection('liaisonsOxygen').get()).size).toBe(0)
+    expect((await db.doc('codesLiaisonOxygen/f-awa').get()).get('utiliseLe')).toBeNull()
+  })
+})
+
+describe('TC-377-SEC22 — le code secret, par une boutique désactivée depuis', () => {
+  it('[TC-377-SEC22-02] le code est annulé, et pas consommé', async () => {
+    await relier('1234567', (await generer('u-a', 'f-awa')).code)
+    const { code } = await generer('u-a', 'f-awa')
+    await db.doc('stores/store-a').update({ active: false })
+    const { corps } = await demander({ action: 'consommerPourCodeSecret', distributeurId: 'c2egf', code, compteOxygen: 'cpt-1' })
+    expect(corps).toEqual({ ok: false, raison: 'code_annule' })
+    expect((await db.doc('codesLiaisonOxygen/f-awa').get()).get('utiliseLe')).toBeNull()
   })
 })

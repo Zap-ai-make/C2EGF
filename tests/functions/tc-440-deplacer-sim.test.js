@@ -61,6 +61,8 @@ const FICHE_ALI = { nom: 'KONÉ', prenom: 'Ali', orange: '3981120', registeredSt
 beforeEach(async () => {
   await Promise.all(COLLECTIONS.map(effacer))
   await Promise.all([
+    // SEC-18 : les callables relisent la boutique du compte, active.
+    ...['store-a', 'store-b'].map((id) => db.doc(`stores/${id}`).set({ active: true })),
     ...[CAISSIERE_A, CAISSIERE_B, PATRON].map((p) => db.doc(`users/${p.uid}`).set(p)),
     db.doc('globalClients/f1').set(MOUSSA_DEUX_SIM),
     db.doc('globalClients/f2').set(FICHE_ALI),

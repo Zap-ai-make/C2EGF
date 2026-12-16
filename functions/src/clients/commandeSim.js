@@ -24,7 +24,7 @@
  */
 
 import { DealerRequestError, HTTP_CODES } from '../errors.js'
-import { readValidatedProfile, validateAuthUid, validateInputPayload } from '../dealerRequests/shared.js'
+import { exigerBoutiqueActive, readValidatedProfile, validateAuthUid, validateInputPayload } from '../dealerRequests/shared.js'
 import { validerClientId } from './listClientHistory.js'
 import { appliquerGeste, deplacerSim, identifiantsAgentDe, simsDe } from './simsFiche.js'
 import { COLLECTION_JOURNAL_SIMS } from './journalSims.js'
@@ -235,9 +235,12 @@ export async function commandeSimHandler(request, { db, Timestamp, maintenant = 
   const boutique = { storeId: texte(profile.storeId), storeName: texte(profile.storeName || profile.name) }
   const contexte = { db, Timestamp, maintenant, commande, ficheRef, journalRef, boutique, uid, profile }
 
-  const { resultat, codesChanges } = await db.runTransaction((t) => (
-    commande.action === 'deplacer' ? deplacerDansLaTransaction(t, contexte) : gesteDansLaTransaction(t, contexte)
-  ))
+  // ⚠ LA BOUTIQUE, DANS LA TRANSACTION ET AVANT TOUT (SEC-18) : un rejeu après
+  //   la désactivation est refusé lui aussi. Le patron (`retirer`) n'en a pas.
+  const { resultat, codesChanges } = await db.runTransaction(async (t) => {
+    if (ROLES_BOUTIQUE.includes(profile.role)) await exigerBoutiqueActive(db, boutique.storeId, t)
+    return commande.action === 'deplacer' ? deplacerDansLaTransaction(t, contexte) : gesteDansLaTransaction(t, contexte)
+  })
 
   // Les SIM poussées à Oxygen (spec 2026-12-10), APRÈS la transaction : un
   // signal ne part que pour un geste écrit, et lit l'état qui en sort. Un

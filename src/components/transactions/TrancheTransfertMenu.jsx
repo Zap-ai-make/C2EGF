@@ -23,6 +23,7 @@ export default function TrancheTransfertMenu({ ligne, onValider }) {
   const envoi = ligne?.operation !== 'retrait'
   const reste = Number(ligne?.resteATraiter) || 0
   const idMontant = useId()
+  const idErreur = useId()
   const propose = montantTranchePropose({ ligne, stock })
   const [montant, setMontant] = useState(propose)
   const [erreur, setErreur] = useState('')
@@ -70,6 +71,9 @@ export default function TrancheTransfertMenu({ ligne, onValider }) {
           type="number"
           min="1"
           value={montant}
+          // L'erreur, reliée au champ (audit du 14 décembre, UI-09, M-9).
+          aria-invalid={erreur ? true : undefined}
+          aria-describedby={erreur ? idErreur : undefined}
           onChange={(e) => {
             montantTape.current = true
             setMontant(e.target.value)
@@ -77,7 +81,7 @@ export default function TrancheTransfertMenu({ ligne, onValider }) {
           }}
           className="w-full rounded border border-line px-2 py-1 text-center text-sm tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
         />
-        {erreur && <p className="mt-1 text-xs text-danger">{erreur}</p>}
+        {erreur && <p id={idErreur} className="mt-1 text-xs text-danger">{erreur}</p>}
         <button
           type="button"
           onClick={valider}

@@ -8,6 +8,7 @@ import { History } from 'lucide-react'
 import StatusBadge from '../ui/StatusBadge.jsx'
 import EtatEnvoi from '../ui/EtatEnvoi.jsx'
 import { REFUSEE } from '../../services/fileEnvoi.js'
+import { mapPaymentMethodToNetwork } from '../../utils/financialImpact.js'
 import Dialog from '../ui/Dialog.jsx'
 import ModificationsDialog from './ModificationsDialog.jsx'
 import { STORE_HISTORY_CONFIG } from '../../constants/storeWorkspace.js'
@@ -112,11 +113,24 @@ const RAISON_REMB_SIEGE = 'Un remboursement au siège ne se modifie pas : annule
 // De même pour un transfert d'argent : `trashMoneyTransfer` défait tout.
 const RAISON_TRANSFERT = 'Un transfert d’argent ne se modifie pas : annulez-le puis ressaisissez-le.'
 
+// Corrigée, une ligne réglée en espèces ET en Orange Money serait revalidée
+// tout entière dans le dernier mode (audit du 14 décembre, BUG-11). Le serveur
+// la refuse ; l'annulation, elle, défait chaque réseau exactement. Même règle
+// qu'au serveur : un réseau au net payé non nul qui n'est pas celui de la
+// validation (plusieurs réseaux, ou un remboursement dans un autre mode).
+const RAISON_PLUSIEURS_MODES = 'Une ligne réglée en plusieurs modes ne se modifie pas : annulez-la puis ressaisissez-la.'
+const regleeEnPlusieursModes = (transaction) => {
+  const reseau = transaction?.effectiveNetwork ?? (transaction?.paymentMethod ? mapPaymentMethodToNetwork(transaction.paymentMethod) : null)
+  return Object.entries(transaction?.settlementSummary?.netByNetwork ?? {})
+    .some(([nom, net]) => nom !== reseau && (Number(net?.paid) || 0) - (Number(net?.refunded) || 0) !== 0)
+}
+
 const raisonNonModifiable = (transaction) =>
   transaction.envoi?.etat === REFUSEE ? RAISON_REFUSEE
     : estRembSiege(transaction) ? RAISON_REMB_SIEGE
     : estTransfertArgent(transaction) ? RAISON_TRANSFERT
-    : reglementInacheve(transaction) ? RAISON_PARTIEL : null
+    : reglementInacheve(transaction) ? RAISON_PARTIEL
+    : regleeEnPlusieursModes(transaction) ? RAISON_PLUSIEURS_MODES : null
 
 /**
  * `onReopen` est une PROP, alors que la suppression passe par le contexte.

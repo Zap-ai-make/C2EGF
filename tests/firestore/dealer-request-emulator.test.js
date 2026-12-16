@@ -26,7 +26,7 @@ import {
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { seedDocument } from './helpers.js'
+import { seedDocument, emulateurFirestore } from './helpers.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -103,7 +103,7 @@ beforeAll(async () => {
   }
   testEnv = await initializeTestEnvironment({
     projectId: 'demo-akayis-test',
-    firestore: { rules, host: '127.0.0.1', port: 8080 },
+    firestore: { rules, ...emulateurFirestore() },
   })
 })
 

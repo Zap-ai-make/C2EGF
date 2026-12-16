@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { lazy, Suspense, useEffect } from 'react'
 import { ClientsProvider } from './context/ClientsContext.jsx'
 import { TransactionsProvider } from './context/transactions.jsx'
@@ -92,9 +92,13 @@ function RoleBasedRedirect() {
 }
 
 export function AppContent() {
+  // La page du téléphone est publique et sans cache : le bandeau du CRM
+  // (« les données affichées proviennent du cache local ») y serait faux
+  // (audit du 14 décembre, UI-09, M-13).
+  const { pathname } = useLocation()
   return (
     <>
-      <OfflineBanner />
+      {!pathname.startsWith('/position/') && <OfflineBanner />}
       <Suspense fallback={<FullPageSpinner />}>
       <Routes>
       {/* ── Espace Boutique (store_admin) ────────────────────────────────── */}

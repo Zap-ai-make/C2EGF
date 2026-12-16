@@ -1,5 +1,6 @@
 import { httpsCallable } from 'firebase/functions'
 import { functions } from '../config/firebase'
+import { erreurCallable } from './erreurCallable.js'
 
 /**
  * Les SIM d'une fiche : la callable `commandeSim` (spec 2026-12-04).
@@ -10,17 +11,11 @@ import { functions } from '../config/firebase'
  * file le traite comme définitif et ne le renvoie pas.
  */
 
-const SANS_RESEAU = 'internal [0]'
-
 export async function executerCommandeSim(payload) {
   try {
     const result = await httpsCallable(functions, 'commandeSim')(payload)
     return result.data
   } catch (error) {
-    const erreur = new Error(error?.message === SANS_RESEAU
-      ? 'Cette opération demande une connexion internet.'
-      : error?.message || 'La SIM n’a pas pu être enregistrée.')
-    erreur.code = error?.details?.code || error?.code || ''
-    throw erreur
+    throw erreurCallable(error, 'La SIM n’a pas pu être enregistrée.')
   }
 }

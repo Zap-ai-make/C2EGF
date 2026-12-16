@@ -55,6 +55,14 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
   //   Deux clics sur « Confirmer » dans le même instant partiraient tous deux,
   //   chacun avec son identifiant de file : deux opérations d'argent.
   const verrouConfirmation = useRef(false)
+  // Après une transaction enregistrée, le focus revient au code agent, pour le
+  // client suivant (relecture du lot E3, M-6). Le bouton qui avait ouvert la
+  // confirmation est grisé une fois la saisie vidée : le focus tombait sur la page.
+  const rechercheRef = useRef(null)
+  const [retourRecherche, setRetourRecherche] = useState(0)
+  useEffect(() => {
+    if (retourRecherche) rechercheRef.current?.querySelector('input')?.focus()
+  }, [retourRecherche])
   const [pendingConfirmation, setPendingConfirmation] = useState(null)
   // Le code tapé pour lequel on enregistre une fiche, ou null : la fenêtre est fermée.
   const [clientACreer, setClientACreer] = useState(null)
@@ -271,6 +279,7 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
       setTransactionType('')
       setBalanceType('')
       setPendingConfirmation(null)
+      if (!editingTransaction) setRetourRecherche((n) => n + 1)
 
       // La caisse reste ouverte entre deux clients : les champs sont vidés, pas
       // la fenêtre. Rouvrir la modale à chaque passage coûtait un geste par
@@ -279,6 +288,10 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
       // qu'on peut encore agir sur la ligne qu'on vient de quitter.
       if (editingTransaction) onComplete?.()
     } catch (error) {
+      // La confirmation se ferme : derrière elle, le message serait dans une
+      // zone inerte, que le lecteur d'écran ne lit pas (relecture du lot E3,
+      // M-7). La saisie reste, et le focus revient au bouton qui l'a ouverte.
+      setPendingConfirmation(null)
       showToast(error?.message || 'Erreur lors de la sauvegarde de la transaction', 'error')
       logger.user.error('Transaction save', error)
     } finally {
@@ -366,7 +379,7 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
           visible. Sans lui, les champs flottaient contre le bord du dialogue. */}
       <div className="space-y-4 rounded-lg border border-line p-5">
         {/* Recherche de client */}
-        <div>
+        <div ref={rechercheRef}>
           <ClientSearch 
             clients={clients} 
             onClientSelect={setSelectedClient}
@@ -681,11 +694,19 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
         </div>
       </div>
 
-      {pendingConfirmation && (
-        <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-lg bg-white p-6 shadow-2xl">
-            <h3 className="text-xl font-bold text-ink">Confirmer la transaction</h3>
-            <div className="mt-4 space-y-2 text-sm text-gray-700">
+      {/* ⚠ UNE FENÊTRE DANS LA FENÊTRE (audit du 14 décembre, UI-07). Le calque
+          fait main était hors de la pile : Échap fermait toute la saisie, le
+          focus n'y entrait pas. Ici, Échap ne ferme que la confirmation, et le
+          focus revient sur le bouton qui l'a ouverte. */}
+      <Dialog
+        open={Boolean(pendingConfirmation)}
+        onClose={() => { if (!isSubmitting) cancelPendingSubmit() }}
+        title="Confirmer la transaction"
+        testId="confirmation-transaction"
+      >
+        {pendingConfirmation && (
+          <>
+            <div className="space-y-2 text-sm text-gray-700">
               <p><span className="font-semibold">Client:</span> {pendingConfirmation.details.clientName}</p>
               <p><span className="font-semibold">Nature:</span> {pendingConfirmation.details.type}</p>
               <p><span className="font-semibold">Montant:</span> {pendingConfirmation.details.amount} FCFA</p>
@@ -700,7 +721,7 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
                 type="button"
                 onClick={cancelPendingSubmit}
                 disabled={isSubmitting}
-                className="rounded border border-line px-4 py-2 font-medium text-ink transition-colors hover:bg-brand-50 disabled:opacity-60"
+                className="rounded border border-line px-4 py-2 font-medium text-ink transition-colors hover:bg-brand-50 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
               >
                 Annuler
               </button>
@@ -708,14 +729,14 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
                 type="button"
                 onClick={confirmPendingSubmit}
                 disabled={isSubmitting}
-                className="rounded bg-brand-500 px-4 py-2 font-medium text-white transition-colors hover:bg-brand-600 disabled:bg-gray-400"
+                className="rounded bg-brand-500 px-4 py-2 font-medium text-white transition-colors hover:bg-brand-600 disabled:bg-gray-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
               >
                 {isSubmitting ? 'Sauvegarde...' : 'Confirmer'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Dialog>
 
       {onAddClient && (
         <Dialog

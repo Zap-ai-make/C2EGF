@@ -51,6 +51,7 @@ function PatronClients() {
   const [termeDebounce, setTermeDebounce] = useState('')
   const [ligneARetirer, setLigneARetirer] = useState(null)
   const [ficheDetailsId, setFicheDetailsId] = useState(null)
+  const [annonceDetails, setAnnonceDetails] = useState('')
   const lignes = useMemo(() => lignesSim(clients), [clients])
   const ficheDetails = ficheDetailsId ? clients.find((c) => c.id === ficheDetailsId) ?? null : null
 
@@ -180,7 +181,7 @@ function PatronClients() {
                   index={index}
                   nomFige
                   onHistorique={(c) => navigate(`/admin/clients/${c.id}/historique`)}
-                  onDetails={(c) => setFicheDetailsId(c.id)}
+                  onDetails={(c) => { setAnnonceDetails(''); setFicheDetailsId(c.id) }}
                   onRetirer={setLigneARetirer}
                   peutRetirer
                 />
@@ -195,13 +196,16 @@ function PatronClients() {
         onClose={() => setFicheDetailsId(null)}
         onRetirer={(sim) => setLigneARetirer(lignes.find((l) => l.id === ficheDetails.id && l.simId === sim.id) ?? null)}
         peutRetirer={() => true}
+        codeLiaison={false}
+        annonce={annonceDetails}
       />
 
       <RetirerSimDialog
         ligne={ligneARetirer}
-        onConfirmer={(ligne) => executerCommandeSim({
-          commandeId: nouvelIdSim(), action: 'retirer', clientId: ligne.id, simId: ligne.simId,
-        })}
+        onConfirmer={async (ligne) => {
+          await executerCommandeSim({ commandeId: nouvelIdSim(), action: 'retirer', clientId: ligne.id, simId: ligne.simId })
+          setAnnonceDetails(`SIM ${ligne.codeAgent || ligne.numeroAgent} supprimée.`)
+        }}
         onClose={() => setLigneARetirer(null)}
       />
     </div>

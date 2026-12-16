@@ -112,7 +112,9 @@ const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 export const classifyError = (error) => {
   const code = error.code || error.message?.toLowerCase() || ''
 
-  if (code.includes('network') || code.includes('offline')) {
+  // `unavailable` : hors ligne, une lecture absente du cache (audit du 14
+  // décembre, BUG-14). Rangée nulle part, elle devenait « inattendue ».
+  if (code.includes('network') || code.includes('offline') || code.includes('unavailable')) {
     return ERROR_TYPES.NETWORK
   }
 

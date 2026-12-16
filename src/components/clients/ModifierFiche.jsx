@@ -38,7 +38,7 @@ const SIM_VIDE = Object.freeze({ codeAgent: '', numeroAgent: '', localite: '', a
 const LIBELLES = Object.freeze({ codeAgent: 'Code agent', numeroAgent: 'Numéro agent', localite: 'Localité', agentCommercial: 'Agent commercial' })
 
 const champ = 'w-full rounded border border-line px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400'
-const champEnDoublon = 'w-full rounded border-2 border-outflow px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400'
+const champEnDoublon = 'w-full rounded border-2 border-danger px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400'
 
 const personneDe = (fiche) => {
   const autres = Array.isArray(fiche.autresNumerosPersonnels) ? fiche.autresNumerosPersonnels : []
@@ -75,12 +75,12 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
 
   // Figées à l'ouverture : voir l'en-tête.
   const [depart] = useState(() => personneDe(fiche))
-  const [simsDepart] = useState(() => simsDe(fiche))
+  const [simsDepart, setSimsDepart] = useState(() => simsDe(fiche))
   // ⚠ LA CARTE D'UNE FICHE SANS CODE NI NUMÉRO N'EST PAS UNE SIM (plan 7). La
   //   remplir AJOUTE la première SIM de la fiche ; « modifier principale »
   //   serait refusé dès qu'une SIM a été déplacée ici entre-temps, la fiche
   //   n'ayant plus de « principale » (relecture du plan 7, M-2).
-  const [ficheSansSim] = useState(() => (
+  const [ficheSansSim, setFicheSansSim] = useState(() => (
     !estMultiSim(fiche) && simsDepart.length === 1 && !simsDepart[0].codeAgent && !simsDepart[0].numeroAgent
   ))
 
@@ -203,23 +203,65 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
 
     setEnCours(true)
     setErreur(null)
+    // ⚠ LES SIM D'ABORD, LA PERSONNE ENSUITE (audit du 14 décembre, BUG-14).
+    //   Les SIM partent par la file, sans attendre le réseau ; la personne
+    //   s'écrit en direct, et l'attendre d'abord bloquait tout hors ligne.
+    //   Chaque SIM partie est notée au fil de l'envoi, et prise en compte même
+    //   si la suite échoue : un second « Enregistrer » ne la renvoie pas.
+    const parties = []
+    const deja = (message) => (parties.length > 0 ? `SIM enregistrées. ${message}` : message)
     try {
-      const changes = personneChangee(personne, depart)
-      if (Object.keys(changes).length > 0) await editClient(fiche.id, changes)
       for (const sim of sims) {
         const geste = gesteDe(sim)
-        if (geste) await commandeSim(geste)
+        if (!geste) continue
+        const { simId } = (await commandeSim(geste)) ?? {}
+        parties.push({ id: sim.id, simId: geste.action === 'ajouter' && simId ? simId : sim.id, valeurs: champsDeSim(sim) })
       }
       for (const nouvelle of nouvelles) {
         if (CHAMPS_SIM.every((c) => !nouvelle[c].trim())) continue
-        await commandeSim({ action: 'ajouter', clientId: fiche.id, sim: champsDeSim(nouvelle) })
+        const { simId } = (await commandeSim({ action: 'ajouter', clientId: fiche.id, sim: champsDeSim(nouvelle) })) ?? {}
+        parties.push({ cle: nouvelle.cle, simId: simId ?? nouvelle.cle, valeurs: champsDeSim(nouvelle) })
+      }
+
+      const changes = personneChangee(personne, depart)
+      if (Object.keys(changes).length > 0) {
+        if (!navigator.onLine) {
+          setErreur(deja('Nom et numéros : connexion nécessaire.'))
+          return
+        }
+        await editClient(fiche.id, changes)
       }
       onFermer()
     } catch (err) {
-      setErreur(err?.message || 'La fiche n’a pas pu être enregistrée.')
+      setErreur(deja(err?.message || 'La fiche n’a pas pu être enregistrée.'))
     } finally {
+      prendreEnCompte(parties)
       setEnCours(false)
     }
+  }
+
+  /**
+   * Les SIM parties deviennent celles de la fenêtre, sous l'identifiant que la
+   * file leur a donné (relecture du lot E3, I-1). La liste en mémoire applique
+   * déjà le geste en attente : une carte restée sous son ancien identifiant se
+   * croyait en doublon d'elle-même, et une carte de fiche sans SIM, corrigée,
+   * repartait en second « ajouter ». Une SIM ajoutée reste à l'écran.
+   */
+  const prendreEnCompte = (parties) => {
+    if (parties.length === 0) return
+    const cartes = new Map(parties.filter((p) => p.id).map((p) => [p.id, p]))
+    const ajoutees = parties.filter((p) => p.cle)
+    const cles = new Set(ajoutees.map((p) => p.cle))
+    setSims((liste) => [
+      ...liste.map((sim) => (cartes.has(sim.id) ? { ...sim, id: cartes.get(sim.id).simId } : sim)),
+      ...ajoutees.map((p) => ({ id: p.simId, ...p.valeurs })),
+    ])
+    setNouvelles((liste) => liste.filter((n) => !cles.has(n.cle)))
+    setSimsDepart((liste) => [
+      ...liste.filter((sim) => !cartes.has(sim.id)),
+      ...parties.map((p) => ({ ...(liste.find((sim) => sim.id === p.id) ?? {}), ...p.valeurs, id: p.simId })),
+    ])
+    if (parties.some((p) => p.id && p.simId !== p.id)) setFicheSansSim(false)
   }
 
   const deplacee = (cle) => (d) => {
@@ -235,7 +277,7 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
       key={cle}
       ref={(el) => { if (el) groupesRef.current.set(cle, el); else groupesRef.current.delete(cle) }}
       data-testid="groupe-sim"
-      className={`rounded-lg border p-4 ${alerte ? 'border-outflow' : 'border-line'}`}
+      className={`rounded-lg border p-4 ${alerte ? 'border-danger' : 'border-line'}`}
     >
       <legend className="px-1 text-sm font-semibold text-ink">{titre}</legend>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -247,13 +289,16 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
               type="text"
               inputMode={c === 'codeAgent' || c === 'numeroAgent' ? 'numeric' : undefined}
               value={valeurs[c]}
+              // L'alerte du groupe, reliée au code et au numéro (audit du 14 décembre, UI-09, M-3).
+              aria-invalid={alerte && (c === 'codeAgent' || c === 'numeroAgent') ? true : undefined}
+              aria-describedby={alerte && (c === 'codeAgent' || c === 'numeroAgent') ? `${cle}-alerte` : undefined}
               onChange={(e) => onChange(c, e.target.value)}
               className={alerte && (c === 'codeAgent' || c === 'numeroAgent') ? champEnDoublon : champ}
             />
           </div>
         ))}
       </div>
-      {alerte && <p role="alert" className="mt-2 text-sm font-medium text-outflow">{alerte}</p>}
+      {alerte && <p id={`${cle}-alerte`} role="alert" className="mt-2 text-sm font-medium text-danger">{alerte}</p>}
       {ailleurs && <DeplacerSim key={`${ailleurs.fiche.id}:${ailleurs.sim.id}`} porteur={ailleurs} ficheId={fiche.id} sim={valeurs} onDeplacee={deplacee(cle)} />}
     </fieldset>
     )
@@ -287,7 +332,7 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
               aria-describedby={identitePrise ? 'fiche-identite-prise' : undefined}
             />
             {identitePrise && (
-              <p id="fiche-identite-prise" role="alert" className="mt-1 text-sm text-outflow">{messageNumeroIdentitePris(identitePrise)}</p>
+              <p id="fiche-identite-prise" role="alert" className="mt-1 text-sm text-danger">{messageNumeroIdentitePris(identitePrise)}</p>
             )}
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -306,9 +351,9 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
                   aria-invalid={numerosInvalides[index] || Boolean(numerosPris[index]) || undefined}
                   aria-describedby={!numerosInvalides[index] && numerosPris[index] ? `fiche-numero-${index}-pris` : undefined}
                 />
-                {numerosInvalides[index] && <p className="mt-1 text-sm text-outflow">Numéro personnel invalide.</p>}
+                {numerosInvalides[index] && <p className="mt-1 text-sm text-danger">Numéro personnel invalide.</p>}
                 {!numerosInvalides[index] && numerosPris[index] && (
-                  <p id={`fiche-numero-${index}-pris`} role="alert" className="mt-1 text-sm text-outflow">{messageNumeroPersonnelPris(numerosPris[index])}</p>
+                  <p id={`fiche-numero-${index}-pris`} role="alert" className="mt-1 text-sm text-danger">{messageNumeroPersonnelPris(numerosPris[index])}</p>
                 )}
               </div>
             ))}
@@ -338,11 +383,11 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
             title={pleine ? `${MAX_SIMS} SIM au plus par fiche` : undefined}
             className="rounded border border-dashed border-brand-500 px-4 py-2 text-sm font-medium text-brand-500 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
           >
-            + Ajouter une SIM
+            <span aria-hidden="true">+ </span>Ajouter une SIM
           </button>
         </div>
 
-        {erreur && <p role="alert" className="text-sm font-medium text-outflow">{erreur}</p>}
+        {erreur && <p role="alert" className="text-sm font-medium text-danger">{erreur}</p>}
 
         <div className="flex flex-wrap justify-end gap-3 border-t border-line pt-5">
           <button

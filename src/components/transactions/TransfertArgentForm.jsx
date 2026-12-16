@@ -1,8 +1,9 @@
-import { useCallback, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTransactions } from '../../context/transactions.jsx'
 import { useSimpleNetworkData } from '../../hooks/useSimpleNetworkData'
 import { useToast } from '../../hooks/useToast'
 import Toast from '../Toast'
+import Dialog from '../ui/Dialog'
 import { MESSAGES, NETWORK_OPTIONS } from '../../utils/constants.js'
 import logger from '../../utils/logger.js'
 import { VASES } from '../../utils/ravitaillement.js'
@@ -139,7 +140,10 @@ function TransfertArgentForm({ onComplete, onCancel, annoncer = null }) {
       // La caisse reste ouverte entre deux clients : les champs se vident, pas la fenêtre.
       setChamps(VIDE)
       setAConfirmer(null)
+      setRetourDebut((n) => n + 1)
     } catch (error) {
+      // Comme la transaction (relecture du lot E3, M-7) : l'erreur se lit devant.
+      setAConfirmer(null)
       showToast(error?.message || 'Erreur lors de la sauvegarde de la transaction', 'error')
       logger.user.error('Transfert d’argent', error)
     } finally {
@@ -153,12 +157,19 @@ function TransfertArgentForm({ onComplete, onCancel, annoncer = null }) {
     onCancel?.()
   }
 
-  const idTitre = useId()
   const desactive = !evaluation.ok || enCours
+
+  // Après un transfert enregistré, le focus revient au premier service, pour
+  // le client suivant (relecture du lot E3, M-6).
+  const debutRef = useRef(null)
+  const [retourDebut, setRetourDebut] = useState(0)
+  useEffect(() => {
+    if (retourDebut) debutRef.current?.querySelector('input')?.focus()
+  }, [retourDebut])
 
   return (
     <div>
-      <div className="space-y-4 rounded-lg border border-line p-5">
+      <div ref={debutRef} className="space-y-4 rounded-lg border border-line p-5">
         <Choix
           legende="Service :"
           nom="service"
@@ -247,11 +258,17 @@ function TransfertArgentForm({ onComplete, onCancel, annoncer = null }) {
         </div>
       </div>
 
-      {aConfirmer && (
-        <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/40 p-4">
-          <div role="dialog" aria-modal="true" aria-labelledby={idTitre} className="w-full max-w-md rounded-lg bg-white p-6 shadow-2xl">
-            <h3 id={idTitre} className="text-xl font-bold text-ink">Confirmer la transaction</h3>
-            <div className="mt-4 space-y-2 text-sm text-gray-700">
+      {/* Une fenêtre dans la fenêtre, comme celle de la transaction (audit du
+          14 décembre, UI-07) : Échap ne ferme que la confirmation. */}
+      <Dialog
+        open={Boolean(aConfirmer)}
+        onClose={() => { if (!enCours) setAConfirmer(null) }}
+        title="Confirmer la transaction"
+        testId="confirmation-transfert"
+      >
+        {aConfirmer && (
+          <>
+            <div className="space-y-2 text-sm text-gray-700">
               <p><span className="font-semibold">Service :</span> <span>{aConfirmer.details.service}</span></p>
               <p><span className="font-semibold">Opération :</span> {aConfirmer.details.operation}</p>
               <p><span className="font-semibold">Client :</span> <span>{aConfirmer.details.clientName}</span></p>
@@ -263,7 +280,7 @@ function TransfertArgentForm({ onComplete, onCancel, annoncer = null }) {
                 type="button"
                 onClick={() => setAConfirmer(null)}
                 disabled={enCours}
-                className="rounded border border-line px-4 py-2 font-medium text-ink transition-colors hover:bg-brand-50 disabled:opacity-60"
+                className="rounded border border-line px-4 py-2 font-medium text-ink transition-colors hover:bg-brand-50 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
               >
                 Annuler
               </button>
@@ -271,14 +288,14 @@ function TransfertArgentForm({ onComplete, onCancel, annoncer = null }) {
                 type="button"
                 onClick={confirmer}
                 disabled={enCours}
-                className="rounded bg-brand-500 px-4 py-2 font-medium text-white transition-colors hover:bg-brand-600 disabled:bg-gray-400"
+                className="rounded bg-brand-500 px-4 py-2 font-medium text-white transition-colors hover:bg-brand-600 disabled:bg-gray-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
               >
                 {enCours ? 'Sauvegarde...' : 'Confirmer'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Dialog>
 
       <div className="fixed top-0 right-0 z-50 space-y-2 p-4">
         {toasts.map((toast) => (

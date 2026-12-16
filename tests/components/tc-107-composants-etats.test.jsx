@@ -155,3 +155,16 @@ describe('TC-107 — toast optimiste', () => {
     expect(container).toBeEmptyDOMElement()
   })
 })
+
+// Audit du 14 décembre, UI-09 (M-9) : seul canal des refus des gestes de ligne
+// (répondre à une demande, tranche, envoi au siège), il n'était pas annoncé.
+describe('TC-107 — OptimisticToast s’annonce', () => {
+  it('une erreur en alerte, le reste en statut ; la croix est un bouton', () => {
+    const { unmount } = render(<OptimisticToast message="Demande déjà traitée." type="error" isVisible autoClose={false} onClose={() => {}} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('Demande déjà traitée.')
+    expect(screen.getByRole('button', { name: 'Fermer' })).toHaveAttribute('type', 'button')
+    unmount()
+    render(<OptimisticToast message="Envoyée." type="success" isVisible onClose={() => {}} />)
+    expect(screen.getByRole('status')).toHaveTextContent('Envoyée.')
+  })
+})

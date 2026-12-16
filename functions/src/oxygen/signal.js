@@ -13,6 +13,17 @@
 export const URL_SIGNAL = 'https://flwbscqezuhmshjnrakr.supabase.co/functions/v1/liaison'
 export const DELAI_SIGNAL_MS = 3000
 
+/**
+ * Le code d'un échec du réseau (`fetch failed` porte `cause.code` :
+ * ECONNREFUSED, ENOTFOUND…), pour le journal d'un signal qui n'est pas parti
+ * (audit du 14 décembre, RES-02). Seul un code de cette forme passe : jamais
+ * le message, qui peut porter une adresse.
+ */
+export function causeReseau(error) {
+  const code = error?.cause?.code
+  return typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,39}$/.test(code) ? { cause: code } : {}
+}
+
 const METADONNEES = 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity'
 
 function echec(etape, status) {

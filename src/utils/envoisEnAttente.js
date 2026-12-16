@@ -52,7 +52,7 @@ import {
 } from './financialImpact.js'
 import { TYPE_RAVITAILLEMENT, TYPE_RETOUR } from './ravitaillement.js'
 import { TYPE_REMB_SIEGE, effetRembSiegeSurLesSoldes } from './rembSiege.js'
-import { TYPE_TRANSFERT_ARGENT, effetTransfertSurLesSoldes } from './transfertArgent.js'
+import { TYPE_TRANSFERT_ARGENT, effetTransfertSurLesSoldes, sansCodeDeRetrait } from './transfertArgent.js'
 
 const FUSEAU = 'Africa/Ouagadougou'
 const { PENDING, VALIDATED, DELETED } = FIRESTORE_CONFIG.STATUS
@@ -137,7 +137,8 @@ function regler(op, nonTerminees, historique) {
   const { draftId, amount, paymentMethod } = op.charge ?? {}
   const ligne = nonTerminees.get(draftId)
   if (!ligne) return
-  const resume = { id: op.id, type: op.type, amount, paymentMethod, etat: op.etat, erreur: op.erreur ?? null }
+  // `le` : l'instant de la saisie, pour « Encaissé à … ? » (`encaisseApres`, BUG-15).
+  const resume = { id: op.id, type: op.type, amount, paymentMethod, etat: op.etat, erreur: op.erreur ?? null, le: op.creeLe }
   const reglementsEnAttente = [...(ligne.reglementsEnAttente ?? []), resume]
   if (op.etat !== EN_ATTENTE) {
     nonTerminees.set(draftId, { ...ligne, reglementsEnAttente })
@@ -423,7 +424,7 @@ const EFFETS_TRANSFERT_ARGENT = {
       return
     }
     nonTerminees.delete(draftId)
-    historique.set(draftId, { ...traitee, statut: VALIDATED, validatedAt: Timestamp.fromMillis(op.creeLe) })
+    historique.set(draftId, { ...sansCodeDeRetrait(traitee), statut: VALIDATED, validatedAt: Timestamp.fromMillis(op.creeLe) })
   },
   updateMoneyTransfer(op, nonTerminees) {
     if (op.etat !== EN_ATTENTE) return
@@ -442,12 +443,12 @@ const EFFETS_TRANSFERT_ARGENT = {
       const ligne = nonTerminees.get(draftId)
       if (!ligne || historique.has(op.id)) return
       nonTerminees.delete(draftId)
-      historique.set(op.id, marquee({ ...ligne, id: op.id, statut: DELETED, origin: 'draft', deletedAt }, op))
+      historique.set(op.id, marquee({ ...sansCodeDeRetrait(ligne), id: op.id, statut: DELETED, origin: 'draft', deletedAt }, op))
       return
     }
     const ligne = historique.get(historyId)
     if (!ligne || ligne.deletedAt) return
-    historique.set(historyId, marquee({ ...ligne, statut: DELETED, origin: 'history', deletedAt }, op))
+    historique.set(historyId, marquee({ ...sansCodeDeRetrait(ligne), statut: DELETED, origin: 'history', deletedAt }, op))
   },
 }
 

@@ -6,6 +6,7 @@ import { useEnLigne } from '../../hooks/useEnLigne.js'
 import { useRechercheEnDirect } from '../../hooks/useRechercheEnDirect.js'
 import { DUREE_RECHERCHE_MS, SEUIL_PRECISION_M, coordonneesCollees, horsBurkina, lienCarte } from '../../utils/positionBoutique.js'
 import CartePosition from './CartePosition.jsx'
+import MessageProfil from './MessageProfil.jsx'
 
 /**
  * La position de la boutique, dans son Profil
@@ -54,17 +55,22 @@ const COLLE_ILLISIBLE = {
 // Au mieux : un jeton resté ouvert expire de lui-même en 10 minutes.
 const fermerJeton = (jeton) => { fermerMesureTelephone(jeton).catch(() => {}) }
 
-/** Deux liens peuvent se côtoyer (l'enregistrée et la trouvée) : chacun son nom. */
-function LienCarte({ position, nom }) {
+/**
+ * Deux liens peuvent se côtoyer (l'enregistrée et la trouvée) : chacun son nom.
+ *
+ * ⚠ LE NOM COMMENCE PAR CE QU'ON VOIT (audit du 14 décembre, UI-09, M-6 ;
+ *   WCAG 2.5.3). Un `aria-label` le remplaçait : « Voir sur la carte », dit
+ *   à voix haute, ne trouvait pas le lien. Le complément est caché à l'œil.
+ */
+function LienCarte({ position, quoi }) {
   return (
     <a
       href={lienCarte(position)}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={nom}
       className="font-medium text-brand-600 underline hover:text-brand-500"
     >
-      Voir sur la carte
+      Voir sur la carte<span className="sr-only">, {quoi}</span>
     </a>
   )
 }
@@ -80,6 +86,21 @@ function texteDuPoint(point, recherche) {
   }
   if (point.origine === 'carte') return 'Point placé à la main'
   return `Coordonnées lues : ${point.lat}, ${point.lng}`
+}
+
+/** Le point trouvé : sa ligne, son lien, et ses avertissements. */
+function PointTrouve({ point, recherche }) {
+  return (
+    <>
+      <p data-testid="ligne-du-point" className="text-sm text-ink">
+        <span>{texteDuPoint(point, recherche)}</span>
+        {' · '}
+        <LienCarte position={point} quoi="la position trouvée" />
+      </p>
+      {point.precisionM > SEUIL_PRECISION_M && <p className="text-sm font-medium text-warn">{IMPRECISE}</p>}
+      {horsBurkina(point) && <p className="text-sm font-medium text-warn">{HORS_BURKINA}</p>}
+    </>
+  )
 }
 
 /**
@@ -224,6 +245,8 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
     setColle('')
     setErreurColle(null)
     setMessage(null)
+    // « Annuler » part avec le point : le focus revient à « Trouver » (UI-09, I-2).
+    boutonTrouver.current?.focus()
   }
 
   const coller = (event) => {
@@ -262,6 +285,8 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
       setTrouvee((actuel) => (actuel === envoye ? null : actuel))
       setColle((texte) => (envoye.origine === 'colle' ? '' : texte))
       setMessage({ texte: inchange ? 'Déjà enregistrée.' : 'Enregistrée.', erreur: false })
+      // « Enregistrer » part avec le point : le focus revient à « Trouver » (UI-09, I-2).
+      boutonTrouver.current?.focus()
     } catch (error) {
       setMessage({ texte: error?.message || 'Position non enregistrée.', erreur: true })
     } finally {
@@ -292,7 +317,7 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
             <>
               <span>{lue.positionLe ? `Enregistrée le ${lue.positionLe.toLocaleDateString('fr-FR')}` : 'Enregistrée'}</span>
               {' · '}
-              <LienCarte position={lue.position} nom="Voir la position enregistrée sur la carte" />
+              <LienCarte position={lue.position} quoi="la position enregistrée" />
             </>
           )}
         </p>
@@ -308,8 +333,10 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
           <button
             ref={boutonTrouver}
             type="button"
-            onClick={lancer}
-            disabled={recherche}
+            // Pas `disabled` pendant la recherche : le bouton perdrait le focus
+            // (audit du 14 décembre, UI-09, I-2). Le clic est ignoré.
+            onClick={recherche ? undefined : lancer}
+            aria-disabled={recherche || undefined}
             className={`${BOUTON} border-brand-500 bg-surface text-brand-600 hover:bg-brand-50`}
           >
             {recherche ? 'Recherche…' : 'Trouver la position de ce PC'}
@@ -384,26 +411,21 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
         </div>
 
         {/* ⚠ LA ZONE D'ANNONCE EXISTE TOUJOURS (relecture finale, m-5) : montée
-            avec son texte, un lecteur d'écran ne la lit pas toujours. Vide,
-            elle ne prend aucune place. */}
+            avec son texte, un lecteur d'écran ne la lit pas toujours.
+            ⚠ UNE ANNONCE PAR ÉTAPE, PAS PAR MESURE (audit du 14 décembre,
+            UI-09, M-8). Pendant la recherche, la précision s'affine à chaque
+            mesure : la relire à chaque fois noyait le lecteur d'écran. La zone
+            dit alors « Recherche… », et la ligne qui bouge vit à côté. La
+            recherche finie, le point et ses avertissements y entrent, une fois. */}
         <div className={trouvee ? 'space-y-2 rounded-md border border-line px-3 py-2' : (recherche ? undefined : 'contents')}>
-          <p role="status" className={trouvee ? 'text-sm text-ink' : (recherche ? 'text-sm text-ink-muted' : 'sr-only')}>
-            {trouvee ? (
-              <>
-                <span>{texteDuPoint(trouvee, recherche)}</span>
-                {' · '}
-                <LienCarte position={trouvee} nom="Voir la position trouvée sur la carte" />
-              </>
-            ) : (recherche ? 'Recherche de la position…' : null)}
-          </p>
+          <div role="status" data-testid="annonce-point" className={recherche || trouvee ? 'space-y-2' : 'sr-only'}>
+            {recherche
+              ? <p className="text-sm text-ink-muted">Recherche de la position…</p>
+              : trouvee && <PointTrouve point={trouvee} recherche={false} />}
+          </div>
+          {recherche && trouvee && <PointTrouve point={trouvee} recherche />}
           {trouvee && (
             <>
-              {trouvee.precisionM > SEUIL_PRECISION_M && (
-                <p className="text-sm font-medium text-warn">{IMPRECISE}</p>
-              )}
-              {horsBurkina(trouvee) && (
-                <p className="text-sm font-medium text-warn">{HORS_BURKINA}</p>
-              )}
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
@@ -421,11 +443,7 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
           )}
         </div>
 
-        {message && (
-          <p role={message.erreur ? 'alert' : 'status'} className={`text-sm font-medium ${message.erreur ? 'text-danger' : 'text-success'}`}>
-            {message.texte}
-          </p>
-        )}
+        <MessageProfil message={message} />
       </div>
     </Cadre>
   )

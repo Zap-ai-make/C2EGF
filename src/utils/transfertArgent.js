@@ -28,6 +28,16 @@ export const TRANSFERT_ARGENT_ACTIF = activeProfile.moneyTransfer?.enabled === t
 
 export const estTransfertArgent = (ligne) => ligne?.type === TYPE_TRANSFERT_ARGENT
 
+/**
+ * La ligne sans son code de retrait, comme le serveur l'écrit une fois le
+ * transfert validé ou annulé (audit du 14 décembre, SEC-21).
+ */
+export function sansCodeDeRetrait(ligne) {
+  const copie = { ...ligne }
+  delete copie.codeTransfert
+  return copie
+}
+
 const compacter = (texte) => (typeof texte === 'string' ? texte.replace(/\s+/g, ' ').trim() : '')
 const sansEspaces = (texte) => (typeof texte === 'string' ? texte.replace(/\s+/g, '') : '')
 const libelleOperation = (operation) => (operation === 'retrait' ? 'Retrait' : 'Transfert')

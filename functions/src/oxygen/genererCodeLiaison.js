@@ -24,7 +24,7 @@
  */
 
 import { DealerRequestError } from '../errors.js'
-import { readValidatedProfile, validateAuthUid, validateInputPayload } from '../dealerRequests/shared.js'
+import { exigerBoutiqueActive, readValidatedProfile, validateAuthUid, validateInputPayload } from '../dealerRequests/shared.js'
 import { validerClientId } from '../clients/listClientHistory.js'
 import { OXYGEN_ENABLED, OXYGEN_DISTRIBUTEUR_ID, OXYGEN_NOM_DISTRIBUTEUR, OXYGEN_REMBOURSEMENT } from '../config/oxygenProfile.js'
 import { DUREE_CODE_MS, ECHECS_MAX, cleVerrou, enMs, genererCode, hacherCode } from './liaison.js'
@@ -90,6 +90,8 @@ export async function genererCodeLiaisonHandler(
   const journal = db.collection(COLLECTION_JOURNAL)
 
   return db.runTransaction(async (t) => {
+    // SEC-18 : une boutique désactivée ne relie plus personne.
+    await exigerBoutiqueActive(db, boutique.storeId, t)
     const [fiche, precedent] = await Promise.all([t.get(ficheRef), t.get(codeRef)])
     if (!fiche.exists) {
       throw new DealerRequestError('CLIENT_NOT_FOUND', 'Fiche introuvable.')

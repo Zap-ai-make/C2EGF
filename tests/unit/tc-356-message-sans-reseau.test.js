@@ -25,10 +25,11 @@ describe('TC-356 — le message sans réseau', () => {
     })
   })
 
-  it('[MR-02] une vraie erreur du serveur garde son message et son code', async () => {
+  // Audit du 14 décembre, UI-05 : le statut HTTP ajouté par le SDK (« [400] ») part.
+  it('[MR-02] une vraie erreur du serveur garde son message, sans « [400] », et son code', async () => {
     appel.mockRejectedValueOnce(Object.assign(new Error('Stock insuffisant. [400]'), { code: 'functions/failed-precondition', details: { code: 'INSUFFICIENT_STORE_BALANCE' } }))
     await expect(runStoreTransactionCommand({ action: 'add' })).rejects.toMatchObject({
-      message: 'Stock insuffisant. [400]',
+      message: 'Stock insuffisant.',
       code: 'INSUFFICIENT_STORE_BALANCE',
     })
   })

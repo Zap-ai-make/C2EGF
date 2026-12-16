@@ -110,3 +110,18 @@ describe('TC-400 — dans le Profil', () => {
     expect(screen.queryByRole('heading', { name: 'Numéros de la boutique' })).toBeNull()
   })
 })
+
+// Audit du 14 décembre, UI-09 (I-2 de l'interface).
+describe('TC-400 — les messages et le focus', () => {
+  it('[TC-400-20] les zones d’annonce existent avant le message ; enregistré, le focus revient au premier champ', async () => {
+    render(<NumerosBoutique storeId="store-a" />)
+    const champ = await screen.findByLabelText(FLOTTE)
+    expect(screen.getByRole('status')).toHaveTextContent('')
+    expect(screen.getByRole('alert')).toHaveTextContent('')
+    fireEvent.change(champ, { target: { value: '70 99 88 77' } })
+    bouton().focus()
+    fireEvent.click(bouton())
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Enregistré.'))
+    expect(screen.getByLabelText(FLOTTE)).toHaveFocus()
+  })
+})

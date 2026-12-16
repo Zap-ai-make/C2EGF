@@ -193,6 +193,25 @@ export async function readValidatedProfile(db, actorUid, validateProfile, transa
   }
 }
 
+/**
+ * La boutique du compte, existante et active (audit du 14 décembre, SEC-18).
+ *
+ * SEC-05 : une boutique passée à `active: false` perd ses accès, même si ses
+ * comptes restent actifs. Un profil actif ne suffit donc pas. `transaction` :
+ * pour que la lecture fasse partie de celle du geste.
+ */
+export async function exigerBoutiqueActive(db, storeId, transaction = null) {
+  // Un profil sans boutique n'a pas de boutique active : refus, sans lecture.
+  if (typeof storeId !== 'string' || !storeId || storeId.includes('/')) {
+    throw new DealerRequestError('STORE_INACTIVE', 'Boutique désactivée.')
+  }
+  const ref = db.doc(`stores/${storeId}`)
+  const snap = transaction ? await transaction.get(ref) : await ref.get()
+  if (!snap.exists || snap.data()?.active !== true) {
+    throw new DealerRequestError('STORE_INACTIVE', 'Boutique désactivée.')
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Lecture du solde courant depuis les données brutes du document
 // ---------------------------------------------------------------------------

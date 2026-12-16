@@ -21,7 +21,7 @@ import { doc, getDoc, getDocs, collection, setDoc, deleteDoc } from 'firebase/fi
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { assertSucceeds, assertFails, getAuthenticatedContext, getUnauthenticatedContext, seedDocument } from './helpers.js'
+import { assertSucceeds, assertFails, getAuthenticatedContext, getUnauthenticatedContext, seedDocument, emulateurFirestore } from './helpers.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const rules = readFileSync(resolve(__dirname, '../../firestore.rules'), 'utf-8')
@@ -35,7 +35,7 @@ beforeAll(async () => {
   }
   testEnv = await initializeTestEnvironment({
     projectId: 'demo-akayis-test',
-    firestore: { rules, host: '127.0.0.1', port: 8080 },
+    firestore: { rules, ...emulateurFirestore() },
   })
 })
 

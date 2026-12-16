@@ -95,6 +95,9 @@ describe('TC-413 — les tranches', () => {
     fireEvent.change(montant(), { target: { value: '30000' } })
     fireEvent.click(screen.getByRole('button', { name: 'Confirmer l’envoi' }))
     expect(screen.getByText(/Stock insuffisant/)).toBeInTheDocument()
+    // Relié au champ (audit du 14 décembre, UI-09, M-9).
+    expect(montant()).toHaveAttribute('aria-invalid', 'true')
+    expect(montant()).toHaveAccessibleDescription(/Stock insuffisant/)
     expect(contextValue.traiterTransfertArgent).not.toHaveBeenCalled()
     fireEvent.change(montant(), { target: { value: '20000' } })
     fireEvent.click(screen.getByRole('button', { name: 'Confirmer l’envoi' }))

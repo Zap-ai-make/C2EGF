@@ -15,6 +15,7 @@
 
 import { DealerRequestError } from '../errors.js'
 import {
+  exigerBoutiqueActive,
   readValidatedProfile,
   validateAuthUid,
   validateInputPayload,
@@ -70,6 +71,8 @@ export async function declareInternalDebtCompensationHandler(
         profile: txProfile,
         validationResult: actorStoreId,
       } = await readValidatedProfile(db, actorUid, validateProfileData, t)
+      // SEC-22 : une boutique désactivée perd aussi ses dettes entre boutiques.
+      await exigerBoutiqueActive(db, actorStoreId, t)
 
       // a. Les deux dettes.
       const [d1Snap, d2Snap] = await Promise.all([

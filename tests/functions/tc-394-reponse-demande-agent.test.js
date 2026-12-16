@@ -244,4 +244,13 @@ describe('TC-394 — le signal à Oxygen quand la demande se ferme (contrat v9 �
     expect(await avec({ signalerOxygen: lent, logWriter: (ligne) => journal.push(ligne) })({ action: 'rejectAgentRequest', demandeId: 'd2' })).toEqual({ rejected: true })
     expect(journal).toContainEqual({ severity: 'WARNING', event: 'OXYGEN_SIGNAL_ECHEC', demandeId: 'd2', erreur: 'TimeoutError' })
   })
+
+  // Audit du 14 décembre, RES-02 : un échec du réseau garde son code.
+  it('[TC-394-19b] un échec du réseau garde son code (cause), sans rien d’autre', async () => {
+    const journal = []
+    const coupe = async () => { throw new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo ENOTFOUND oxygen'), { code: 'ENOTFOUND' }) }) }
+    await db.doc(`clients/${STORE}/demandesAgent/d3`).set(demande())
+    await avec({ signalerOxygen: coupe, logWriter: (ligne) => journal.push(ligne) })({ action: 'rejectAgentRequest', demandeId: 'd3' })
+    expect(journal).toContainEqual({ severity: 'WARNING', event: 'OXYGEN_SIGNAL_ECHEC', demandeId: 'd3', erreur: 'TypeError', cause: 'ENOTFOUND' })
+  })
 })

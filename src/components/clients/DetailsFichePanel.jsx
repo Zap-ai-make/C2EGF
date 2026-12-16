@@ -19,9 +19,14 @@ import { MAX_SIMS, numerosPersonnelsDe, simsDe } from '../../utils/simsFiche.js'
  * @param {(focus: string|null) => void} [props.onModifier]  `simId` ou `null` (la fiche) ;
  *   absent : écran en lecture (patron), ni « Modifier » ni « Modifier la fiche »
  * @param {() => void} [props.onAjouterSim]  ouvre la fenêtre « Ajouter une SIM »
- *   (spec 2026-12-06) ; absent : pas de bouton « + Ajouter une SIM »
+ *   (spec 2026-12-06) ; absent : pas de bouton « Ajouter une SIM »
  * @param {(sim: object) => void} [props.onRetirer]
  * @param {(sim: object) => boolean} [props.peutRetirer]
+ * @param {string} [props.annonce]  ce qui vient d'arriver à la fiche (« SIM … supprimée. ») :
+ *   le toast de la page est derrière le panneau, inerte, et ne se lit pas (UI-09).
+ * @param {boolean} [props.codeLiaison]  faux : pas de « Code de liaison Oxygen ».
+ *   `genererCodeLiaison` refuse le patron : le bouton ne pouvait qu'échouer
+ *   (audit du 14 décembre, UI-08).
  */
 
 const Champ = ({ libelle, children }) => (
@@ -31,7 +36,7 @@ const Champ = ({ libelle, children }) => (
   </div>
 )
 
-function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer, peutRetirer = () => false }) {
+function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer, peutRetirer = () => false, codeLiaison = true, annonce = '' }) {
   if (!fiche) return null
 
   const sims = simsDe(fiche)
@@ -72,7 +77,7 @@ function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer
         </div>
       </section>
 
-      {LIAISON_OXYGEN_ACTIVE && (
+      {LIAISON_OXYGEN_ACTIVE && codeLiaison && (
         <section className="mt-4">
           <CodeLiaisonOxygen key={fiche.id} clientId={fiche.id} aIdentifiant={aIdentifiant} />
           {sims.length > 1 && (
@@ -84,22 +89,28 @@ function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer
       <section className="mt-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">Ses SIM ({sims.length})</h3>
+          <p role="status" className={annonce ? 'w-full text-sm font-medium text-success' : 'sr-only'}>{annonce}</p>
           {onAjouterSim && (
             <button
               type="button"
               onClick={() => onAjouterSim()}
               disabled={sims.length >= MAX_SIMS}
-              title={sims.length >= MAX_SIMS ? `${MAX_SIMS} SIM au plus par fiche.` : undefined}
               className="rounded border border-brand-500 px-4 py-2 text-sm font-medium text-brand-500 hover:bg-brand-50 disabled:cursor-not-allowed disabled:border-line disabled:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
             >
-              + Ajouter une SIM
+              <span aria-hidden="true">+ </span>Ajouter une SIM
             </button>
           )}
+          {/* La raison, lisible : un `title` sur un bouton grisé n'est atteint ni
+              au clavier ni au lecteur d'écran (audit du 14 décembre, UI-09, M-12). */}
+          {onAjouterSim && sims.length >= MAX_SIMS && <p className="w-full text-xs text-ink-muted">{MAX_SIMS} SIM au plus par fiche.</p>}
         </div>
 
         <div className="space-y-3">
           {sims.map((sim, index) => {
             const retirable = peutRetirer(sim)
+            // Le numéro de la SIM dans le nom des boutons : sans lui, « Modifier »
+            // et « Supprimer » se répètent d'une carte à l'autre (UI-09, M-12).
+            const numero = <>{' '}<span className="sr-only">la SIM {sim.codeAgent || sim.numeroAgent}</span></>
             return (
               <article key={sim.id} data-testid="carte-sim" className="rounded-lg border border-line p-4">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -125,7 +136,7 @@ function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer
                         onClick={() => onModifier(sim.id)}
                         className="min-h-10 rounded bg-brand-500 px-3 text-sm font-medium text-white hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
                       >
-                        Modifier
+                        Modifier{numero}
                       </button>
                     )}
                     {onRetirer && (
@@ -133,13 +144,15 @@ function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer
                         type="button"
                         onClick={() => onRetirer(sim)}
                         disabled={!retirable}
-                        title={retirable ? undefined : 'Seule la boutique qui a enregistré cette SIM, ou le patron de C2EGF, peut la retirer'}
                         className={retirable
-                          ? 'min-h-10 rounded border border-outflow px-3 text-sm font-medium text-outflow hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400'
+                          ? 'min-h-10 rounded border border-danger px-3 text-sm font-medium text-danger hover:bg-danger-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400'
                           : 'min-h-10 cursor-not-allowed rounded bg-gray-200 px-3 text-sm font-medium text-gray-500'}
                       >
-                        Retirer
+                        Supprimer{numero}
                       </button>
+                    )}
+                    {onRetirer && !retirable && (
+                      <p className="w-full text-xs text-ink-muted">Seule la boutique qui a enregistré cette SIM, ou le patron de C2EGF, peut la supprimer.</p>
                     )}
                   </div>
                 )}

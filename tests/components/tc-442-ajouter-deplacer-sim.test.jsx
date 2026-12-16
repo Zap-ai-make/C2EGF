@@ -48,7 +48,7 @@ const monter = () => render(
 const ouvrirAjout = (texte) => {
   const ligne = screen.getAllByRole('row').find((r) => r.textContent.includes(texte))
   fireEvent.click(within(ligne).getByRole('button', { name: 'Détails' }))
-  fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une SIM' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Ajouter une SIM' }))
   return screen.getByTestId('ajouter-sim-dialog')
 }
 const taper = (fenetre, libelle, valeur) => fireEvent.change(within(fenetre).getByLabelText(libelle), { target: { value: valeur } })
@@ -144,5 +144,103 @@ describe('TC-442 — Ajouter une SIM, Déplacer vers cette fiche', () => {
     const statut = await within(fenetre).findByRole('status')
     expect(statut).toHaveTextContent('SIM 4082311 déplacée depuis la fiche de TRAORÉ Moussa.')
     expect(document.activeElement).toBe(statut)
+  })
+})
+
+// Décision de l'utilisateur du 14 décembre (audit, point 1) : quand l'autre
+// fiche va disparaître, le déplacement se confirme. Dans ce cas seulement.
+describe('TC-442 — la confirmation quand l’autre fiche disparaît', () => {
+  const versLaDerniere = () => {
+    monter()
+    const fenetre = ouvrirAjout('ZONGO')
+    taper(fenetre, 'Code agent', '3981120')
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Déplacer vers cette fiche' }))
+    return fenetre
+  }
+
+  it('[TC-442-09] le premier clic demande confirmation, sans rien envoyer ; le focus va sur « Annuler le déplacement »', () => {
+    const fenetre = versLaDerniere()
+    expect(commandeSim).not.toHaveBeenCalled()
+    expect(within(fenetre).getByText('La fiche de KONÉ Ali sera supprimée. Déplacer quand même ?')).toBeInTheDocument()
+    expect(within(fenetre).getByRole('button', { name: 'Annuler le déplacement' })).toHaveFocus()
+    expect(within(fenetre).getByRole('button', { name: 'Déplacer et supprimer la fiche' })).toBeEnabled()
+  })
+
+  it('[TC-442-10] confirmé : le déplacement part', async () => {
+    const fenetre = versLaDerniere()
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Déplacer et supprimer la fiche' }))
+    expect(await within(fenetre).findByText('SIM 3981120 déplacée depuis la fiche de KONÉ Ali.')).toBeInTheDocument()
+    expect(commandeSim).toHaveBeenCalledWith({
+      action: 'deplacer', clientId: 'f2', sourceId: 'f3', sourceSimId: 'principale', sim: { localite: '', agentCommercial: '' },
+    })
+  })
+
+  it('[TC-442-11] « Annuler le déplacement » : rien ne part, le focus revient sur « Déplacer vers cette fiche »', () => {
+    const fenetre = versLaDerniere()
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Annuler le déplacement' }))
+    expect(commandeSim).not.toHaveBeenCalled()
+    expect(within(fenetre).queryByText(/Déplacer quand même/)).toBeNull()
+    expect(within(fenetre).getByRole('button', { name: 'Déplacer vers cette fiche' })).toHaveFocus()
+  })
+})
+
+// Relecture du lot E3, M-4.
+describe('TC-442 — la confirmation, au clavier et au lecteur d’écran', () => {
+  const versLaDerniere = () => {
+    monter()
+    const fenetre = ouvrirAjout('ZONGO')
+    taper(fenetre, 'Code agent', '3981120')
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Déplacer vers cette fiche' }))
+    return fenetre
+  }
+
+  it('[TC-442-12] la question est la description du groupe : le lecteur d’écran la lit', () => {
+    const fenetre = versLaDerniere()
+    expect(within(fenetre).getByRole('group', { name: 'Confirmer le déplacement' }))
+      .toHaveAccessibleDescription('La fiche de KONÉ Ali sera supprimée. Déplacer quand même ?')
+  })
+
+  it('[TC-442-13] Échap annule le déplacement seul : la fenêtre et le code restent', () => {
+    const fenetre = versLaDerniere()
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' })
+    expect(screen.getByTestId('ajouter-sim-dialog')).toBeInTheDocument()
+    expect(within(fenetre).queryByText(/Déplacer quand même/)).toBeNull()
+    expect(within(fenetre).getByLabelText('Code agent')).toHaveValue('3981120')
+    expect(within(fenetre).getByRole('button', { name: 'Déplacer vers cette fiche' })).toHaveFocus()
+  })
+
+  it('[TC-442-14] une erreur d’avant ne reste pas sous la nouvelle confirmation', async () => {
+    commandeSim = vi.fn(async () => { throw Object.assign(new Error('Cette SIM n’est plus sur la fiche.'), { code: 'SIM_INCONNUE' }) })
+    const fenetre = versLaDerniere()
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Déplacer et supprimer la fiche' }))
+    expect(await within(fenetre).findByText('Cette SIM n’est plus sur la fiche.')).toBeInTheDocument()
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Déplacer vers cette fiche' }))
+    expect(within(fenetre).queryByText('Cette SIM n’est plus sur la fiche.')).toBeNull()
+  })
+})
+
+// Audit du 14 décembre, UI-09 (M-10) : un refus se dit dans la couleur de
+// l'échec (`danger`), pas dans celle de l'argent qui sort (`outflow`).
+describe('TC-442 — la couleur d’un refus', () => {
+  it('[TC-442-15] l’alerte de doublon et son champ sont en `danger`', () => {
+    monter()
+    const fenetre = ouvrirAjout('ZONGO')
+    taper(fenetre, 'Code agent', '3981120')
+    expect(within(fenetre).getByRole('alert').className).toContain('text-danger')
+    expect(within(fenetre).getByLabelText('Code agent').className).toContain('border-danger')
+    expect(fenetre.innerHTML).not.toContain('outflow')
+  })
+})
+
+// Audit du 14 décembre, UI-09 (M-3) : l'alerte était sous les champs, reliée à aucun.
+describe('TC-442 — l’alerte, reliée aux champs', () => {
+  it('[TC-442-16] le code en doublon est invalide et décrit par l’alerte', () => {
+    monter()
+    const fenetre = ouvrirAjout('ZONGO')
+    taper(fenetre, 'Code agent', '3981120')
+    const champ = within(fenetre).getByLabelText('Code agent')
+    expect(champ).toHaveAttribute('aria-invalid', 'true')
+    expect(champ).toHaveAccessibleDescription('Cette SIM est déjà sur la fiche de KONÉ Ali.')
+    expect(within(fenetre).getByLabelText('Localité')).not.toHaveAttribute('aria-invalid')
   })
 })

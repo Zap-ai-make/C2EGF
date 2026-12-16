@@ -51,7 +51,9 @@ describe('TC-459 — la page du téléphone', () => {
     expect(screen.getByText('Placez-vous dans la boutique.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: MESURER }))
     await mesurer(34)
-    expect(screen.getByRole('status')).toHaveTextContent('Précision : 34 m')
+    // Une annonce par étape, pas par mesure (audit du 14 décembre, UI-09, M-8).
+    expect(screen.getByText('Précision : 34 m')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Recherche de la position…')
     await mesurer(8)
     expect(geolocalisation.clearWatch).toHaveBeenCalledWith(3)
     expect(screen.getByRole('status')).toHaveTextContent('Mesurée à environ 8 m près')

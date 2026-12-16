@@ -79,7 +79,7 @@ describe('TC-431 — Modifier la fiche', () => {
 
   it('[TC-431-03] un groupe ajouté part en ajouter', async () => {
     monter()
-    fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une SIM' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter une SIM' }))
     expect(groupes()).toHaveLength(3)
     taper(groupes()[2], 'Code agent', '4090012')
     taper(groupes()[2], 'Localité', 'Pissy')
@@ -95,12 +95,12 @@ describe('TC-431 — Modifier la fiche', () => {
       fiche = appliquerGeste(fiche, { action: 'ajouter', simId: `s${n}`, sim: { codeAgent: `40900${String(n).padStart(2, '0')}` }, dateAjout: '01/12/2026' }, { boutique: { storeId: 'b', storeName: 'B' } }).fiche
     }
     monter({ fiche: { id: 'f1', ...fiche } })
-    expect(screen.getByRole('button', { name: '+ Ajouter une SIM' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Ajouter une SIM' })).toBeDisabled()
   })
 
   it('[TC-431-05] un code déjà porté ailleurs est signalé et bloque Enregistrer', () => {
     monter()
-    fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une SIM' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter une SIM' }))
     taper(groupes()[2], 'Code agent', '3981120')
     expect(within(groupes()[2]).getByRole('alert').textContent).toBe('Cette SIM est déjà sur la fiche de KONÉ Ali.')
     expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
@@ -137,7 +137,7 @@ describe('TC-431 — Modifier la fiche', () => {
     expect(within(groupes()[0]).getByRole('alert').textContent).toBe('Une SIM a besoin d’un code ou d’un numéro agent.')
     taper(groupes()[0], 'Code agent', '4082157')
 
-    fireEvent.click(screen.getByRole('button', { name: '+ Ajouter une SIM' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter une SIM' }))
     taper(groupes()[2], 'Localité', 'Pissy')
     expect(within(groupes()[2]).getByRole('alert').textContent).toBe('Une SIM a besoin d’un code ou d’un numéro agent.')
     expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeDisabled()
@@ -201,5 +201,156 @@ describe('TC-431 — la création', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalled())
     expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('autresNumerosPersonnels')
+  })
+})
+
+// Audit du 14 décembre, BUG-14 : la caissière n'attend jamais le réseau. Les SIM
+// partent par la file ; la personne, écrite en direct, demande la connexion.
+describe('TC-431 — hors ligne', () => {
+  const reseau = (enLigne) => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => enLigne })
+  beforeEach(() => reseau(true))
+
+  it('[TC-431-15] en ligne, les SIM partent avant la personne', async () => {
+    const onFermer = vi.fn()
+    monter({ onFermer })
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'TRAORE' } })
+    taper(groupes()[1], 'Localité', 'Kossodo')
+    enregistrer()
+    await waitFor(() => expect(onFermer).toHaveBeenCalled())
+    expect(commandeSim.mock.invocationCallOrder[0]).toBeLessThan(editClient.mock.invocationCallOrder[0])
+  })
+
+  it('[TC-431-16] hors ligne, nom et SIM changés : la SIM part, la personne attend, la fenêtre le dit et reste ouverte', async () => {
+    reseau(false)
+    const onFermer = vi.fn()
+    monter({ onFermer })
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'TRAORE' } })
+    taper(groupes()[1], 'Localité', 'Kossodo')
+    enregistrer()
+    expect(await screen.findByText(/Nom et numéros : connexion nécessaire\./)).toBeInTheDocument()
+    expect(commandeSim).toHaveBeenCalledWith({ action: 'modifier', clientId: 'f1', simId: 's2', sim: { localite: 'Kossodo' } })
+    expect(editClient).not.toHaveBeenCalled()
+    expect(onFermer).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeEnabled()
+  })
+
+  it('[TC-431-17] revenu en ligne, « Enregistrer » écrit la personne sans renvoyer la SIM', async () => {
+    reseau(false)
+    const onFermer = vi.fn()
+    monter({ onFermer })
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'TRAORE' } })
+    taper(groupes()[1], 'Localité', 'Kossodo')
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter une SIM' }))
+    taper(groupes()[2], 'Code agent', '4099001')
+    enregistrer()
+    await screen.findByText(/Nom et numéros : connexion nécessaire\./)
+    expect(commandeSim).toHaveBeenCalledTimes(2)
+
+    reseau(true)
+    enregistrer()
+    await waitFor(() => expect(onFermer).toHaveBeenCalled())
+    expect(editClient).toHaveBeenCalledWith('f1', { nom: 'TRAORE' })
+    expect(commandeSim).toHaveBeenCalledTimes(2)
+  })
+
+  it('[TC-431-18] hors ligne, la SIM seule : elle part et la fenêtre se ferme', async () => {
+    reseau(false)
+    const onFermer = vi.fn()
+    monter({ onFermer })
+    taper(groupes()[1], 'Localité', 'Kossodo')
+    enregistrer()
+    await waitFor(() => expect(onFermer).toHaveBeenCalled())
+    expect(editClient).not.toHaveBeenCalled()
+  })
+})
+
+describe('TC-431 — hors ligne, la personne seule', () => {
+  it('[TC-431-19] hors ligne, le nom seul : rien ne part, la fenêtre le dit sans parler des SIM', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
+    monter()
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'TRAORE' } })
+    enregistrer()
+    expect(await screen.findByText('Nom et numéros : connexion nécessaire.')).toBeInTheDocument()
+    expect(editClient).not.toHaveBeenCalled()
+    expect(commandeSim).not.toHaveBeenCalled()
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true })
+  })
+})
+
+// Relecture du lot E3. La fenêtre restée ouverte après l'envoi des SIM doit
+// montrer ce qui est parti, sous l'identifiant que la file lui a donné : la
+// liste en mémoire applique déjà le geste en attente.
+describe('TC-431 — après l’envoi des SIM, la fenêtre restée ouverte', () => {
+  const reseau = (enLigne) => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => enLigne })
+  const VIDE = { id: 'v', nom: 'SANOU', prenom: 'Issa', registeredStoreId: 'store-b', registeredStoreName: 'C2EGF 10YAAR' }
+  const ajoutee = (fiche, simId, codeAgent) => ({
+    ...appliquerGeste(fiche, { action: 'ajouter', simId, sim: { codeAgent, numeroAgent: '', localite: '', agentCommercial: '' }, dateAjout: '15/12/2026' }, { boutique: { storeId: 'store-b', storeName: 'C2EGF 10YAAR' } }).fiche,
+    id: fiche.id,
+  })
+  beforeEach(() => reseau(true))
+
+  it('[TC-431-20] fiche sans SIM : la carte prend l’identifiant de la SIM partie ; ni doublon d’elle-même, ni second « ajouter »', async () => {
+    reseau(false)
+    FICHES = [VIDE, ALI]
+    commandeSim.mockResolvedValue({ simId: 'n-1' })
+    const { rerender } = render(<ModifierFiche fiche={VIDE} focus={null} onFermer={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'SANOUX' } })
+    taper(groupes()[0], 'Code agent', '2222222')
+    enregistrer()
+    await screen.findByText('SIM enregistrées. Nom et numéros : connexion nécessaire.')
+
+    const apres = ajoutee(VIDE, 'n-1', '2222222')
+    FICHES = [apres, ALI]
+    rerender(<ModifierFiche fiche={apres} focus={null} onFermer={vi.fn()} />)
+    expect(within(groupes()[0]).queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeEnabled()
+
+    taper(groupes()[0], 'Code agent', '2222223')
+    reseau(true)
+    enregistrer()
+    await waitFor(() => expect(editClient).toHaveBeenCalledWith('v', { nom: 'SANOUX' }))
+    expect(commandeSim).toHaveBeenCalledTimes(2)
+    expect(commandeSim).toHaveBeenLastCalledWith({ action: 'modifier', clientId: 'v', simId: 'n-1', sim: { codeAgent: '2222223' } })
+  })
+
+  it('[TC-431-21] en ligne, la personne refusée : le message dit que les SIM sont parties, et la SIM ajoutée reste à l’écran', async () => {
+    editClient.mockRejectedValue(new Error('La fiche n’a pas pu être enregistrée.'))
+    commandeSim.mockResolvedValue({ simId: 'n-2' })
+    monter()
+    fireEvent.change(screen.getByLabelText('Nom'), { target: { value: 'TRAORE' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter une SIM' }))
+    taper(groupes()[2], 'Code agent', '4099001')
+    enregistrer()
+    expect(await screen.findByText('SIM enregistrées. La fiche n’a pas pu être enregistrée.')).toBeInTheDocument()
+    expect(groupes()).toHaveLength(3)
+    expect(within(groupes()[2]).getByLabelText('Code agent')).toHaveValue('4099001')
+  })
+
+  it('[TC-431-22] une SIM refusée au milieu : celles déjà parties ne repartent pas', async () => {
+    commandeSim.mockResolvedValueOnce({ simId: 's2' }).mockRejectedValueOnce(new Error('Stockage indisponible.')).mockResolvedValue({ simId: 'n-3' })
+    const onFermer = vi.fn()
+    monter({ onFermer })
+    taper(groupes()[1], 'Localité', 'Kossodo')
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter une SIM' }))
+    taper(groupes()[2], 'Code agent', '4099001')
+    enregistrer()
+    await screen.findByText('SIM enregistrées. Stockage indisponible.')
+
+    enregistrer()
+    await waitFor(() => expect(onFermer).toHaveBeenCalled())
+    expect(commandeSim).toHaveBeenCalledTimes(3)
+    expect(commandeSim.mock.calls[2][0]).toMatchObject({ action: 'ajouter', sim: { codeAgent: '4099001' } })
+  })
+})
+
+// Audit du 14 décembre, UI-09 (M-3).
+describe('TC-431 — l’alerte d’une SIM, reliée à ses champs', () => {
+  it('[TC-431-23] le code en doublon est invalide et décrit par l’alerte de son groupe', () => {
+    monter()
+    taper(groupes()[1], 'Code agent', '3981120')
+    const champ = within(groupes()[1]).getByLabelText('Code agent')
+    expect(champ).toHaveAttribute('aria-invalid', 'true')
+    expect(champ).toHaveAccessibleDescription('Cette SIM est déjà sur la fiche de KONÉ Ali.')
+    expect(within(groupes()[0]).getByLabelText('Code agent')).not.toHaveAttribute('aria-invalid')
   })
 })

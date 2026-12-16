@@ -37,6 +37,18 @@ export const TRANCHES_MAX = 50
 
 export const estTransfertArgent = (doc) => doc?.type === TYPE_TRANSFERT_ARGENT
 
+/**
+ * La ligne sans son code de retrait (audit du 14 décembre, SEC-21). Le code
+ * permet de retirer l'argent chez le service : il s'efface quand la ligne est
+ * validée ou annulée, et le journal ne le recopie jamais. Le nom et le
+ * téléphone restent.
+ */
+export function sansCodeDeRetrait(ligne) {
+  const copie = { ...ligne }
+  delete copie.codeTransfert
+  return copie
+}
+
 const entre = (balances, network, reserve, montant) => applyReplenishmentImpact(balances, network, reserve, montant)
 const sort = (balances, network, reserve, montant) => applyReplenishmentReturnImpact(balances, network, reserve, montant)
 

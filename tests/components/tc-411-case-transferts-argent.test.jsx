@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 /**
  * TC-411 — la case « Western Union, Ria, MoneyGram et autres » de
@@ -72,5 +72,19 @@ describe('TC-411 — la case de Configuration', () => {
     actifProfil = false
     const { container } = render(<CaseTransfertsArgent />)
     expect(container).toBeEmptyDOMElement()
+  })
+})
+
+// Audit du 14 décembre, UI-09 (I-2 de l'interface).
+describe('TC-411 — les messages et le focus', () => {
+  it('[TC-411-20] la case garde le focus pendant l’envoi ; « Enregistré. » dans une zone déjà là', async () => {
+    render(<CaseTransfertsArgent />)
+    expect(screen.getByRole('status')).toHaveTextContent('')
+    caseACocher().focus()
+    fireEvent.click(caseACocher())
+    expect(caseACocher()).not.toBeDisabled()
+    expect(caseACocher()).toHaveAttribute('aria-disabled', 'true')
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Enregistré.'))
+    expect(caseACocher()).toHaveFocus()
   })
 })

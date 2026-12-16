@@ -1,5 +1,6 @@
 import { write } from 'firebase-functions/logger'
-import { DealerRequestError } from '../errors.js'
+import { DealerRequestError, estPannePassagere } from '../errors.js'
+import { buildSafeUnexpectedErrorLog, writeSafeAuditLog, writeSafeErrorLog } from '../logging.js'
 import { validateAuthUid, validateInputPayload } from '../dealerRequests/shared.js'
 import {
   normalizeNetworkBalances,
@@ -39,6 +40,7 @@ import {
   OPERATIONS_TRANSFERT,
   TRANCHES_MAX,
   estTransfertArgent,
+  sansCodeDeRetrait,
   impactSaisieTransfert,
   impactTrancheTransfert,
   impactModificationTransfert,
@@ -63,7 +65,7 @@ import { calculerTranche, ecrireTranche, historyRefDe } from '../settlements/tra
 import { buildSettlementAuditBase } from '../settlements/settlementShared.js'
 import { dealerDe, flotteDe, numerosSaisis } from '../boutiques/numeros.js'
 import { memePosition, positionDe, positionSaisie } from '../boutiques/position.js'
-import { signalerDemandeFermee } from '../oxygen/signal.js'
+import { causeReseau, signalerDemandeFermee } from '../oxygen/signal.js'
 
 const SETTLEMENT_FIELDS = [
   'originalAmount', 'paidAmount', 'refundedAmount', 'remainingAmount',
@@ -119,6 +121,55 @@ const JOURNAL_MAX = 50
  */
 function estPartiellementRegle(data) {
   return data.settlementStatus === 'partial' || (Number(data.remainingAmount) || 0) > 0
+}
+
+/**
+ * Une saisie déjà appliquée ? (audit du 14 décembre, BUG-10)
+ *
+ * La garde lisait la ligne, sous `commandeId`. Mais une ligne PART : réglée en
+ * entier, elle passe dans l'historique ; annulée, rouverte ou corrigée, sous un
+ * autre identifiant. Le renvoi d'une saisie dont la réponse s'était perdue la
+ * recréait alors, et rejouait son impact. Le journal de la commande, lui,
+ * porte son numéro (`auditLogs/cmd_{commandeId}`) et ne bouge jamais : c'est
+ * lui qu'on lit, une lecture comme avant (décision G4 n° 2).
+ *
+ * ⚠ TRANSITION. Une saisie appliquée par le serveur d'avant n'a pas ce
+ *   journal. Pour un envoi TARDIF (15 s au moins après la saisie), et pour lui
+ *   seul, on relit aussi la ligne, puis sa place dans l'historique (encaissée
+ *   en entier, envoyée au siège, transfert traité) ; un envoi immédiat reste à
+ *   une lecture. Deux trous restent, pour les seules saisies en vol au moment
+ *   du déploiement (relecture du lot E1, M1) : renvoyées en moins de 15 s, ou
+ *   annulées ou corrigées depuis. D'où la condition de déploiement : les files
+ *   d'envoi vides sur chaque poste (`docs/deployer-les-functions.md` §19).
+ *   Cette relecture pourra partir une fois tous les postes rechargés et leurs
+ *   files vidées après le déploiement (plan E1, « Fin de la transition »).
+ */
+const RELIRE_LA_LIGNE_APRES_MS = 15_000
+const journalDeCommande = (db, storeId, commandeId) => db.doc(`clients/${storeId}/auditLogs/cmd_${commandeId}`)
+async function dejaAppliquee(t, journal, ligne, ageMs) {
+  if ((await t.get(journal)).exists) return true
+  if (!Number.isSafeInteger(ageMs) || ageMs < RELIRE_LA_LIGNE_APRES_MS) return false
+  if ((await t.get(ligne)).exists) return true
+  // Une non terminée réglée en entier passe dans l'historique sous le même numéro.
+  if (ligne.parent.id !== 'drafts') return false
+  return (await t.get(ligne.parent.parent.collection('history').doc(ligne.id))).exists
+}
+
+/**
+ * Une ligne réglée sur plusieurs réseaux (40 000 en espèces, 60 000 en Orange
+ * Money) ne se corrige ni ne se rouvre : la revalidation rejouerait tout le
+ * montant dans le dernier mode (audit du 14 décembre, BUG-11). L'annulation,
+ * elle, défait chaque réseau exactement (`reverseHistoryTransactionImpact`) :
+ * elle reste. Même règle que l'écran (`HistoriqueTable`) : un réseau au net
+ * payé non nul qui n'est pas celui de la validation. Plus d'un réseau en est un
+ * cas ; un remboursement dans un autre mode en est un autre (relecture du lot
+ * E1, M2 : 30 000 en espèces au net, mais la ligne close en Orange Money).
+ */
+function refuserSiPlusieursModes(history) {
+  const reseau = history.effectiveNetwork ?? (history.paymentMethod ? mapPaymentMethodToNetwork(history.paymentMethod) : null)
+  const autres = Object.entries(history.settlementSummary?.netByNetwork ?? {})
+    .filter(([nom, net]) => nom !== reseau && (Number(net?.paid) || 0) - (Number(net?.refunded) || 0) !== 0)
+  if (autres.length > 0) fail('STORE_TRANSACTION_INVALID', 'Une ligne réglée en plusieurs modes ne se modifie pas : annulez-la puis ressaisissez-la.')
 }
 
 /**
@@ -588,7 +639,35 @@ async function readActor(t, db, uid) {
   return { profile, storeId, store: storeSnap.data() }
 }
 
-export async function storeTransactionCommandHandler(request, { db, FieldValue, logWriter = write, signalerOxygen = signalerDemandeFermee }) {
+/**
+ * Les erreurs imprévues, triées comme celles des règlements (audit du
+ * 14 décembre, RES-05 ; le tri de BUG-12).
+ *
+ * ⚠ LA FILE D'ENVOI EST ORDONNÉE. Une erreur déterministe rendue en `internal`
+ *   (« Type de transaction non reconnu. ») y était retentée sans fin, et
+ *   bloquait tout derrière elle. Seule une panne passagère de Firestore remonte
+ *   telle quelle, pour être retentée ; le reste devient un refus définitif,
+ *   journalisé. Un refus métier passe tel quel.
+ */
+export async function storeTransactionCommandHandler(request, deps) {
+  try {
+    return await executerCommande(request, deps)
+  } catch (err) {
+    if (err instanceof DealerRequestError) throw err
+    const logWriter = deps?.logWriter ?? write
+    const actorUid = typeof request?.auth?.uid === 'string' ? request.auth.uid : null
+    const grpcCode = Number.isSafeInteger(err?.code) ? err.code : null
+    if (estPannePassagere(err)) {
+      const action = typeof request?.data?.action === 'string' ? request.data.action.slice(0, 40) : null
+      writeSafeAuditLog(logWriter, { event: 'STORE_COMMAND_PANNE_PASSAGERE', action, actorUid, grpcCode })
+      throw err
+    }
+    writeSafeErrorLog(logWriter, { ...buildSafeUnexpectedErrorLog({ action: 'storeTransactionCommand', actorUid, error: err }), ...(grpcCode === null ? {} : { grpcCode }) })
+    throw new DealerRequestError('TRANSACTION_FAILED', 'L’opération a échoué. Réessayez.')
+  }
+}
+
+async function executerCommande(request, { db, FieldValue, logWriter = write, signalerOxygen = signalerDemandeFermee }) {
   const uid = validateAuthUid(request.auth?.uid)
   const payload = validateInputPayload(request.data, ['action', 'transaction', 'draftId', 'historyId', 'updates', 'paymentMethod', 'amount', 'network', 'balanceType', 'balanceAmount', 'balances', 'note', 'direct', 'expediteur', 'replenishmentId', 'returnId', 'commandeId', 'ageMs', 'demandeId', 'statut', 'flotte', 'dealer', 'transfertsArgent', 'position'])
   const action = String(payload.action || '')
@@ -726,7 +805,8 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
       // ⚠ AVANT L'IMPACT, PAS APRÈS. Une saisie déjà appliquée peut avoir vidé
       //   le stock qu'elle demandait : recalculée, elle serait refusée pour
       //   « solde insuffisant », et la file d'envoi la croirait perdue.
-      if (commandeId && (await t.get(ref)).exists) return { id: ref.id, idempotent: true }
+      const journal = commandeId ? journalDeCommande(db, storeId, commandeId) : db.collection(`clients/${storeId}/auditLogs`).doc()
+      if (commandeId && await dejaAppliquee(t, journal, ref, payload.ageMs)) return { id: ref.id, idempotent: true }
       const nextBalances = applyInitialTransactionImpact(balances, transaction)
       // Une ligne validee d un geste porte les DEUX jambes. On note d ou la
       // liquidite est venue AVANT de l appliquer : apres, l information
@@ -737,7 +817,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
       const data = { ...transaction, storeId, ...(VALIDATED.includes(transaction.statut) ? { directValidation: true, ...splitDirect } : {}), storeName: store.name || profile.storeName || '', operatorId: uid, operatorName: profile.name || '', operatorEmail: profile.email || '', ...datation, updatedAt: now }
       t.set(ref, data)
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
-      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: ref.id, uid, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+      t.set(journal, { action, transactionId: ref.id, uid, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
       return { id: ref.id, ...data }
     }
 
@@ -998,6 +1078,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
       const history = snap.data()
       refuserSiTransfertArgent(history)
       refuserSiIntouchable(history, 'rouverte')
+      refuserSiPlusieursModes(history)
       // Une ligne SANS règlement — le bouton « Valider » du formulaire, un
       // import, une migration — est rouvrable comme les autres. Elle était
       // refusée tant que la revalidation ne savait pas rejouer ses deux jambes
@@ -1048,6 +1129,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
       const history = snap.data()
       refuserSiTransfertArgent(history)
       refuserSiIntouchable(history, 'corrigée')
+      refuserSiPlusieursModes(history)
       const paymentMethod = history.paymentMethod ?? null
       if (paymentMethod && !STORE_PAYMENT_METHODS.includes(paymentMethod)) fail('INVALID_PAYMENT_METHOD', 'Méthode de paiement non autorisée.')
 
@@ -1229,12 +1311,13 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
         : db.collection(`clients/${storeId}/${collection}`).doc()
       // ⚠ AVANT L'IMPACT, comme `add` : déjà appliquée, la saisie a peut-être
       //   vidé le stock qu'elle demandait.
-      if (commandeId && (await t.get(ref)).exists) return { id: ref.id, idempotent: true }
+      const journal = commandeId ? journalDeCommande(db, storeId, commandeId) : db.collection(`clients/${storeId}/auditLogs`).doc()
+      if (commandeId && await dejaAppliquee(t, journal, ref, payload.ageMs)) return { id: ref.id, idempotent: true }
       const nextBalances = impactSaisie(balances, STORE_NETWORKS[0], remb)
       const data = donneesRembSiege({ remb, storeId, store, profile, uid, now, datation, faitLe })
       t.set(ref, data)
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
-      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: ref.id, uid, balanceType: remb.balanceType, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+      t.set(journal, { action, transactionId: ref.id, uid, balanceType: remb.balanceType, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
       return { id: ref.id }
     }
 
@@ -1373,14 +1456,17 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
     // une boutique doit encore pouvoir fermer ses lignes.
 
     if (action === 'addMoneyTransfer') {
-      if (store.transfertsArgent !== true) fail('STORE_TRANSACTION_INVALID', 'Transferts d’argent non activés pour cette boutique.')
       const operation = cleanTransfertArgent(payload.transaction)
       const ref = commandeId
         ? db.doc(`clients/${storeId}/drafts/${commandeId}`)
         : db.collection(`clients/${storeId}/drafts`).doc()
       // ⚠ AVANT L'IMPACT, comme `add` : déjà appliqué, un retrait a peut-être
       //   vidé la réserve qu'il demandait.
-      if (commandeId && (await t.get(ref)).exists) return { id: ref.id, idempotent: true }
+      const journal = commandeId ? journalDeCommande(db, storeId, commandeId) : db.collection(`clients/${storeId}/auditLogs`).doc()
+      if (commandeId && await dejaAppliquee(t, journal, ref, payload.ageMs)) return { id: ref.id, idempotent: true }
+      // APRÈS la garde : un renvoi d'un transfert déjà appliqué reste reconnu
+      // quand l'option a été décochée entre-temps (relecture du lot E1).
+      if (store.transfertsArgent !== true) fail('STORE_TRANSACTION_INVALID', 'Transferts d’argent non activés pour cette boutique.')
       const network = STORE_NETWORKS[0]
       const nextBalances = impactSaisieTransfert(balances, network, operation)
       t.set(ref, {
@@ -1400,7 +1486,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
         updatedAt: now,
       })
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
-      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: ref.id, uid, operation: operation.operation, balanceType: operation.balanceType, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+      t.set(journal, { action, transactionId: ref.id, uid, operation: operation.operation, balanceType: operation.balanceType, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
       return { id: ref.id }
     }
 
@@ -1444,7 +1530,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
       if (reste > 0) {
         t.update(draftRef, suivi)
       } else {
-        t.set(historyRef, { ...draft, ...suivi, statut: 'Validée', validatedAt: faitLe ?? now, ...recu })
+        t.set(historyRef, { ...sansCodeDeRetrait(draft), ...suivi, statut: 'Validée', validatedAt: faitLe ?? now, ...recu })
         t.delete(draftRef)
       }
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
@@ -1487,7 +1573,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
         ...(commandeId ? { derniereCommande: commandeId } : {}),
       })
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
-      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, uid, before: sansTraceDeLaDemande(old), after: apres, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, uid, before: sansCodeDeRetrait(sansTraceDeLaDemande(old)), after: sansCodeDeRetrait(apres), beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
       return { id: draftId }
     }
 
@@ -1511,10 +1597,10 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
         const old = snap.data()
         if (!estTransfertArgent(old)) fail('STORE_TRANSACTION_INVALID', PAS_UN_TRANSFERT)
         const nextBalances = impactAnnulationTransfert(balances, old.reseau || STORE_NETWORKS[0], old)
-        t.set(corbeilleRef, { ...old, ...corbeille, origin: 'draft' })
+        t.set(corbeilleRef, { ...sansCodeDeRetrait(old), ...corbeille, origin: 'draft' })
         t.delete(ref)
         t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
-        t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, historyId: corbeilleRef.id, uid, before: sansTraceDeLaDemande(old), beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+        t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, historyId: corbeilleRef.id, uid, before: sansCodeDeRetrait(sansTraceDeLaDemande(old)), beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
         return { trashed: true, historyId: corbeilleRef.id }
       }
 
@@ -1529,7 +1615,8 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
         fail('STORE_TRANSACTION_INVALID', 'Cette opération a déjà été annulée.')
       }
       const nextBalances = impactAnnulationTransfert(balances, ligne.reseau || STORE_NETWORKS[0], ligne)
-      t.update(ref, { ...corbeille, origin: 'history' })
+      // Une ligne validée avant SEC-21 a encore son code : il s'efface ici.
+      t.update(ref, { ...corbeille, origin: 'history', codeTransfert: FieldValue.delete() })
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
       t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, historyId, uid, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
       return { trashed: true, historyId }
@@ -1649,7 +1736,7 @@ export async function storeTransactionCommandHandler(request, { db, FieldValue, 
     try {
       await signalerOxygen(demandeId)
     } catch (error) {
-      logWriter({ severity: 'WARNING', event: 'OXYGEN_SIGNAL_ECHEC', demandeId, ...(error?.statut ? { statut: error.statut } : { erreur: error?.name || 'Error' }) })
+      logWriter({ severity: 'WARNING', event: 'OXYGEN_SIGNAL_ECHEC', demandeId, ...(error?.statut ? { statut: error.statut } : { erreur: error?.name || 'Error', ...causeReseau(error) }) })
     }
   }
   return result

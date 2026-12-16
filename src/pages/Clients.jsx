@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import { useClients } from '../hooks/useClients'
 import ClientsTable from '../components/ClientsTable'
@@ -60,9 +60,21 @@ function Clients() {
     }
   }
 
+  // ⚠ LA LISTE RESTE MONTÉE PENDANT L'ÉDITION, CACHÉE (audit du 14 décembre,
+  //   UI-09, M-2) : la remonter au retour perdait la recherche et la page. Le
+  //   focus entre dans le formulaire, puis revient au « Détails » de la fiche.
+  const editionRef = useRef(null)
+  const listeRef = useRef(null)
+  const [retourVers, setRetourVers] = useState(null)
   const handleCancelEdit = () => {
+    setRetourVers(edition?.id ?? null)
     setEdition(null)
   }
+  useEffect(() => {
+    if (!retourVers) return
+    listeRef.current?.querySelector(`[data-details-fiche="${CSS.escape(retourVers)}"]`)?.focus()
+    setRetourVers(null)
+  }, [retourVers])
 
   /**
    * Passer directement de « ce code est deja pris » a la fiche qui le porte.
@@ -109,60 +121,63 @@ function Clients() {
   }
 
   const ficheEditee = edition ? clients.find((c) => c.id === edition.id) ?? null : null
-
-  if (ficheEditee) {
-    return (
-      <div>
-        <div className="mb-4">
-          <button
-            onClick={handleCancelEdit}
-            className="inline-flex items-center gap-1.5 rounded border border-line bg-surface px-3 py-1 text-sm font-medium text-ink transition-colors hover:bg-brand-50 disabled:cursor-not-allowed disabled:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            Retour à la liste
-          </button>
-        </div>
-        <ModifierFiche key={ficheEditee.id} fiche={ficheEditee} focus={edition.focus} onFermer={handleCancelEdit} />
-      </div>
-    )
-  }
+  useEffect(() => {
+    if (ficheEditee) editionRef.current?.focus()
+  }, [ficheEditee?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
-      {annonce && (
-        <p role="status" className="mb-3 rounded border border-success bg-success-soft px-3 py-2 text-sm font-medium text-success">
+      {ficheEditee && (
+        <section ref={editionRef} tabIndex={-1} aria-label="Modifier la fiche" className="focus:outline-none">
+          <div className="mb-4">
+            <button
+              onClick={handleCancelEdit}
+              className="inline-flex items-center gap-1.5 rounded border border-line bg-surface px-3 py-1 text-sm font-medium text-ink transition-colors hover:bg-brand-50 disabled:cursor-not-allowed disabled:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              Retour à la liste
+            </button>
+          </div>
+          <ModifierFiche key={ficheEditee.id} fiche={ficheEditee} focus={edition.focus} onFermer={handleCancelEdit} />
+        </section>
+      )}
+
+      <div ref={listeRef} hidden={Boolean(ficheEditee)}>
+        {/* Toujours montée : une zone d'annonce qui naît avec son texte n'est pas
+            toujours lue (audit du 14 décembre, UI-09, I-2). */}
+        <p role="status" className={annonce ? 'mb-3 rounded border border-success bg-success-soft px-3 py-2 text-sm font-medium text-success' : 'sr-only'}>
           {annonce}
         </p>
-      )}
-      <ClientsTable
-        clients={lignes}
-        fiches={clients}
-        onEdit={handleEdit}
-        onRetirer={handleRetirer}
-        onImportClients={handleImportClients}
-        onAddClient={() => setIsAddingClient(true)}
-        emptyAction={
-          <button
-            type="button"
-            onClick={() => setIsAddingClient(true)}
-            className="rounded bg-brand-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
-          >
-            Enregistrer un client
-          </button>
-        }
-      />
+        <ClientsTable
+          clients={lignes}
+          fiches={clients}
+          onEdit={handleEdit}
+          onRetirer={handleRetirer}
+          onImportClients={handleImportClients}
+          onAddClient={() => setIsAddingClient(true)}
+          emptyAction={
+            <button
+              type="button"
+              onClick={() => setIsAddingClient(true)}
+              className="rounded bg-brand-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            >
+              Enregistrer un client
+            </button>
+          }
+        />
 
-      <Dialog
-        open={isAddingClient}
-        onClose={() => setIsAddingClient(false)}
-        title={modeAjout === 'sim' ? 'Ajouter une SIM à sa fiche' : 'Ajouter un client'}
-        description={modeAjout === 'sim' ? 'La SIM ira sur la fiche de cette personne.' : "Les champs marqués d'une étoile sont obligatoires"}
-        largeur="max-w-6xl"
-        spacious
-        testId="ajout-client-dialog"
-      >
-        <ClientForm onSubmit={handleAddSubmit} embedded onOuvrirFiche={handleOuvrirFiche} onModeChange={setModeAjout} />
-      </Dialog>
+        <Dialog
+          open={isAddingClient}
+          onClose={() => setIsAddingClient(false)}
+          title={modeAjout === 'sim' ? 'Ajouter une SIM à sa fiche' : 'Ajouter un client'}
+          description={modeAjout === 'sim' ? 'La SIM ira sur la fiche de cette personne.' : "Les champs marqués d'une étoile sont obligatoires"}
+          largeur="max-w-6xl"
+          spacious
+          testId="ajout-client-dialog"
+        >
+          <ClientForm onSubmit={handleAddSubmit} embedded onOuvrirFiche={handleOuvrirFiche} onModeChange={setModeAjout} />
+        </Dialog>
+      </div>
     </>
   )
 }

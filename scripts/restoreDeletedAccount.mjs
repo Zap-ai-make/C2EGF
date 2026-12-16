@@ -38,6 +38,10 @@ import { initializeApp, cert } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { getFirestore, FieldValue } from 'firebase-admin/firestore'
 import { resolveRestoreProject, AssertFirebaseProjectError } from './lib/assertRestoreProject.mjs'
+import { compteurEchecs } from './lib/compteurEchecs.mjs'
+
+// Un journal non écrit est dit, et la sortie en 1 (RES-04).
+const echecs = compteurEchecs()
 
 // ── Arguments ────────────────────────────────────────────────────────────────
 const getArg = (name) => {
@@ -216,8 +220,10 @@ await db.collection('auditLogs').add({
   uid,
   storeId: storeId ?? null,
   executedAt: FieldValue.serverTimestamp(),
-}).catch(() => {})
+}).catch(echecs.noter('Journal d’audit non écrit'))
 
 const resetLink = await auth.generatePasswordResetLink(email)
 console.log('\nCompte restauré. Transmets ce lien au propriétaire pour définir son mot de passe :')
 console.log(resetLink)
+
+process.exitCode = echecs.codeDeSortie()

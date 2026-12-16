@@ -21,7 +21,7 @@ import { doc, updateDoc, setDoc, deleteDoc } from 'firebase/firestore'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { assertSucceeds, assertFails, getAuthenticatedContext, seedDocument } from './helpers.js'
+import { assertSucceeds, assertFails, getAuthenticatedContext, seedDocument, emulateurFirestore } from './helpers.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const rules = readFileSync(resolve(__dirname, '../../firestore.rules'), 'utf-8')
@@ -35,7 +35,7 @@ beforeAll(async () => {
   }
   testEnv = await initializeTestEnvironment({
     projectId: 'demo-akayis-test',
-    firestore: { rules, host: '127.0.0.1', port: 8080 },
+    firestore: { rules, ...emulateurFirestore() },
   })
 })
 
@@ -45,6 +45,8 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await testEnv.clearFirestore()
+  // SEC-18 : `hasProfile()` relit la boutique du profil, active.
+  for (const storeId of ['store-a', 'store-b']) await seedDocument(testEnv, 'stores', storeId, { active: true })
   await seedDocument(testEnv, 'users', 'uid-a', { active: true, storeId: 'store-a', role: 'member', storeName: 'Store A' })
   await seedDocument(testEnv, 'users', 'uid-b', { active: true, storeId: 'store-b', role: 'store_admin', storeName: 'Store B' })
 

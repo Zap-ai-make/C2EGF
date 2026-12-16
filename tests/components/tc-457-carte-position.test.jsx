@@ -122,4 +122,10 @@ describe('TC-457 — CartePosition', () => {
     rerender(<CartePosition position={{ lat: 12.4, lng: -1.5 }} onDeplacer={() => {}} />)
     expect(L.carte.setView).toHaveBeenLastCalledWith([12.4, -1.5], undefined, { animate: false })
   })
+
+  // Audit du 14 décembre, UI-09 (M-7).
+  it('[TC-457-09] l’épingle n’est pas un faux bouton au clavier : hors de l’ordre de tabulation', () => {
+    render(<CartePosition position={ICI} onDeplacer={() => {}} />)
+    expect(L.marker).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ keyboard: false }))
+  })
 })

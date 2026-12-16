@@ -291,3 +291,55 @@ describe('TC-352 — garde-fous', () => {
     expect(estRefusDefinitif({ code: 'functions/failed-precondition', details: { code: 'SETTLEMENT_DRAFT_NOT_FOUND' } })).toBe(true)
   })
 })
+
+// Audit du 14 décembre, RES-03 : une panne d'IndexedDB arrêtait la file sans
+// relance ; la suivante n'arrivait qu'avec une nouvelle saisie ou le retour du
+// réseau. Et `abonner` laissait sa promesse rejetée sans `catch`.
+describe('TC-352 — une panne du stockage de l’appareil', () => {
+  it('[FE-RES03-01] la file se relance seule, 30 s plus tard', async () => {
+    const stockage = stockageEnMemoire()
+    const { f, h, executer } = file({ stockage })
+    await stockage.ajouter({ id: 'op-x', type: 'saisie', charge: {}, etat: EN_ATTENTE, creeLe: 1, tentatives: 0, erreur: null })
+    const lister = stockage.lister
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    stockage.lister = vi.fn().mockRejectedValueOnce(new Error('IndexedDB indisponible')).mockImplementation(lister)
+
+    await f.vider()
+    expect(executer).not.toHaveBeenCalled()
+    expect(h.planifies(REESSAI_MS)).toBe(1)
+
+    h.declencher(REESSAI_MS)
+    await attendreQue(async () => executer.mock.calls.length === 1)
+  })
+
+  it('[FE-RES03-02] un abonné ne laisse pas de promesse rejetée', async () => {
+    const stockage = stockageEnMemoire()
+    const { f } = file({ stockage })
+    const avertir = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    stockage.lister = vi.fn().mockRejectedValue(new Error('IndexedDB indisponible'))
+    f.abonner(() => {})
+    await vi.waitFor(() => expect(avertir).toHaveBeenCalled())
+  })
+})
+
+// Audit du 14 décembre, RES-01 : l'ordre suivait l'horloge du poste. Une
+// horloge reculée envoyait un règlement avant sa saisie, refusé pour de bon.
+describe('TC-352 — l’ordre ne suit plus l’horloge du poste', () => {
+  it('[FE-RES01-01] une horloge qui recule ne change pas l’ordre de saisie', async () => {
+    const stockage = stockageEnMemoire()
+    const heures = [2_000, 1_000]
+    const f = creerFileEnvoi({ stockage, executer: vi.fn(() => new Promise(() => {})), nouvelId: () => `op-${heures.length}`, maintenant: () => heures.shift() })
+    await f.soumettre('saisie', { a: 1 }, { id: 'saisie' })
+    await f.soumettre('reglement', { a: 2 }, { id: 'reglement' })
+    expect((await stockage.lister()).map((op) => op.id)).toEqual(['saisie', 'reglement'])
+  })
+
+  it('[FE-RES01-02] une opération d’avant ce correctif, sans ordre, passe avant les nouvelles', async () => {
+    const { parOrdre, prochainOrdre } = await import('../../src/services/stockageEnvois.js')
+    const ancienne = { id: 'a', creeLe: 5_000, sequence: 1 }
+    const nouvelle = { id: 'n', creeLe: 1_000, sequence: 2, ordre: prochainOrdre([ancienne]) }
+    expect(nouvelle.ordre).toBe(1)
+    expect([nouvelle, ancienne].sort(parOrdre).map((op) => op.id)).toEqual(['a', 'n'])
+    expect(prochainOrdre([{ ordre: 4 }, { ordre: 9 }, {}])).toBe(10)
+  })
+})

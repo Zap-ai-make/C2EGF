@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useEnLigne } from '../../hooks/useEnLigne.js'
 import { enregistrerTransfertsArgent, rafraichirFicheBoutique } from '../../services/reglagesBoutiqueService.js'
 import { TRANSFERT_ARGENT_ACTIF } from '../../utils/transfertArgent.js'
+import MessageProfil from './MessageProfil.jsx'
 
 /**
  * L'option des transferts d'argent, dans la carte Configuration du Profil
@@ -24,6 +25,7 @@ export default function CaseTransfertsArgent() {
   const actif = activeStore?.transfertsArgent === true
 
   const basculer = async (event) => {
+    if (envoi) return
     const voulu = event.target.checked
     if (!enLigne) {
       setMessage({ texte: 'Connexion nécessaire.', erreur: true })
@@ -53,10 +55,12 @@ export default function CaseTransfertsArgent() {
           id={idCase}
           type="checkbox"
           checked={actif}
-          disabled={envoi}
+          // Pas `disabled` pendant l'envoi : la case perdrait le focus
+          // (audit du 14 décembre, UI-09, I-2). Le geste est ignoré jusqu'à la réponse.
+          aria-disabled={envoi || undefined}
           onChange={basculer}
           aria-describedby={idAide}
-          className="mt-1 h-5 w-5 shrink-0 accent-brand-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-wait"
+          className="mt-1 h-5 w-5 shrink-0 accent-brand-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 aria-disabled:cursor-wait"
         />
         <div>
           <label htmlFor={idCase} className="font-medium text-ink">
@@ -67,11 +71,7 @@ export default function CaseTransfertsArgent() {
           </p>
         </div>
       </div>
-      {message && (
-        <p role={message.erreur ? 'alert' : 'status'} className={`mt-3 text-sm font-medium ${message.erreur ? 'text-danger' : 'text-success'}`}>
-          {message.texte}
-        </p>
-      )}
+      <MessageProfil message={message} className="mt-3" />
     </section>
   )
 }

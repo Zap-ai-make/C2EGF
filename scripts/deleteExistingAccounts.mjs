@@ -3,6 +3,7 @@ import { getAuth } from 'firebase-admin/auth'
 import { getFirestore, FieldValue } from 'firebase-admin/firestore'
 import { readFile } from 'node:fs/promises'
 import { resolveAndAssertAdminProject } from './lib/resolveAndAssertAdminProject.mjs'
+import { compteurEchecs } from './lib/compteurEchecs.mjs'
 
 const execute = process.argv.includes('--execute')
 const confirmedDeleteAll = process.argv.includes('--confirm-delete-all')
@@ -26,6 +27,8 @@ const auth = getAuth()
 const db = getFirestore()
 const users = []
 let nextPageToken
+// Un profil non supprimé, un journal non écrit : dits, et la sortie en 1 (RES-04).
+const echecs = compteurEchecs()
 
 if (execute && (!confirmedDeleteAll || !allowDeleteAll)) {
   throw new Error(
@@ -50,7 +53,7 @@ for (const user of users) {
 
   if (execute) {
     await auth.deleteUser(user.uid)
-    await db.doc(`users/${user.uid}`).delete().catch(() => {})
+    await db.doc(`users/${user.uid}`).delete().catch(echecs.noter(`Profil users/${user.uid} non supprimé`))
   }
 }
 
@@ -59,8 +62,10 @@ if (execute) {
     type: 'delete_existing_accounts',
     count: users.length,
     executedAt: FieldValue.serverTimestamp()
-  }).catch(() => {})
+  }).catch(echecs.noter('Journal d’audit non écrit'))
 }
+
+process.exitCode = echecs.codeDeSortie()
 
 if (!execute) {
   console.log(

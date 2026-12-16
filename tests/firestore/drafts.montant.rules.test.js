@@ -32,6 +32,7 @@ import {
   assertFails,
   getAuthenticatedContext,
   seedDocument,
+  emulateurFirestore,
 } from './helpers.js'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -58,8 +59,7 @@ beforeAll(async () => {
     projectId: 'demo-akayis-test',
     firestore: {
       rules,
-      host: '127.0.0.1',
-      port: 8080,
+      ...emulateurFirestore(),
     },
   })
 })

@@ -76,7 +76,9 @@ function NumerosBoutique({ storeId, numeros }) {
       {parties.join(' · ')}
       {modifiesLe instanceof Date && (
         <span data-testid={`numeros-date-${storeId}`} className={recent ? 'font-semibold text-warn' : 'text-ink-muted'}>
-          {` · changés le ${jourHeure(modifiesLe)}`}
+          {/* Le mot, pas la couleur seule (audit du 14 décembre, UI-09, M-11) :
+              c'est le garde-fou de SEC-14, il doit se lire sans voir le jaune. */}
+          {recent ? ` · changés récemment, le ${jourHeure(modifiesLe)}` : ` · changés le ${jourHeure(modifiesLe)}`}
         </span>
       )}
     </p>

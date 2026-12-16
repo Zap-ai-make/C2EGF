@@ -13,6 +13,7 @@
  */
 
 import { httpsCallable } from 'firebase/functions'
+import { messageServeur } from './erreurCallable.js'
 import { functions } from '../config/firebase'
 
 /**
@@ -37,7 +38,8 @@ function mapFirestoreError(err) {
     // ⚠ LE SERVEUR A DÉJÀ RÉDIGÉ CE MESSAGE POUR L'UTILISATEUR : « Le repère de
     //   pagination n'existe plus. Rouvrir l'historique. » Le remplacer par
     //   « Données invalides. » jetait la seule phrase actionnable de l'échange.
-    if (codeMetier === CODE_CURSEUR_PERIME) return traduite(err.message)
+    //   Sans le « [400] » du SDK (relecture du lot E3, M-1).
+    if (codeMetier === CODE_CURSEUR_PERIME) return traduite(messageServeur(err, 'Le repère de pagination n’existe plus. Rouvrir l’historique.'))
     return traduite('Données invalides.')
   }
   if (import.meta.env.DEV) console.error('[clientHistoryService]', err)

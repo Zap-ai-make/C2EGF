@@ -216,7 +216,12 @@ export function creerFileEnvoi({
     }
     enCours = Promise.resolve()
       .then(() => verrouiller(boucle))
-      .catch((erreur) => console.warn('File d’envoi interrompue :', erreur?.message ?? erreur))
+      .catch((erreur) => {
+        console.warn('File d’envoi interrompue :', erreur?.message ?? erreur)
+        // Le stockage de l'appareil a lâché (IndexedDB) : la file repart seule,
+        // comme après une panne du réseau (audit du 14 décembre, RES-03).
+        if (!arretee && relance === null) relance = planifier(() => { relance = null; vider() }, REESSAI_MS)
+      })
       .finally(() => {
         enCours = null
         if (encoreUneFois) {
@@ -260,9 +265,11 @@ export function creerFileEnvoi({
 
   function abonner(abonne) {
     abonnes.add(abonne)
-    stockage.lister().then((operations) => {
-      if (abonnes.has(abonne)) abonne(operations)
-    })
+    stockage.lister()
+      .then((operations) => {
+        if (abonnes.has(abonne)) abonne(operations)
+      })
+      .catch((erreur) => console.warn('Liste des envois illisible :', erreur?.message ?? erreur))
     return () => abonnes.delete(abonne)
   }
 

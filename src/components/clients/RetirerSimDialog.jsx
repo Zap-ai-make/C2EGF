@@ -13,10 +13,15 @@ import Dialog from '../ui/Dialog'
  *   `ligne` : une ligne de `lignesSim` (`simId`, `nbSims`) ; `null` ferme le dialogue.
  */
 function RetirerSimDialog({ ligne, onConfirmer, onClose }) {
+  if (!ligne) return null
+  // Une SIM, une fenêtre neuve : l'erreur d'une autre SIM ne reste pas affichée
+  // (audit du 14 décembre, UI-09).
+  return <FenetreRetrait key={`${ligne.id}:${ligne.simId}`} ligne={ligne} onConfirmer={onConfirmer} onClose={onClose} />
+}
+
+function FenetreRetrait({ ligne, onConfirmer, onClose }) {
   const [enCours, setEnCours] = useState(false)
   const [erreur, setErreur] = useState(null)
-
-  if (!ligne) return null
 
   const code = ligne.codeAgent || ligne.numeroAgent
   const nom = `${ligne.nom ?? ''} ${ligne.prenom ?? ''}`.trim()
@@ -55,14 +60,14 @@ function RetirerSimDialog({ ligne, onConfirmer, onClose }) {
             type="button"
             onClick={confirmer}
             disabled={enCours}
-            className="rounded bg-outflow px-4 py-2 text-sm font-medium text-white disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            className="rounded bg-danger px-4 py-2 text-sm font-medium text-white disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
           >
             {enCours ? 'Suppression…' : 'Supprimer'}
           </button>
         </div>
       )}
     >
-      {erreur && <p role="alert" className="text-sm text-outflow">{erreur}</p>}
+      {erreur && <p role="alert" className="text-sm text-danger">{erreur}</p>}
     </Dialog>
   )
 }

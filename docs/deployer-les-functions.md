@@ -657,10 +657,127 @@ expirés (un petit document par QR code, aucun nettoyage prévu). Si un jour ils
 pèsent, une règle TTL de Firestore sur le champ `expireLe` les effacerait :
 c'est un réglage de la console, pas un déploiement.
 
-## Le tableau de bord, étape 1 : les index, puis le front
+## 19. L'audit du 14 décembre, lot E1 (l'argent) : trois functions, puis le front
 
-> Numéro de section à fixer à la fusion (les lots d'audit E1 et E2, sur
-> d'autres branches, prennent aussi les numéros suivants).
+Bilan : `audit/BILAN.md` §12 (BUG-10 à BUG-13, BUG-15). Plan :
+`docs/superpowers/plans/2026-12-14-audit-e1.md`.
+
+**Dans cet ordre, un soir, quand personne ne saisit :**
+
+0. **Les files d'envoi vides sur chaque poste.** Le bandeau du bas ne doit plus
+   rien dire d'opérations « en attente ». C'est la condition de BUG-10 : une
+   saisie envoyée avant le déploiement, dont la réponse s'est perdue, n'a pas
+   le journal que le nouveau serveur relit. Si elle était renvoyée après le
+   déploiement, une fois sa ligne annulée ou corrigée, elle s'appliquerait deux
+   fois. Un poste éteint avec des opérations en attente : le rallumer d'abord,
+   en ligne, et attendre que sa file se vide.
+1. **Les trois functions** (guillemets autour de `--only`, §1 ; découverte à
+   120 s, §2) :
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:storeTransactionCommand,functions:addTransactionPayment,functions:addTransactionRefund" --project production
+   ```
+   Elles existent déjà : aucune nouvelle function, rien de plus sur le quota.
+   Après le déploiement, une panne passagère d'un règlement laisse un
+   avertissement `SETTLEMENT_PANNE_PASSAGERE` dans Cloud Logging, avec son code
+   gRPC : c'est ce qui en dira la fréquence.
+2. **Le front**, puis recharger tous les postes.
+
+**Plus tard, sur décision** : la relecture de transition de BUG-10 (la ligne,
+puis l'historique, pour un envoi tardif) ne sert qu'aux saisies d'avant le
+déploiement. Une fois tous les postes rechargés et leurs files vidées, elle
+peut partir, dans un commit à part, et `storeTransactionCommand` se redéploie.
+
+## 20. L'audit du 14 décembre, lot E2 (la sécurité) : règles, cinq functions, front, puis un script
+
+Bilan : `audit/BILAN.md` §12 (SEC-18, SEC-19, SEC-21). Plan :
+`docs/superpowers/plans/2026-12-14-audit-e2.md`.
+
+**Dans cet ordre :**
+
+1. **Les règles.** `hasProfile()` relit la boutique du profil : une boutique
+   désactivée perd la fiche commune et l'annuaire.
+   ```powershell
+   npx firebase deploy --only firestore:rules --project production
+   ```
+2. **Les cinq functions** (guillemets autour de `--only`, §1 ; découverte à
+   120 s, §2) :
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:commandeSim,functions:genererCodeLiaison,functions:listClientHistory,functions:positionParTelephone,functions:storeTransactionCommand" --project production
+   ```
+   - Les quatre premières refusent `STORE_INACTIVE` à une boutique désactivée.
+   - `storeTransactionCommand` efface le code de retrait d'un transfert validé
+     ou annulé, et ne le recopie plus dans le journal.
+   - Elles existent déjà : aucune nouvelle function, rien de plus sur le quota.
+   - Si le lot E1 n'est pas encore déployé, `storeTransactionCommand` l'emporte
+     avec elle. La condition du §19 vaut alors aussi : les files d'envoi vides
+     sur chaque poste d'abord.
+3. **Le front** (`react-router-dom` 7.18.7), puis recharger tous les postes.
+4. **Plus tard, quand tu le décides : les codes des transferts déjà clos.**
+   `scripts/effacerCodesTransfert.mjs` efface le code des transferts validés ou
+   annulés avant ce lot, et celui que leurs journaux recopiaient.
+   - Le nom et le téléphone restent, et une ligne encore en cours garde son
+     code.
+   - Le script n'affiche jamais un code, et il ne garde **aucune sauvegarde** :
+     c'est la décision. L'effacement ne se défait pas.
+   - Sans `--execute`, il ne fait que compter, boutique par boutique.
+   ```powershell
+   node scripts/effacerCodesTransfert.mjs
+   $env:AKAYIS_ALLOW_EFFACER_CODES = "true"
+   node scripts/effacerCodesTransfert.mjs --execute --allow-production
+   ```
+   Il demande ensuite de taper le projectId, dans un vrai terminal. À la fin,
+   il relit la base et dit ce qui reste ; ce doit être 0.
+   - **Un terminal neuf** : si `FIRESTORE_EMULATOR_HOST` y traîne, le script
+     refuse la production (il lirait l'émulateur en se croyant en production).
+   - Il lit aussi les dossiers `clients/{id}` qui n'ont plus de fiche `stores`.
+
+## 21. L'audit du 14 décembre, lots E3 (la caisse) et E4 (au fil de l'eau)
+
+Plans : `docs/superpowers/plans/2026-12-15-audit-e3.md` et
+`docs/superpowers/plans/2026-12-15-audit-e4.md`.
+
+- **E3 : front seul.** Les messages de refus n'ont plus « [400] », la
+  confirmation d'une transaction est une fenêtre imbriquée, « Modifier la
+  fiche » n'attend plus le réseau, et « Déplacer vers cette fiche » se confirme
+  quand l'autre fiche disparaît.
+- **E4 : dix functions, puis le front.**
+  ```powershell
+  $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+  npx firebase deploy --only "functions:storeTransactionCommand,functions:positionParTelephone,functions:rejectStoreCollaboration,functions:declareInternalDebtSettlement,functions:confirmInternalDebtSettlement,functions:rejectInternalDebtSettlement,functions:declareInternalDebtCompensation,functions:confirmInternalDebtCompensation,functions:rejectInternalDebtCompensation" --project production
+  npx firebase deploy --only "functions:pointEntreeOxygen" --project production
+  ```
+  - `storeTransactionCommand` trie ses erreurs imprévues (RES-05) et garde le
+    code réseau d'un signal Oxygen raté (RES-02).
+  - Les dettes entre boutiques et le refus d'une collaboration relisent la
+    boutique ; `pointEntreeOxygen` refuse « code_annule » un code émis par une
+    boutique désactivée depuis (SEC-22). Le contrat Oxygen ne change pas : la
+    raison existe déjà.
+  - `positionParTelephone` borne `deposer` à 30 par minute (SEC-20). Un
+    dépassement répond `resource-exhausted`, « Trop d’essais. Réessayez dans
+    une minute. ».
+  - Aucune nouvelle function : rien de plus sur le quota.
+- **Plus tard, quand tu veux : une TTL sur les jetons de position (SEC-20).**
+  Elle efface d'elle-même les jetons expirés. Dans la console Firebase :
+  Firestore → TTL → Créer une règle → groupe de collections `jetonsPosition`,
+  champ `expireLe`. Ou, en ligne de commande :
+  ```powershell
+  gcloud firestore fields ttls update expireLe --collection-group=jetonsPosition --enable-ttl --project=c2egf-b0b5a
+  ```
+
+### Tout l'audit d'un coup (§19 à §21), un soir, dans cet ordre
+
+0. **Les files d'envoi vides sur chaque poste** (condition de BUG-10, §19).
+1. **Les règles** : `npx firebase deploy --only firestore:rules --project production`.
+2. **Les functions** : celles du §19, du §20 et du §21, puis
+   `pointEntreeOxygen` seule. `storeTransactionCommand` y figure trois fois :
+   un seul déploiement suffit.
+3. **Le front**, puis recharger tous les postes.
+4. Plus tard : le script des codes de retrait (§20, étape 4) et la TTL
+   ci-dessus.
+
+## 22. Le tableau de bord, étape 1 : les index, puis le front
 
 Spec : `docs/superpowers/specs/2026-12-15-tableau-de-bord-design.md`. La
 caissière a son tableau de bord (la journée : chiffre d'affaires, dépôts,

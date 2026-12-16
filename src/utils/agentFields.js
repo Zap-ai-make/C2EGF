@@ -143,7 +143,7 @@ export function trouverFicheAgent(clients, valeur, idExclu = null) {
   // ⚠ TOUTES LES SIM D'UNE FICHE, PAS SEULEMENT LA PRINCIPALE. `porteurDe` voit
   //   au moins ce que le serveur refuse : chaque SIM et le vieux `orange`, en
   //   clair et en chiffres seuls (spec 2026-12-04).
-  return porteurDe(clients.filter((client) => client && client.id !== idExclu), cherchee)?.fiche ?? null
+  return porteurDe(clients, cherchee, null, { saufFiche: idExclu })?.fiche ?? null
 }
 
 /**

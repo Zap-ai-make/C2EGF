@@ -53,14 +53,16 @@ export default function MesurePosition() {
 
   const precision = mesure?.precisionM
   // Ce que la page dit en ce moment, dans une seule zone d'annonce.
+  // ⚠ UNE ANNONCE PAR ÉTAPE, PAS PAR MESURE (audit du 14 décembre, UI-09,
+  //   M-8) : la précision qui s'affine se lit à côté, pas dans la zone.
   let annonce = null
   if (envoyee) annonce = 'Position envoyée. Retournez au PC pour l’enregistrer.'
-  else if (mesure) annonce = precision ? (recherche ? `Précision : ${precision} m` : `Mesurée à environ ${precision} m près`) : 'Position mesurée'
   else if (recherche) annonce = 'Recherche de la position…'
+  else if (mesure) annonce = precision ? `Mesurée à environ ${precision} m près` : 'Position mesurée'
 
   return (
-    <main className="min-h-screen bg-surface px-4 py-8">
-      <div className="mx-auto max-w-sm space-y-5 rounded-lg bg-white p-6 shadow-md">
+    <main className="min-h-screen bg-canvas px-4 py-8">
+      <div className="mx-auto max-w-sm space-y-5 rounded-lg bg-surface p-6 shadow-md">
         <h1 className="text-xl font-bold text-ink">Position de la boutique</h1>
 
         {!envoyee && <p className="text-base text-ink">Placez-vous dans la boutique.</p>}
@@ -86,6 +88,7 @@ export default function MesurePosition() {
         >
           {annonce}
         </p>
+        {recherche && precision && <p className="text-base text-ink">Précision : {precision} m</p>}
 
         {!envoyee && mesure && (
           <button

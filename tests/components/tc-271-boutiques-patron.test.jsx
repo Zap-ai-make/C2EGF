@@ -428,7 +428,8 @@ describe('TC-271 — les numéros de la boutique', () => {
     expect(numeros).toHaveTextContent('Flotte 70 11 11 11')
     expect(numeros).toHaveTextContent('Dealer Orange 76 11 11 11')
     const date = screen.getByTestId('numeros-date-s1')
-    expect(date).toHaveTextContent(`changés le ${jourHeure(recent)}`)
+    // Pas la couleur seule (audit du 14 décembre, UI-09, M-11) : le mot le dit.
+    expect(date).toHaveTextContent(`changés récemment, le ${jourHeure(recent)}`)
     expect(date).toHaveClass('text-warn')
   })
 
@@ -440,5 +441,7 @@ describe('TC-271 — les numéros de la boutique', () => {
     expect(screen.getByTestId('numeros-s1')).toHaveTextContent('Dealer Orange 76 11 11 11')
     expect(screen.getByTestId('numeros-s1')).not.toHaveTextContent('Flotte')
     expect(screen.getByTestId('numeros-date-s1')).not.toHaveClass('text-warn')
+    expect(screen.getByTestId('numeros-date-s1')).toHaveTextContent(`changés le ${jourHeure(ancien)}`)
+    expect(screen.getByTestId('numeros-date-s1')).not.toHaveTextContent('récemment')
   })
 })

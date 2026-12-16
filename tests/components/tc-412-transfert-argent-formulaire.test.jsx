@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, within, act } from '@testing-library/react'
+import { render, screen, fireEvent, within, act, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 /**
@@ -35,6 +35,7 @@ vi.mock('../../src/components/transactions/TransactionForm', () => ({ default: (
 
 import Transactions from '../../src/pages/Transactions.jsx'
 import TransfertArgentForm from '../../src/components/transactions/TransfertArgentForm.jsx'
+import Dialog from '../../src/components/ui/Dialog.jsx'
 
 const ONGLET_TRANSFERT = 'Western Union · Ria · MoneyGram'
 const radio = (nom) => screen.getByRole('radio', { name: nom })
@@ -191,5 +192,57 @@ describe('TC-412 — le formulaire', () => {
     expect(screen.getByRole('button', { name: 'Sauvegarder' })).toBeEnabled()
     fireEvent.change(champ('Montant (FCFA)'), { target: { value: '90000' } })
     expect(screen.getByRole('button', { name: 'Sauvegarder' })).toBeDisabled()
+  })
+})
+
+// Audit du 14 décembre, UI-07 : la confirmation avait `role="dialog"` mais aucun
+// focus, et vivait hors de la pile des fenêtres : Échap fermait toute la saisie.
+describe('TC-412 — la confirmation, une fenêtre dans la fenêtre', () => {
+  const ouvrirLaConfirmation = async (fermerLaSaisie = vi.fn()) => {
+    render(<Dialog open onClose={fermerLaSaisie} title="Enregistrer une transaction"><TransfertArgentForm /></Dialog>)
+    remplir()
+    bouton().focus()
+    fireEvent.click(bouton())
+    return screen.findByRole('dialog', { name: 'Confirmer la transaction' })
+  }
+
+  it('[TC-412-09] le focus entre dans la confirmation', async () => {
+    const confirmation = await ouvrirLaConfirmation()
+    await waitFor(() => expect(confirmation.contains(document.activeElement)).toBe(true))
+  })
+
+  it('[TC-412-10] Échap ferme la confirmation seule : la saisie reste, le focus revient sur « Non Terminées »', async () => {
+    const fermerLaSaisie = vi.fn()
+    await ouvrirLaConfirmation(fermerLaSaisie)
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Confirmer la transaction' })).toBeNull())
+    expect(fermerLaSaisie).not.toHaveBeenCalled()
+    expect(champ('Nom du client')).toHaveValue('DIALLO Awa')
+    expect(bouton()).toHaveFocus()
+    expect(transactions.ajouterTransfertArgent).not.toHaveBeenCalled()
+  })
+})
+
+describe('TC-412 — après Confirmer (relecture du lot E3)', () => {
+  const confirmer = async () => {
+    render(<Dialog open onClose={vi.fn()} title="Enregistrer une transaction"><TransfertArgentForm /></Dialog>)
+    remplir()
+    bouton().focus()
+    fireEvent.click(bouton())
+    const confirmation = await screen.findByRole('dialog', { name: 'Confirmer la transaction' })
+    await act(async () => { fireEvent.click(within(confirmation).getByRole('button', { name: 'Confirmer' })) })
+  }
+
+  it('[TC-412-11] réussi : le focus revient au premier service, pour le client suivant (M-6)', async () => {
+    await confirmer()
+    await waitFor(() => expect(radio('Western Union')).toHaveFocus())
+  })
+
+  it('[TC-412-12] refusé : la confirmation se ferme, la saisie reste, le focus revient sur « Non Terminées » (M-7)', async () => {
+    transactions.ajouterTransfertArgent.mockRejectedValue(new Error('Stock Orange insuffisant.'))
+    await confirmer()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Confirmer la transaction' })).toBeNull())
+    expect(champ('Nom du client')).toHaveValue('DIALLO Awa')
+    expect(bouton()).toHaveFocus()
   })
 })

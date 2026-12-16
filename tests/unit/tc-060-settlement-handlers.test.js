@@ -8,6 +8,9 @@
 import { describe, it, expect, vi } from 'vitest'
 import { addTransactionPaymentHandler } from '../../functions/src/settlements/addTransactionPayment.js'
 import { addTransactionRefundHandler }  from '../../functions/src/settlements/addTransactionRefund.js'
+import { wrapCallable } from '../../functions/src/callable.js'
+import { estPannePassagere } from '../../functions/src/errors.js'
+import { estRefusDefinitif } from '../../src/services/fileEnvoi.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Fixtures
@@ -1123,5 +1126,92 @@ describe('TC-060-M — Type épinglé (settlementType) neutralise l\'inversion d
     const historyWrite = written.find(w => w.op === 'set' && w.path.includes('/history/'))
     expect(historyWrite.data.settlementType).toBe('Retrait')
     expect(historyWrite.data.statut).toBe('Payé par Cash')
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TC-060-O — Une panne passagère se retente (audit du 14 décembre, BUG-12)
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('TC-060-O — Une panne passagère d’un règlement se retente, journalisée', () => {
+  // Une contention Firestore, telle que le SDK serveur la lève après ses reprises.
+  const contention = () => Object.assign(new Error('10 ABORTED: Too much contention on these documents.'), { code: 10 })
+  const cas = [
+    ['paiement', addTransactionPaymentHandler, { draftId: DRAFT_ID, amount: 5000, paymentMethod: 'Cash', idempotencyKey: 'panne-p' }],
+    ['remboursement', addTransactionRefundHandler, { draftId: DRAFT_ID, amount: 2000, paymentMethod: 'Cash', idempotencyKey: 'panne-r' }],
+  ]
+
+  for (const [nom, handler, charge] of cas) {
+    it(`${nom} : la contention remonte sans code métier ; la file la retente ; le serveur l’a journalisée`, async () => {
+      const { db } = makeDb()
+      db.runTransaction = vi.fn(async () => { throw contention() })
+      const logWriter = vi.fn()
+
+      const erreur = await wrapCallable(handler, { db, FieldValue, logWriter }, logWriter)(makeRequest(charge)).then(() => null, (e) => e)
+
+      // Relecture du lot E1, M4 : le journal dit laquelle, pour en mesurer la fréquence.
+      expect(logWriter).toHaveBeenCalledWith(expect.objectContaining({ severity: 'WARNING', event: 'SETTLEMENT_PANNE_PASSAGERE', grpcCode: 10 }))
+      expect(erreur.code).toBe('internal')
+      expect(erreur.details?.code).toBeUndefined()
+      // Ce que le navigateur reçoit : « functions/internal », sans code métier.
+      expect(estRefusDefinitif({ code: `functions/${erreur.code}`, details: erreur.details })).toBe(false)
+      expect(logWriter).toHaveBeenCalledWith(expect.objectContaining({ severity: 'ERROR', errorCode: 'UNEXPECTED_INTERNAL_ERROR' }))
+    })
+  }
+
+  // Une erreur imprévue qui n'est PAS une panne de Firestore (un type de ligne
+  // inconnu, un bug) ne se retente pas : la file est ordonnée, et elle
+  // bloquerait tout derrière elle, toutes les 30 s, pour toujours. Elle reste
+  // un refus définitif, mais elle est maintenant journalisée.
+  for (const [nom, handler, charge] of cas) {
+    it(`${nom} : une erreur qui n'est pas une panne passagère reste un refus, journalisée`, async () => {
+      const { db } = makeDb()
+      db.runTransaction = vi.fn(async () => { throw new TypeError('Type de transaction non reconnu.') })
+      const logWriter = vi.fn()
+
+      const erreur = await wrapCallable(handler, { db, FieldValue, logWriter }, logWriter)(makeRequest(charge)).then(() => null, (e) => e)
+
+      expect(erreur.details).toEqual({ code: 'TRANSACTION_FAILED' })
+      expect(estRefusDefinitif({ code: `functions/${erreur.code}`, details: erreur.details })).toBe(true)
+      expect(logWriter).toHaveBeenCalledWith(expect.objectContaining({ severity: 'ERROR', errorCode: 'UNEXPECTED_INTERNAL_ERROR', action: charge.idempotencyKey === 'panne-p' ? 'addTransactionPayment' : 'addTransactionRefund' }))
+    })
+  }
+
+  it('une erreur gRPC qui n’est pas passagère (INVALID_ARGUMENT) : un refus, journalisé avec son code', async () => {
+    const { db } = makeDb()
+    db.runTransaction = vi.fn(async () => { throw Object.assign(new Error('3 INVALID_ARGUMENT'), { code: 3 }) })
+    const logWriter = vi.fn()
+    const erreur = await wrapCallable(addTransactionPaymentHandler, { db, FieldValue, logWriter }, logWriter)(
+      makeRequest({ draftId: DRAFT_ID, amount: 5000, paymentMethod: 'Cash', idempotencyKey: 'grpc-3' }),
+    ).then(() => null, (e) => e)
+    expect(erreur.details).toEqual({ code: 'TRANSACTION_FAILED' })
+    expect(logWriter).toHaveBeenCalledWith(expect.objectContaining({ severity: 'ERROR', action: 'addTransactionPayment', grpcCode: 3 }))
+  })
+
+  // Relecture du lot E1, M3 : les codes que le SDK retente lui-même.
+  it('estPannePassagere : CANCELLED, UNKNOWN, DEADLINE_EXCEEDED, RESOURCE_EXHAUSTED, ABORTED, INTERNAL, UNAVAILABLE, UNAUTHENTICATED', () => {
+    for (const code of [1, 2, 4, 8, 10, 13, 14, 16]) expect(estPannePassagere({ code }), String(code)).toBe(true)
+    for (const code of [0, 3, 5, 6, 7, 9, 11, 12, '10', 'ABORTED', undefined]) expect(estPannePassagere({ code }), String(code)).toBe(false)
+    expect(estPannePassagere(null)).toBe(false)
+  })
+
+  // Relecture du lot E4 (IDEM-08) : sous contention, l'émulateur ferme une
+  // transaction au lieu de la rejouer ; en production, une transaction expirée
+  // le dit aussi. Le code n'est pas un de ceux du SDK : c'est le message qui
+  // la reconnaît. La commande, idempotente, se rejoue sans risque.
+  it('estPannePassagere : une transaction fermée ou expirée, quel que soit son code', () => {
+    expect(estPannePassagere({ code: 3, message: '3 INVALID_ARGUMENT: Transaction is invalid or closed' })).toBe(true)
+    expect(estPannePassagere({ code: 3, message: 'The referenced transaction has expired or is no longer valid.' })).toBe(true)
+    expect(estPannePassagere({ code: 3, message: 'Type de transaction non reconnu.' })).toBe(false)
+    expect(estPannePassagere(new TypeError('Cannot read properties of undefined'))).toBe(false)
+  })
+
+  it('un refus métier reste un refus définitif, avec son code', async () => {
+    const { db } = makeDb({ draftData: null })
+    const erreur = await wrapCallable(addTransactionPaymentHandler, { db, FieldValue }, vi.fn())(
+      makeRequest({ draftId: DRAFT_ID, amount: 5000, paymentMethod: 'Cash', idempotencyKey: 'refus-1' }),
+    ).then(() => null, (e) => e)
+    expect(erreur.details).toEqual({ code: 'SETTLEMENT_DRAFT_NOT_FOUND' })
+    expect(estRefusDefinitif({ code: `functions/${erreur.code}`, details: erreur.details })).toBe(true)
   })
 })
