@@ -33,6 +33,8 @@ import { serializeValue } from './firestoreBackup.mjs'
 export const SEUIL_FICHES_REMPLISSAGE = 5
 export const SEUIL_NOMS_REMPLISSAGE = 3
 export const MAX_NUMEROS_PERSONNELS = 3
+/** La gardée et ses anciennes fiches tiennent dans un `in` de Firestore. */
+export const MAX_FICHES_PAR_GROUPE = 30
 
 const sha1 = (texte) => createHash('sha1').update(texte).digest('hex')
 const texte = (valeur) => String(valeur ?? '').trim()
@@ -181,21 +183,32 @@ export function ordreFusion(fiches, gardeeId) {
   return [gardee, ...fiches.filter((f) => f.id !== gardeeId).sort(parAnciennete)]
 }
 
+/** La forme qu'acceptent les règles Firestore (`numeroPersonnelValide`). */
+const FORMAT_NUMERO_PERSONNEL = /^[0-9+\-\s()/]{8,120}$/
+
 /**
  * Les numéros personnels réunis, dans l'ordre des fiches : une écriture est
  * gardée si elle apporte un numéro nouveau (ou, sans numéro reconnaissable, un
  * texte nouveau). Les `MAX_NUMEROS_PERSONNELS` premières restent sur la fiche,
  * les suivantes sont « en trop » : nommées par le rapport, gardées par la copie.
  *
+ * ⚠ D'UNE AUTRE FICHE, SEULEMENT UN VRAI NUMÉRO (relecture de la branche, I2) :
+ *   une clé qui n'est pas du remplissage, et la forme des règles. « NEANT », le
+ *   70000000 ou « 76112233 (mari) » chasseraient un vrai numéro de la fiche —
+ *   et une valeur hors règles empêcherait de l'enregistrer depuis le
+ *   formulaire. Ceux de la gardée restent tels quels : ils sont déjà à elle.
+ *
  * @param {object[]} fichesOrdonnees  la gardée d'abord
+ * @param {{exclues?: Set<string>}} options  les clés de remplissage
  * @returns {{gardes: string[], enTrop: string[]}}
  */
-export function numerosReunis(fichesOrdonnees) {
+export function numerosReunis(fichesOrdonnees, { exclues = new Set() } = {}) {
   const vues = new Set()
   const ecritures = []
-  for (const fiche of fichesOrdonnees) {
+  for (const [rang, fiche] of fichesOrdonnees.entries()) {
     for (const ecriture of numerosPersonnelsDe(fiche)) {
       const cles = clesNumerosPersonnels(ecriture)
+      if (rang > 0 && (!FORMAT_NUMERO_PERSONNEL.test(ecriture) || !cles.some((cle) => !exclues.has(`tel:${cle}`)))) continue
       const nouvelle = cles.length > 0 ? cles.some((cle) => !vues.has(cle)) : !ecritures.includes(ecriture)
       if (!nouvelle) continue
       cles.forEach((cle) => vues.add(cle))
@@ -216,30 +229,42 @@ const nomAffiche = (fiche) => `${texte(fiche?.nom)} ${texte(fiche?.prenom)}`.tri
  *
  * ⚠ DES IDENTITÉS DIFFÉRENTES PASSENT EN TÊTE. Deux pièces différentes sur un
  *   même téléphone, c'est sans doute une famille : la règle A les groupe, et
- *   l'utilisateur doit le voir avant tout le reste.
+ *   l'utilisateur doit le voir avant tout le reste. Une identité de
+ *   remplissage n'en est pas une.
+ *
+ * ⚠ CE QUE LA FUSION REFUSERAIT EST BLOQUÉ ICI (relecture de la branche, I4) :
+ *   le groupe est réuni en mémoire, et une erreur est nommée au rapport plutôt
+ *   que de faire échouer en série des groupes validés.
  *
  * @param {{fiches: object[]}} groupe
- * @param {{operations?: Map<string, number>, nonTerminees?: Map<string, number>, liaisons?: Map<string, Set<string>>}} contexte
+ * @param {{operations?: Map<string, number>, nonTerminees?: Map<string, number>, liaisons?: Map<string, Set<string>>, exclues?: Set<string>}} contexte
  * @returns {{gardeeId: string, signaux: string[], blocages: string[]}}
  */
-export function analyserGroupe(groupe, { operations = new Map(), nonTerminees = new Map(), liaisons = new Map() } = {}) {
+export function analyserGroupe(groupe, { operations = new Map(), nonTerminees = new Map(), liaisons = new Map(), exclues = new Set() } = {}) {
   const { fiches } = groupe
   const gardeeId = choisirGardee(fiches, operations)
   const signaux = []
   const blocages = []
 
-  const identites = new Set(fiches.map((f) => cleNumeroIdentite(f.numeroIdentite)).filter(Boolean))
+  const identites = new Set(fiches.map((f) => cleNumeroIdentite(f.numeroIdentite)).filter((cle) => cle && !exclues.has(`id:${cle}`)))
   if (identites.size > 1) signaux.push('Identités différentes : sans doute deux personnes')
   if (new Set(fiches.map(nomComplet)).size > 1) signaux.push('Noms différents')
   for (const fiche of fiches) {
     const racines = annotationsDansLeNom(nomAffiche(fiche))
     if (racines.length > 0) signaux.push(`Consigne dans le nom : ${nomAffiche(fiche)} (${racines.join(', ')})`)
   }
-  const { enTrop } = numerosReunis(ordreFusion(fiches, gardeeId))
+  const { enTrop } = numerosReunis(ordreFusion(fiches, gardeeId), { exclues })
   if (enTrop.length > 0) signaux.push(`Plus de ${MAX_NUMEROS_PERSONNELS} numéros personnels : ${enTrop.join(', ')}`)
   const attente = fiches.filter((f) => f.id !== gardeeId).reduce((n, f) => n + (nonTerminees.get(f.id) ?? 0), 0)
   if (attente > 0) signaux.push(`Non terminées sur une fiche à supprimer : ${attente}`)
+  // L'agent relié à une fiche supprimée ne peut plus rien demander tant que
+  // son patron ne s'est pas relié à la gardée (relecture de la branche, M10).
+  for (const fiche of fiches) {
+    if (fiche.id !== gardeeId && (liaisons.get(fiche.id)?.size ?? 0) > 0) signaux.push(`Liaison Oxygen active sur une fiche à supprimer : ${fiche.id}`)
+  }
 
+  // La limite d'un `in` : l'historique lit la gardée et ses anciennes fiches.
+  if (fiches.length > MAX_FICHES_PAR_GROUPE) blocages.push(`Plus de ${MAX_FICHES_PAR_GROUPE} fiches (${fiches.length})`)
   const nombreSims = fiches.reduce((n, f) => n + simsUtiles(f).length, 0)
   if (nombreSims > MAX_SIMS) blocages.push(`Plus de ${MAX_SIMS} SIM (${nombreSims})`)
   const porteurs = new Map()
@@ -255,6 +280,15 @@ export function analyserGroupe(groupe, { operations = new Map(), nonTerminees = 
   if (doubles.length > 0) blocages.push(`Une même SIM sur deux fiches : ${doubles.join(', ')}`)
   const comptes = new Set(fiches.flatMap((f) => [...(liaisons.get(f.id) ?? [])]))
   if (comptes.size > 1) blocages.push('Liaisons Oxygen de comptes différents')
+
+  if (blocages.length === 0) {
+    let n = 0
+    try {
+      reunirGroupe(fiches, gardeeId, { nouvelId: () => `essai${++n}`, exclues })
+    } catch (erreur) {
+      blocages.push(`Fusion impossible : ${erreur.message}`)
+    }
+  }
 
   return { gardeeId, signaux, blocages }
 }
@@ -306,8 +340,20 @@ const dateTriable = (dateAjout) => {
   return m ? `${m[3]}${m[2]}${m[1]}` : '99999999'
 }
 
-/** Les champs de la personne qu'une autre fiche complète quand la gardée les a vides. */
-const CHAMPS_PERSONNE = Object.freeze(['nom', 'prenom', 'numeroIdentite'])
+/**
+ * Les champs de la personne qu'une autre fiche complète quand la gardée les a
+ * vides : « vide » et « utilisable » au sens de chacun. Une identité est vide
+ * sans clé (« NEANT ») ; elle n'est reprise que vraie et non écartée
+ * (relecture de la branche, I3).
+ */
+const CHAMPS_PERSONNE = Object.freeze({
+  nom: { vide: (v) => !texte(v), utilisable: (v) => Boolean(texte(v)) },
+  prenom: { vide: (v) => !texte(v), utilisable: (v) => Boolean(texte(v)) },
+  numeroIdentite: {
+    vide: (v) => !cleNumeroIdentite(v),
+    utilisable: (v, exclues) => Boolean(cleNumeroIdentite(v)) && !exclues.has(`id:${cleNumeroIdentite(v)}`),
+  },
+})
 
 /**
  * Réunir un groupe, en mémoire : ce que la fusion écrira.
@@ -325,10 +371,10 @@ const CHAMPS_PERSONNE = Object.freeze(['nom', 'prenom', 'numeroIdentite'])
  *
  * @param {Array<{id: string}>} fiches
  * @param {string} gardeeId
- * @param {{nouvelId: () => string}} options  l'identifiant de chaque SIM ajoutée
+ * @param {{nouvelId: () => string, exclues?: Set<string>}} options  l'identifiant de chaque SIM ajoutée ; les clés de remplissage
  * @returns {{gardee: object, supprimees: string[], deplacements: Array<{sourceId: string, sourceSimId: string, simId: string, avant: object, apres: object, derniere: boolean}>, sansSim: string[], numerosEnTrop: string[]}}
  */
-export function reunirGroupe(fiches, gardeeId, { nouvelId }) {
+export function reunirGroupe(fiches, gardeeId, { nouvelId, exclues = new Set() }) {
   const ordre = ordreFusion(fiches, gardeeId)
   const { id: _gardeeId, ...donneesGardee } = ordre[0]
   let gardee = donneesGardee
@@ -357,7 +403,9 @@ export function reunirGroupe(fiches, gardeeId, { nouvelId }) {
       const ajout = appliquerGeste(gardee, {
         action: 'ajouter',
         simId,
-        sim: { codeAgent: avant.codeAgent, numeroAgent: avant.numeroAgent, localite: avant.localite, agentCommercial: avant.agentCommercial },
+        // En chiffres seuls, comme `deplacerSim` : une vieille fiche écrite
+        // « 70-12-34-56 » se réunit aussi (relecture de la branche, I4).
+        sim: { codeAgent: chiffres(avant.codeAgent), numeroAgent: chiffres(avant.numeroAgent), localite: avant.localite, agentCommercial: avant.agentCommercial },
         dateAjout: avant.dateAjout,
       }, { boutique: { storeId: avant.registeredStoreId, storeName: avant.registeredStoreName } })
       source = retrait.fiche
@@ -366,13 +414,13 @@ export function reunirGroupe(fiches, gardeeId, { nouvelId }) {
     })
   }
 
-  for (const champ of CHAMPS_PERSONNE) {
-    if (texte(gardee[champ])) continue
-    const autre = ordre.slice(1).find((f) => texte(f[champ]))
+  for (const [champ, { vide, utilisable }] of Object.entries(CHAMPS_PERSONNE)) {
+    if (!vide(gardee[champ])) continue
+    const autre = ordre.slice(1).find((f) => utilisable(f[champ], exclues))
     if (autre) gardee = { ...gardee, [champ]: texte(autre[champ]) }
   }
 
-  const { gardes, enTrop } = numerosReunis(ordre)
+  const { gardes, enTrop } = numerosReunis(ordre, { exclues })
   if (gardes.length > 0) {
     gardee = { ...gardee, numeroPersonnel: gardes[0] }
     if (gardes.length > 1 || Array.isArray(gardee.autresNumerosPersonnels)) gardee = { ...gardee, autresNumerosPersonnels: gardes.slice(1) }
@@ -473,17 +521,34 @@ function lireCsv(contenu) {
 }
 
 /**
- * Les groupes que l'utilisateur a validés : `oui` dans `valider` sur la ligne
- * gardée, casse et espaces ignorés. Un `oui` ailleurs ne compte pas.
+ * Ce que dit le tableur de chaque groupe : validé (`oui` dans `valider` sur
+ * une ligne gardée, casse et espaces ignorés), et les fiches que la colonne
+ * `gardee` désigne. La fusion refuse un groupe dont la gardée a été déplacée
+ * dans le tableur : elle garderait sans le dire une autre fiche que celle que
+ * l'utilisateur a choisie (relecture de la branche, M4).
  *
  * @param {string} contenu  le tableur, tel qu'Excel l'a enregistré
- * @returns {Set<string>}
+ * @returns {Map<string, {valide: boolean, gardees: string[]}>}
  */
-export function groupesValides(contenu) {
+export function lireValidations(contenu) {
   const [entete = [], ...lignes] = lireCsv(contenu)
   const colonne = (nom) => entete.findIndex((c) => c.trim() === nom)
-  const [iGroupe, iGardee, iValider] = [colonne('groupe'), colonne('gardee'), colonne('valider')]
-  if (iGroupe < 0 || iGardee < 0 || iValider < 0) return new Set()
+  const [iGroupe, iFiche, iGardee, iValider] = [colonne('groupe'), colonne('fiche'), colonne('gardee'), colonne('valider')]
+  const validations = new Map()
+  if (iGroupe < 0 || iFiche < 0 || iGardee < 0 || iValider < 0) return validations
   const oui = (v) => String(v ?? '').trim().toLowerCase() === 'oui'
-  return new Set(lignes.filter((l) => oui(l[iGardee]) && oui(l[iValider])).map((l) => l[iGroupe].trim()))
+  for (const ligne of lignes) {
+    if (!oui(ligne[iGardee])) continue
+    const groupe = String(ligne[iGroupe] ?? '').trim()
+    if (!validations.has(groupe)) validations.set(groupe, { valide: false, gardees: [] })
+    const v = validations.get(groupe)
+    v.gardees.push(String(ligne[iFiche] ?? '').trim())
+    if (oui(ligne[iValider])) v.valide = true
+  }
+  return validations
+}
+
+/** Les groupes validés. Un `oui` ailleurs que sur une ligne gardée ne compte pas. */
+export function groupesValides(contenu) {
+  return new Set([...lireValidations(contenu)].filter(([, v]) => v.valide).map(([groupe]) => groupe))
 }

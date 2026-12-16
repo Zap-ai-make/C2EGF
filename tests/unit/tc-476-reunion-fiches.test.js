@@ -11,7 +11,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   COLONNES_RAPPORT, analyserGroupe, choisirGardee, clesDeRemplissage, clesPersonne, ecartesCsv, empreinteDocument,
-  empreinteFiche, groupesValides, grouperPersonnes, rapportCsv, reunirGroupe,
+  empreinteFiche, groupesValides, grouperPersonnes, lireValidations, rapportCsv, reunirGroupe,
 } from '../../scripts/lib/reunionFiches.mjs'
 import { simsDe } from '../../functions/src/clients/simsFiche.js'
 
@@ -291,5 +291,81 @@ describe('TC-476 — l’empreinte d’un document, pour l’annulation', () => 
     const memeAutrement = { createdAt: { nanoseconds: 0, seconds: 5 }, sims: [{ localite: 'Tanghin', codeAgent: '4082157', id: 'principale' }], nom: 'TRAORE', updatedAt: { seconds: 9 } }
     expect(empreinteDocument(memeAutrement)).toBe(empreinteDocument(gardee))
     expect(empreinteDocument({ ...gardee, sims: [{ ...gardee.sims[0], localite: 'Pissy' }] })).not.toBe(empreinteDocument(gardee))
+  })
+})
+
+// Relecture indépendante de la branche (16 décembre).
+describe('TC-476 — après la relecture', () => {
+  const nouvelIds = () => { let n = 0; return () => `n${++n}` }
+  const FORMAT_REGLES = /^[0-9+\-\s()/]{8,120}$/
+  const avecCode = (id, codeAgent, champs = {}) => fiche(id, {
+    codeAgent, numeroAgent: '', orange: codeAgent, registeredStoreId: 's1', registeredStoreName: 'S1', dateAjout: '01/10/2026', ...champs,
+  })
+
+  it('[TC-476-26] I2 : d’une autre fiche, seuls les vrais numéros : ni « NEANT », ni le remplissage, ni « (mari) »', () => {
+    const a = avecCode('a', '4082157', { numeroPersonnel: '70112233', createdAt: { seconds: 1 } })
+    const b = avecCode('b', '4082311', { numeroPersonnel: 'NEANT', autresNumerosPersonnels: ['70000000', '76112233 (mari)'], createdAt: { seconds: 2 } })
+    const c = avecCode('c', '4082312', { numeroPersonnel: '76000001', createdAt: { seconds: 3 } })
+    const { gardee, numerosEnTrop } = reunirGroupe([a, b, c], 'a', { nouvelId: nouvelIds(), exclues: new Set(['tel:70000000']) })
+    expect(gardee.numeroPersonnel).toBe('70112233')
+    expect(gardee.autresNumerosPersonnels).toEqual(['76000001'])
+    expect(numerosEnTrop).toEqual([])
+    for (const n of [gardee.numeroPersonnel, ...gardee.autresNumerosPersonnels]) expect(n).toMatch(FORMAT_REGLES)
+  })
+
+  it('[TC-476-27] I3 : une identité de remplissage sur la gardée est complétée par une vraie, jamais par une écartée', () => {
+    const a = avecCode('a', '4082157', { numeroIdentite: 'NEANT', numeroPersonnel: '70112233' })
+    const b = avecCode('b', '4082311', { numeroIdentite: 'B12345678', numeroPersonnel: '70112233' })
+    expect(reunirGroupe([a, b], 'a', { nouvelId: nouvelIds() }).gardee.numeroIdentite).toBe('B12345678')
+    const c = avecCode('c', '4082311', { numeroIdentite: 'PASDECNIB', numeroPersonnel: '70112233' })
+    expect(reunirGroupe([a, c], 'a', { nouvelId: nouvelIds(), exclues: new Set(['id:PASDECNIB']) }).gardee.numeroIdentite).toBe('NEANT')
+  })
+
+  it('[TC-476-28] I4 : un code écrit à l’ancienne, « 70-12-34-56 », passe en chiffres seuls', () => {
+    const a = avecCode('a', '4082157')
+    const b = avecCode('b', '70-12-34-56')
+    const { gardee } = reunirGroupe([a, b], 'a', { nouvelId: nouvelIds() })
+    expect(simsDe(gardee).map((s) => s.codeAgent)).toEqual(['4082157', '70123456'])
+  })
+
+  it('[TC-476-29] I4 : ce que la fusion refuserait est bloqué dès le rapport, en le nommant', () => {
+    const groupe = groupeDe([
+      avecCode('a', '4082157', { numeroPersonnel: '70112233' }),
+      avecCode('b', '4082311', { numeroPersonnel: '70112233', localite: 'x'.repeat(101) }),
+    ])
+    expect(analyserGroupe(groupe, contexte()).blocages).toEqual(['Fusion impossible : Localité ou commercial trop long.'])
+  })
+
+  it('[TC-476-30] M6 : plus de 30 fiches bloquent (la limite d’un « in »)', () => {
+    const fiches = Array.from({ length: 31 }, (_, i) => fiche(`f${String(i).padStart(2, '0')}`, { nom: 'MEME', numeroPersonnel: '70112233' }))
+    expect(analyserGroupe(groupeDe(fiches), contexte()).blocages).toEqual(['Plus de 30 fiches (31)'])
+  })
+
+  it('[TC-476-31] M9 : une identité écartée ne fait pas « Identités différentes »', () => {
+    const groupe = groupeDe([
+      fiche('a', { numeroPersonnel: '70112233', numeroIdentite: 'PASDECNIB' }),
+      fiche('b', { numeroPersonnel: '70112233', numeroIdentite: 'B12345678' }),
+    ])
+    expect(analyserGroupe(groupe, { ...contexte(), exclues: new Set(['id:PASDECNIB']) }).signaux).not.toContain('Identités différentes : sans doute deux personnes')
+  })
+
+  it('[TC-476-32] M10 : une liaison active sur une fiche à supprimer est signalée', () => {
+    const groupe = groupeDe([fiche('a', { numeroPersonnel: '70112233' }), fiche('b', { numeroPersonnel: '70112233' })])
+    const { signaux } = analyserGroupe(groupe, contexte({ operations: { a: 3 }, liaisons: { b: ['cpt-1'] } }))
+    expect(signaux).toContain('Liaison Oxygen active sur une fiche à supprimer : b')
+  })
+
+  it('[TC-476-33] M4 : la colonne « gardee » déplacée dans le tableur se voit', () => {
+    const csv = [
+      COLONNES_RAPPORT.join(';'),
+      'g-1;a;;A;;;;;;0;0;;;',
+      'g-1;b;oui;B;;;;;;0;0;;;oui',
+      'g-2;c;oui;C;;;;;;0;0;;;oui',
+      'g-2;d;;D;;;;;;0;0;;;',
+    ].join('\r\n')
+    expect(lireValidations(csv)).toEqual(new Map([
+      ['g-1', { valide: true, gardees: ['b'] }],
+      ['g-2', { valide: true, gardees: ['c'] }],
+    ]))
   })
 })
