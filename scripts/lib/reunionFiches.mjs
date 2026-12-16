@@ -28,6 +28,7 @@ import { cleNumeroIdentite, clesNumerosPersonnels } from '../../src/utils/agentF
 import { numerosPersonnelsDe } from '../../src/utils/simsFiche.js'
 import { MAX_SIMS, appliquerGeste, simsDe } from '../../functions/src/clients/simsFiche.js'
 import { annotationsDansLeNom, nomComplet } from './doublonsClients.mjs'
+import { serializeValue } from './firestoreBackup.mjs'
 
 export const SEUIL_FICHES_REMPLISSAGE = 5
 export const SEUIL_NOMS_REMPLISSAGE = 3
@@ -274,6 +275,29 @@ export function empreinteFiche(fiche) {
     numeros: [...numerosPersonnelsDe(fiche)].sort(),
     sims: simsDe(fiche).map((sim) => [sim.id, sim.codeAgent, sim.numeroAgent, sim.registeredStoreId]),
   }))
+}
+
+/** Les clés triées, à toute profondeur : deux lectures d'un même document donnent le même texte. */
+const stable = (valeur) => {
+  if (Array.isArray(valeur)) return valeur.map(stable)
+  if (valeur && typeof valeur === 'object') {
+    return Object.fromEntries(Object.keys(valeur).sort().map((cle) => [cle, stable(valeur[cle])]))
+  }
+  return valeur
+}
+
+/**
+ * L'empreinte d'un document entier, hors `updatedAt` : ce que la fusion a
+ * écrit sur la fiche gardée. L'annulation ne la défait que si elle n'a pas
+ * bougé depuis — une localité corrigée après la fusion serait sinon effacée
+ * sans un mot.
+ *
+ * @param {object} donnees  les données d'un document, sans son id
+ * @returns {string}
+ */
+export function empreinteDocument(donnees) {
+  const { updatedAt: _updatedAt, ...reste } = donnees ?? {}
+  return sha1(JSON.stringify(stable(serializeValue(reste))))
 }
 
 /** « jj/mm/aaaa » en « aaaammjj », pour trier ; illisible : en dernier. */

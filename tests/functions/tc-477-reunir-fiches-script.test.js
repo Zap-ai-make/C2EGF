@@ -248,3 +248,51 @@ describe('TC-477 — la fusion', () => {
     expect(avecEmulateur.sortie).not.toContain('Groupes :')
   }, 120_000)
 })
+
+describe('TC-477 — défaire une fusion', () => {
+  const fusionFaite = () => {
+    const r = rapport()
+    valider(r.dossier, 'f1')
+    expect(fusionner(r.dossier).code).toBe(0)
+    return r.dossier
+  }
+  const annuler = (dossier, ...options) => lancer(...options, `--annuler=${dossier}`)
+
+  it('[TC-477-13] annulée : les fiches d’avant, à l’identique hors `updatedAt`', async () => {
+    const dossier = fusionFaite()
+    const { code, sortie } = annuler(dossier, '--execute')
+    expect(code, sortie).toBe(0)
+    expect(sortie).toMatch(/Annulés : 1 · sautés : 0 · déjà annulés : 0/)
+    expect((await lireFiche('f2')).data()).toEqual(FICHES.f2)
+    const { updatedAt, ...f1 } = (await lireFiche('f1')).data()
+    expect(updatedAt).toBeDefined()
+    expect(f1).toEqual(FICHES.f1)
+  }, 240_000)
+
+  it('[TC-477-14] la gardée modifiée depuis la fusion, même sa seule localité : sautée, rien n’est écrit', async () => {
+    const dossier = fusionFaite()
+    await db.doc('globalClients/f1').update({ localite: 'Pissy' })
+    const { code, sortie } = annuler(dossier, '--execute')
+    expect(code, sortie).toBe(0)
+    expect(sortie).toMatch(/sautés : 1/)
+    expect(sortie).toMatch(/a changé depuis la fusion/)
+    expect((await lireFiche('f2')).exists).toBe(false)
+  }, 240_000)
+
+  it('[TC-477-15] sans --execute : l’aperçu, rien n’est écrit', async () => {
+    const dossier = fusionFaite()
+    const { code, sortie } = annuler(dossier)
+    expect(code, sortie).toBe(0)
+    expect(sortie).toMatch(/Seraient annulés : 1/)
+    expect((await lireFiche('f2')).exists).toBe(false)
+  }, 240_000)
+
+  it('[TC-477-16] le journal dit le retour de chaque SIM vers sa fiche ; relancée, l’annulation ne refait rien', async () => {
+    const dossier = fusionFaite()
+    expect(annuler(dossier, '--execute').code).toBe(0)
+    expect((await departsDuJournal(db, 'f1')).map((d) => d.avant.codeAgent)).toEqual(['4082311'])
+    const journal = await compter('journalSims')
+    expect(annuler(dossier, '--execute').sortie).toMatch(/Annulés : 0 · sautés : 0 · déjà annulés : 1/)
+    expect(await compter('journalSims')).toBe(journal)
+  }, 300_000)
+})

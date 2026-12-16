@@ -10,8 +10,8 @@
 
 import { describe, expect, it } from 'vitest'
 import {
-  COLONNES_RAPPORT, analyserGroupe, choisirGardee, clesDeRemplissage, clesPersonne, ecartesCsv, empreinteFiche,
-  groupesValides, grouperPersonnes, rapportCsv, reunirGroupe,
+  COLONNES_RAPPORT, analyserGroupe, choisirGardee, clesDeRemplissage, clesPersonne, ecartesCsv, empreinteDocument,
+  empreinteFiche, groupesValides, grouperPersonnes, rapportCsv, reunirGroupe,
 } from '../../scripts/lib/reunionFiches.mjs'
 import { simsDe } from '../../functions/src/clients/simsFiche.js'
 
@@ -282,5 +282,14 @@ describe('TC-476 — le rapport et ses validations', () => {
     })])
     expect(lignesDe(csv)[1]).toContain(';Noms différents | BLOQUÉ : Une même SIM sur deux fiches : 4082157;')
     expect(lignesDe(ecartesCsv([{ cle: 'tel:70000000', fiches: 66, nomsDistincts: 53 }]))).toEqual(['cle;fiches;nomsDistincts', 'tel:70000000;66;53'])
+  })
+})
+
+describe('TC-476 — l’empreinte d’un document, pour l’annulation', () => {
+  it('[TC-476-25] l’ordre des clés et `updatedAt` n’y entrent pas ; une localité changée, si', () => {
+    const gardee = { nom: 'TRAORE', sims: [{ id: 'principale', codeAgent: '4082157', localite: 'Tanghin' }], createdAt: { seconds: 5, nanoseconds: 0 } }
+    const memeAutrement = { createdAt: { nanoseconds: 0, seconds: 5 }, sims: [{ localite: 'Tanghin', codeAgent: '4082157', id: 'principale' }], nom: 'TRAORE', updatedAt: { seconds: 9 } }
+    expect(empreinteDocument(memeAutrement)).toBe(empreinteDocument(gardee))
+    expect(empreinteDocument({ ...gardee, sims: [{ ...gardee.sims[0], localite: 'Pissy' }] })).not.toBe(empreinteDocument(gardee))
   })
 })

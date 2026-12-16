@@ -48,23 +48,33 @@
  *   node scripts/reunirFiches.mjs --sortie=<dossier>             le rapport, ailleurs
  *   node scripts/reunirFiches.mjs --rapport=<dossier>            ce que ferait la fusion
  *   node scripts/reunirFiches.mjs --rapport=<dossier> --execute --allow-production
+ *   node scripts/reunirFiches.mjs --annuler=<dossier>            ce que déferait l'annulation
+ *   node scripts/reunirFiches.mjs --annuler=<dossier> --execute --allow-production
+ *
+ * DÉFAIRE UNE FUSION
+ * ──────────────────
+ * Groupe par groupe, depuis `fusion.ndjson` et la copie qu'il nomme : la gardée
+ * reprend ses données d'avant, les fiches supprimées sont recréées, et le
+ * journal dit le retour de chaque SIM. SEULEMENT si la gardée n'a pas bougé
+ * depuis la fusion (son document entier, hors `updatedAt`) et si aucune
+ * supprimée n'a été recréée entre-temps ; sinon le groupe est sauté.
  */
 
 import { initializeApp, cert, applicationDefault } from 'firebase-admin/app'
-import { getFirestore, Timestamp } from 'firebase-admin/firestore'
+import { GeoPoint, getFirestore, Timestamp } from 'firebase-admin/firestore'
 import { randomBytes } from 'node:crypto'
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { resolveResetProject, PRODUCTION_PROJECT_ID } from './lib/assertResetProject.mjs'
 import { echouerAvecAide } from './lib/aideIdentifiants.mjs'
-import { NdjsonWriter, readNdjson, serializeValue } from './lib/firestoreBackup.mjs'
+import { NdjsonWriter, readNdjson, reviveValue, serializeValue } from './lib/firestoreBackup.mjs'
 import { COLLECTION_ANNUAIRE, DOC_ETAT } from '../functions/src/clients/annuaireClients.js'
 import { COLLECTION_JOURNAL_SIMS } from '../functions/src/clients/journalSims.js'
 import { identifiantsAgentDe } from '../functions/src/clients/simsFiche.js'
 import { COLLECTION_DEMANDES, ETATS_DEMANDE } from '../functions/src/oxygen/demande.js'
 import {
-  analyserGroupe, clesDeRemplissage, ecartesCsv, empreinteFiche, groupesValides, grouperPersonnes, rapportCsv,
-  reunirGroupe,
+  analyserGroupe, clesDeRemplissage, ecartesCsv, empreinteDocument, empreinteFiche, groupesValides, grouperPersonnes,
+  rapportCsv, reunirGroupe,
 } from './lib/reunionFiches.mjs'
 
 /** Celle de `functions/src/oxygen/genererCodeLiaison.js` ; TC-477 l'importe de là pour s'en assurer. */
@@ -79,6 +89,7 @@ const execute = argv.includes('--execute')
 const allowProductionFlag = argv.includes('--allow-production')
 const sortie = option('sortie')
 const dossierRapport = option('rapport')
+const dossierAnnulation = option('annuler')
 
 const echouer = (message) => {
   console.error('')
@@ -395,7 +406,13 @@ function fusionnerUnGroupe(lot, groupe) {
       ...commun,
       resultat: { success: true, clientId: groupe.gardeeId, supprimees: reunion.supprimees },
     })
-    return { empreinte: empreinteFiche(reunion.gardee), supprimees: reunion.supprimees, journal: [...journal, marque.id] }
+    return {
+      empreinte: empreinteFiche(reunion.gardee),
+      // Ce que l'annulation comparera : le document entier écrit, hors `updatedAt`.
+      ecrite: empreinteDocument(reunion.gardee),
+      supprimees: reunion.supprimees,
+      journal: [...journal, marque.id],
+    }
   })
 }
 
@@ -462,6 +479,121 @@ async function reunirLesGroupesValides(dossier) {
   for (const [id, raison] of bilan.abandonnes) console.log(`  ${id} abandonné : ${raison}`)
 }
 
-if (dossierRapport) await reunirLesGroupesValides(dossierRapport)
-else if (execute) echouer('--execute demande --rapport=<dossier> : le dossier du rapport validé.')
+// ─── Défaire une fusion ──────────────────────────────────────────────────────
+
+/** La gardée telle que la fusion l'a écrite, et aucune supprimée recréée depuis. */
+function etatDeLaFusion(fusion, gardeeSnap, supprimeesSnaps) {
+  if (!gardeeSnap.exists) throw new Saut(`la fiche gardée ${fusion.gardeeId} n’existe plus`)
+  if (empreinteDocument(gardeeSnap.data()) !== fusion.ecrite) throw new Saut(`${fusion.gardeeId} a changé depuis la fusion`)
+  const recreee = supprimeesSnaps.find((snap) => snap.exists)
+  if (recreee) throw new Saut(`${recreee.id} existe de nouveau`)
+}
+
+/**
+ * Un groupe, dans une transaction : la gardée reprend ses données d'avant, les
+ * supprimées sont recréées, et chaque SIM repart vers sa fiche dans le journal
+ * — la trace d'un déplacement, comme à l'aller.
+ */
+function annulerUnGroupe(lot, fusion, original) {
+  const marque = journalSims(`annulation-${lot}-${fusion.groupe}`)
+  const gardeeRef = db.doc(`globalClients/${fusion.gardeeId}`)
+  const allers = fusion.journal.filter((id) => id !== `reunion-${lot}-${fusion.groupe}`)
+  return db.runTransaction(async (t) => {
+    if ((await t.get(marque)).exists) return 'deja'
+    const [gardeeSnap, ...supprimeesSnaps] = await t.getAll(gardeeRef, ...fusion.supprimees.map((id) => db.doc(`globalClients/${id}`)))
+    etatDeLaFusion(fusion, gardeeSnap, supprimeesSnaps)
+    const entrees = allers.length > 0 ? await t.getAll(...allers.map(journalSims)) : []
+
+    const heure = Timestamp.now()
+    const commun = { motif: 'annulation', lot, uid: 'script', role: 'script', heure }
+    t.set(gardeeRef, { ...original(fusion.gardeeId), updatedAt: heure })
+    for (const id of fusion.supprimees) t.set(db.doc(`globalClients/${id}`), original(id))
+    entrees.forEach((snap, rang) => {
+      const aller = snap.data()
+      if (!aller) return
+      const id = `annulation-${lot}-${fusion.groupe}-${rang}`
+      t.set(journalSims(id), {
+        commandeId: id,
+        action: 'deplacer',
+        clientId: aller.sourceId,
+        sourceId: fusion.gardeeId,
+        simId: aller.sourceSimId,
+        sourceSimId: aller.simId,
+        avant: aller.apres,
+        apres: aller.avant,
+        identifiants: aller.identifiants,
+        storeId: aller.storeId,
+        storeName: aller.storeName,
+        ...commun,
+        resultat: { success: true, clientId: aller.sourceId, simId: aller.sourceSimId, sourceId: fusion.gardeeId, sourceSupprimee: false },
+      })
+    })
+    t.set(marque, {
+      commandeId: marque.id,
+      action: 'annuler-reunion',
+      clientId: fusion.gardeeId,
+      recreees: fusion.supprimees,
+      ...commun,
+      resultat: { success: true, clientId: fusion.gardeeId, recreees: fusion.supprimees },
+    })
+    return 'fait'
+  })
+}
+
+async function annulerLesFusions(dossier) {
+  const lot = path.basename(path.resolve(dossier))
+  let fusions
+  try {
+    fusions = await readNdjson(path.join(dossier, 'fusion.ndjson'))
+  } catch (erreur) {
+    echouer(`Aucune fusion à défaire dans ${dossier} (fusion.ndjson illisible : ${erreur.message}).`)
+  }
+  const copies = new Map()
+  const copieDe = async (nom) => {
+    if (!copies.has(nom)) copies.set(nom, new Map((await readNdjson(path.join(dossier, nom))).map((l) => [l.path, l.data])))
+    return copies.get(nom)
+  }
+  const sdk = { Timestamp, GeoPoint, db }
+  const bilan = { annules: 0, prets: 0, sautes: [], dejaAnnules: 0 }
+
+  console.log(`Mode   : ${execute ? '⚠ EXECUTE — les fusions vont être défaites' : 'aperçu de l’annulation (aucune écriture)'}`)
+  for (const fusion of fusions) {
+    try {
+      if ((await journalSims(`annulation-${lot}-${fusion.groupe}`).get()).exists) {
+        bilan.dejaAnnules += 1
+        continue
+      }
+      const copie = await copieDe(fusion.copie)
+      const original = (id) => {
+        const donnees = copie.get(`globalClients/${id}`)
+        if (!donnees) throw new Saut(`${id} est absente de ${fusion.copie}`)
+        return reviveValue(donnees, sdk)
+      }
+      // Toutes présentes dans la copie avant d'écrire quoi que ce soit.
+      for (const id of [fusion.gardeeId, ...fusion.supprimees]) original(id)
+      const [gardeeSnap, ...supprimeesSnaps] = await db.getAll(
+        db.doc(`globalClients/${fusion.gardeeId}`), ...fusion.supprimees.map((id) => db.doc(`globalClients/${id}`)),
+      )
+      etatDeLaFusion(fusion, gardeeSnap, supprimeesSnaps)
+      if (!execute) {
+        bilan.prets += 1
+        continue
+      }
+      if (await annulerUnGroupe(lot, fusion, original) === 'deja') bilan.dejaAnnules += 1
+      else bilan.annules += 1
+    } catch (erreur) {
+      if (!(erreur instanceof Saut)) throw erreur
+      bilan.sautes.push([fusion.groupe, erreur.message])
+    }
+  }
+
+  const fin = `sautés : ${bilan.sautes.length} · déjà annulés : ${bilan.dejaAnnules}`
+  console.log(execute ? `Annulés : ${bilan.annules} · ${fin}` : `Seraient annulés : ${bilan.prets} · ${fin}`)
+  for (const [id, raison] of bilan.sautes) console.log(`  ${id} sauté : ${raison}`)
+}
+
+if (dossierRapport && dossierAnnulation) echouer('--rapport et --annuler ne vont pas ensemble.')
+if (dossierAnnulation) await annulerLesFusions(dossierAnnulation)
+else if (dossierRapport) await reunirLesGroupesValides(dossierRapport)
+else if (execute) echouer('--execute demande --rapport=<dossier> (fusion) ou --annuler=<dossier> (annulation).')
 else await faireLeRapport()
