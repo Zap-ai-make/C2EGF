@@ -26,12 +26,17 @@
 import { createHash } from 'node:crypto'
 import { cleNumeroIdentite, clesNumerosPersonnels } from '../../src/utils/agentFields.js'
 import { numerosPersonnelsDe } from '../../src/utils/simsFiche.js'
-import { nomComplet } from './doublonsClients.mjs'
+import { MAX_SIMS, simsDe } from '../../functions/src/clients/simsFiche.js'
+import { annotationsDansLeNom, nomComplet } from './doublonsClients.mjs'
 
 export const SEUIL_FICHES_REMPLISSAGE = 5
 export const SEUIL_NOMS_REMPLISSAGE = 3
+export const MAX_NUMEROS_PERSONNELS = 3
 
 const sha1 = (texte) => createHash('sha1').update(texte).digest('hex')
+const texte = (valeur) => String(valeur ?? '').trim()
+const chiffres = (valeur) => texte(valeur).replace(/\D/g, '')
+const parId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 
 /**
  * Les clés d'une fiche : `id:<pièce>` pour l'identité, `tel:<8 chiffres>` pour
@@ -107,11 +112,11 @@ export function grouperPersonnes(fiches = [], { exclues = new Set() } = {}) {
     if (ra !== rb) parent.set(ra < rb ? rb : ra, ra < rb ? ra : rb)
   }
 
-  const parId = new Map()
+  const fichesParId = new Map()
   const premierPorteur = new Map()
   for (const fiche of fiches) {
     if (!fiche?.id) continue
-    parId.set(fiche.id, fiche)
+    fichesParId.set(fiche.id, fiche)
     parent.set(fiche.id, fiche.id)
     for (const cle of clesPersonne(fiche)) {
       if (exclues.has(cle)) continue
@@ -121,17 +126,152 @@ export function grouperPersonnes(fiches = [], { exclues = new Set() } = {}) {
   }
 
   const composantes = new Map()
-  for (const id of parId.keys()) {
+  for (const id of fichesParId.keys()) {
     const r = racine(id)
     if (!composantes.has(r)) composantes.set(r, [])
-    composantes.get(r).push(parId.get(id))
+    composantes.get(r).push(fichesParId.get(id))
   }
 
   return [...composantes.values()]
     .filter((membres) => membres.length >= 2)
     .map((membres) => {
-      const tries = [...membres].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      const tries = [...membres].sort(parId)
       return { id: `g-${sha1(tries.map((f) => f.id).join(',')).slice(0, 8)}`, fiches: tries }
     })
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .sort(parId)
+}
+
+/**
+ * Une date de création en millisecondes : un `Timestamp` de firebase-admin, sa
+ * forme sérialisée, une `Date` ou un nombre. Absente : +∞, après les datées.
+ */
+function msDe(valeur) {
+  if (typeof valeur?.toMillis === 'function') return valeur.toMillis()
+  if (typeof valeur?.seconds === 'number') return valeur.seconds * 1000
+  if (typeof valeur?._seconds === 'number') return valeur._seconds * 1000
+  if (valeur instanceof Date) return valeur.getTime()
+  if (typeof valeur === 'number' && Number.isFinite(valeur)) return valeur
+  return Infinity
+}
+
+const parAnciennete = (a, b) => {
+  const ecart = msDe(a.createdAt) - msDe(b.createdAt)
+  // Deux fiches sans date : Infinity - Infinity vaut NaN, l'identifiant tranche.
+  return (Number.isNaN(ecart) ? 0 : ecart) || parId(a, b)
+}
+
+/**
+ * La fiche gardée : celle qui a le plus d'opérations (historique et non
+ * terminées), la plus ancienne en cas d'égalité, puis le plus petit
+ * identifiant — jamais au hasard (spec, « La fiche gardée »).
+ *
+ * @param {Array<{id: string}>} fiches
+ * @param {Map<string, number>} operations
+ * @returns {string}
+ */
+export function choisirGardee(fiches, operations = new Map()) {
+  const nombre = (fiche) => operations.get(fiche.id) ?? 0
+  return [...fiches].sort((a, b) => nombre(b) - nombre(a) || parAnciennete(a, b))[0].id
+}
+
+/** La gardée d'abord, puis les autres de la plus ancienne à la plus récente. */
+export function ordreFusion(fiches, gardeeId) {
+  const gardee = fiches.find((f) => f.id === gardeeId)
+  return [gardee, ...fiches.filter((f) => f.id !== gardeeId).sort(parAnciennete)]
+}
+
+/**
+ * Les numéros personnels réunis, dans l'ordre des fiches : une écriture est
+ * gardée si elle apporte un numéro nouveau (ou, sans numéro reconnaissable, un
+ * texte nouveau). Les `MAX_NUMEROS_PERSONNELS` premières restent sur la fiche,
+ * les suivantes sont « en trop » : nommées par le rapport, gardées par la copie.
+ *
+ * @param {object[]} fichesOrdonnees  la gardée d'abord
+ * @returns {{gardes: string[], enTrop: string[]}}
+ */
+export function numerosReunis(fichesOrdonnees) {
+  const vues = new Set()
+  const ecritures = []
+  for (const fiche of fichesOrdonnees) {
+    for (const ecriture of numerosPersonnelsDe(fiche)) {
+      const cles = clesNumerosPersonnels(ecriture)
+      const nouvelle = cles.length > 0 ? cles.some((cle) => !vues.has(cle)) : !ecritures.includes(ecriture)
+      if (!nouvelle) continue
+      cles.forEach((cle) => vues.add(cle))
+      ecritures.push(ecriture)
+    }
+  }
+  return { gardes: ecritures.slice(0, MAX_NUMEROS_PERSONNELS), enTrop: ecritures.slice(MAX_NUMEROS_PERSONNELS) }
+}
+
+/** Les SIM utiles d'une fiche : celles qui ont un code ou un numéro. */
+export const simsUtiles = (fiche) => simsDe(fiche).filter((sim) => chiffres(sim.codeAgent) || chiffres(sim.numeroAgent))
+
+const nomAffiche = (fiche) => `${texte(fiche?.nom)} ${texte(fiche?.prenom)}`.trim()
+
+/**
+ * Ce que le rapport dit d'un groupe : la gardée, ce qui est à regarder
+ * (`signaux`), et ce qui empêche la fusion (`blocages`).
+ *
+ * ⚠ DES IDENTITÉS DIFFÉRENTES PASSENT EN TÊTE. Deux pièces différentes sur un
+ *   même téléphone, c'est sans doute une famille : la règle A les groupe, et
+ *   l'utilisateur doit le voir avant tout le reste.
+ *
+ * @param {{fiches: object[]}} groupe
+ * @param {{operations?: Map<string, number>, nonTerminees?: Map<string, number>, liaisons?: Map<string, Set<string>>}} contexte
+ * @returns {{gardeeId: string, signaux: string[], blocages: string[]}}
+ */
+export function analyserGroupe(groupe, { operations = new Map(), nonTerminees = new Map(), liaisons = new Map() } = {}) {
+  const { fiches } = groupe
+  const gardeeId = choisirGardee(fiches, operations)
+  const signaux = []
+  const blocages = []
+
+  const identites = new Set(fiches.map((f) => cleNumeroIdentite(f.numeroIdentite)).filter(Boolean))
+  if (identites.size > 1) signaux.push('Identités différentes : sans doute deux personnes')
+  if (new Set(fiches.map(nomComplet)).size > 1) signaux.push('Noms différents')
+  for (const fiche of fiches) {
+    const racines = annotationsDansLeNom(nomAffiche(fiche))
+    if (racines.length > 0) signaux.push(`Consigne dans le nom : ${nomAffiche(fiche)} (${racines.join(', ')})`)
+  }
+  const { enTrop } = numerosReunis(ordreFusion(fiches, gardeeId))
+  if (enTrop.length > 0) signaux.push(`Plus de ${MAX_NUMEROS_PERSONNELS} numéros personnels : ${enTrop.join(', ')}`)
+  const attente = fiches.filter((f) => f.id !== gardeeId).reduce((n, f) => n + (nonTerminees.get(f.id) ?? 0), 0)
+  if (attente > 0) signaux.push(`Non terminées sur une fiche à supprimer : ${attente}`)
+
+  const nombreSims = fiches.reduce((n, f) => n + simsUtiles(f).length, 0)
+  if (nombreSims > MAX_SIMS) blocages.push(`Plus de ${MAX_SIMS} SIM (${nombreSims})`)
+  const porteurs = new Map()
+  for (const fiche of fiches) {
+    for (const sim of simsUtiles(fiche)) {
+      for (const identifiant of [chiffres(sim.codeAgent), chiffres(sim.numeroAgent)].filter(Boolean)) {
+        if (!porteurs.has(identifiant)) porteurs.set(identifiant, new Set())
+        porteurs.get(identifiant).add(fiche.id)
+      }
+    }
+  }
+  const doubles = [...porteurs.entries()].filter(([, ids]) => ids.size > 1).map(([identifiant]) => identifiant).sort()
+  if (doubles.length > 0) blocages.push(`Une même SIM sur deux fiches : ${doubles.join(', ')}`)
+  const comptes = new Set(fiches.flatMap((f) => [...(liaisons.get(f.id) ?? [])]))
+  if (comptes.size > 1) blocages.push('Liaisons Oxygen de comptes différents')
+
+  return { gardeeId, signaux, blocages }
+}
+
+/**
+ * L'empreinte de ce que la fusion lit d'une fiche : la personne et ses SIM.
+ * Le rapport la note ; la fusion la recalcule, et saute un groupe dont une
+ * fiche a changé entre-temps. `updatedAt` et le reste n'y entrent pas.
+ *
+ * @param {object} fiche  l'entrée d'annuaire ou la fiche
+ * @returns {string}
+ */
+export function empreinteFiche(fiche) {
+  return sha1(JSON.stringify({
+    nom: texte(fiche?.nom),
+    prenom: texte(fiche?.prenom),
+    identite: cleNumeroIdentite(fiche?.numeroIdentite),
+    numeros: [...numerosPersonnelsDe(fiche)].sort(),
+    sims: simsDe(fiche).map((sim) => [sim.id, sim.codeAgent, sim.numeroAgent, sim.registeredStoreId]),
+  }))
 }
