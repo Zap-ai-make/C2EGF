@@ -46,11 +46,10 @@ import DealerHistory from './pages/dealer/DealerHistory.jsx'
 import NewDealerRequest from './pages/dealer/NewDealerRequest.jsx'
 import DealerStores from './pages/dealer/DealerStores.jsx'
 import DealerProfile from './pages/dealer/DealerProfile.jsx'
-import Balance from './components/dashboard/Balance.jsx'
-import ReseauCards from './components/dashboard/ReseauCards.jsx'
-import FluxChart from './components/dashboard/FluxChart.jsx'
-import Commerciaux from './components/dashboard/Commerciaux.jsx'
-import LastClientsTable from './components/dashboard/LastClientsTable.jsx'
+import Dashboard from './pages/Dashboard.jsx'
+import AdminLayout from './layouts/AdminLayout.jsx'
+import PatronTableauDeBord from './pages/admin/PatronTableauDeBord.jsx'
+import PatronJourneeBoutique from './pages/admin/PatronJourneeBoutique.jsx'
 import { CarteAConfirmer } from './components/assistant/CarteAConfirmer.jsx'
 import { preparerOperation } from './lib/ia/preparations.js'
 import PanneauAssistant from './components/assistant/PanneauAssistant.jsx'
@@ -75,26 +74,6 @@ const agents = Array.from({ length: 187 }, (_, i) => ({
   dateAjout: `${String((i % 28) + 1).padStart(2, '0')}/08/2026 09:30`,
 }))
 
-const jour = (decalage) => {
-  const d = new Date()
-  d.setDate(d.getDate() - decalage)
-  return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })
-}
-
-const flux = Array.from({ length: 14 }, (_, i) => {
-  const rang = 13 - i
-  const base = 2_400_000 + Math.round(Math.sin(i * 0.9) * 1_100_000)
-  const depots = Math.max(0, base + (i % 3) * 380_000)
-  const retraits = Math.max(0, Math.round(base * 0.72) + (i % 4) * 210_000)
-  return {
-    cle: `j-${i}`,
-    libelle: jour(rang),
-    depots,
-    retraits,
-    retraitsNegatifs: -retraits,
-  }
-})
-
 const balance = {
   reseau: 'Orange',
   stock: 140_631_529,
@@ -104,52 +83,6 @@ const balance = {
   versLiquidite: 3_120_000,
   versStock: 780_000,
   deriveNette: 2_340_000,
-}
-
-const projection = {
-  vase: 'stock',
-  soldeRestant: balance.stock,
-  tauxParHeure: 900_000,
-  heuresRestantes: 4.4,
-  rupture: (() => {
-    const d = new Date()
-    d.setHours(14, 30, 0, 0)
-    return d
-  })(),
-  dansLaJournee: true,
-  operations: 41,
-}
-
-const couverture = {
-  totalAgents: 1184,
-  actifs: 187,
-  part: 187 / 1184,
-  visites: 785,
-  passagesParAgent: 4.2,
-  fenetreJours: 7,
-}
-
-const decrochages = {
-  seuilJours: 15,
-  total: 23,
-  decroches: agents.slice(0, 6).map((agent, i) => ({
-    agent,
-    dernierPassage: new Date(),
-    joursDeSilence: 42 - i * 5,
-  })),
-}
-
-const concentration = {
-  topN: 10,
-  fenetreJours: 30,
-  volumeTotal: 118_400_000,
-  agentsComptes: 142,
-  partTete: 0.58,
-  tete: agents.slice(0, 5).map((a, i) => ({
-    cle: a.id,
-    nom: `${a.prenom} ${a.nom}`,
-    volume: 18_200_000 - i * 2_600_000,
-  })),
 }
 
 // Les gros agents passent 4 a 5 fois par jour : on reproduit cette cadence.
@@ -582,23 +515,8 @@ function Preview() {
         </div>
 
         <div className="w-full space-y-6 px-4 py-6">
-          <PageHeader title="Tableau de bord" />
-
-          <Balance balance={balance} projection={projection} />
-
-          <ReseauCards
-            couverture={couverture}
-            decrochages={decrochages}
-            concentration={concentration}
-            onSeuilChange={() => {}}
-          />
-
-          <FluxChart flux={flux} />
-
-          <div className="grid gap-6 lg:grid-cols-2">
-            <Commerciaux />
-            <LastClientsTable clients={agents} />
-          </div>
+          {/* Le vrai écran, sur les opérations factices du contexte. */}
+          <Dashboard />
 
           {/* ── Les écrans de travail ──────────────────────────────────────
               Vrais composants, pas des doublures : ClientsTable et
@@ -843,6 +761,29 @@ function PosteHistorique() {
   )
 }
 
+/**
+ * L'onglet Tableau de bord du gérant (spec 2026-12-15) dans sa coquille réelle.
+ * `?espace=gerant` ouvre la liste et les totaux du réseau ;
+ * `&chemin=/admin/tableau-de-bord/c2egf-ouaga` ouvre une boutique. Variantes :
+ * `&totaux=indisponible|incomplet`, `&journee=vide` (voir les doublures).
+ */
+function PosteGerant() {
+  const chemin = new URLSearchParams(globalThis.location?.search ?? '').get('chemin') ?? '/admin/tableau-de-bord'
+  return (
+    <MemoryRouter initialEntries={[chemin]}>
+      <AuthContext.Provider value={{ logout: () => {}, userProfile: { role: 'system_manager', name: 'Patron C2EGF' } }}>
+        <Routes>
+          <Route element={<AdminLayout />}>
+            <Route path="/admin/tableau-de-bord" element={<PatronTableauDeBord />} />
+            <Route path="/admin/tableau-de-bord/:storeId" element={<PatronJourneeBoutique />} />
+            <Route path="*" element={<p className="p-4 text-sm text-ink-muted">Hors du banc.</p>} />
+          </Route>
+        </Routes>
+      </AuthContext.Provider>
+    </MemoryRouter>
+  )
+}
+
 const espace = new URLSearchParams(globalThis.location?.search ?? '').get('espace')
 
 createRoot(document.getElementById('preview')).render(
@@ -851,6 +792,7 @@ createRoot(document.getElementById('preview')).render(
       : espace === 'saisie' ? <PosteSaisie />
         : espace === 'assistant' ? <PosteAssistant />
           : espace === 'historique' ? <PosteHistorique />
-            : <Preview />}
+            : espace === 'gerant' ? <PosteGerant />
+              : <Preview />}
   </StrictMode>,
 )

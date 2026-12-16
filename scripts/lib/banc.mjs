@@ -20,11 +20,15 @@ const racine = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..
 const DOUBLURES = [
   ['services/storeAdminDealerService', 'src/preview-doubles/storeAdminDealerService.js'],
   // Le poste dealer (?espace=dealer) : ses cuves, ses compteurs, ses 84 caisses.
-  // Les quatre règles sont disjointes — `services/dealerService` n'apparaît pas
-  // dans le chemin de `services/storeAdminDealerService` —, donc l'ordre est
-  // sans effet ici. Il le deviendrait si l'un devenait le préfixe d'un autre.
+  // Les règles sont disjointes — `services/dealerService` n'apparaît pas dans
+  // le chemin de `services/storeAdminDealerService` —, donc l'ordre est sans
+  // effet ici. Il le deviendrait si l'un devenait le préfixe d'un autre.
   ['services/storeTransferService', 'src/preview-doubles/storeTransferService.js'],
   ['services/dealerService', 'src/preview-doubles/dealerService.js'],
+  // L'onglet Tableau de bord du gérant (?espace=gerant) : ses trois lectures.
+  ['services/chiffreAffairesService', 'src/preview-doubles/chiffreAffairesService.js'],
+  ['services/journeeBoutiqueService', 'src/preview-doubles/journeeBoutiqueService.js'],
+  ['services/boutiquesActives', 'src/preview-doubles/boutiquesActives.js'],
   // La saisie (?espace=saisie) : l'alerte « crédit en cours dans le réseau ».
   ['services/creditsReseauService', 'src/preview-doubles/creditsReseauService.js'],
 ]

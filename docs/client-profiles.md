@@ -60,7 +60,10 @@ la résolution **stricte** (qui lève) est réservée à la génération de règ
 `storeWorkspace` est un axe de **présentation** : il masque des entrées et des onglets sans
 désactiver les capacités, supprimer les routes ni modifier les données. Il permet un démarrage
 progressif avec les équipes terrain. Il ne relève donc pas de l'enforcement serveur décrit
-ci-dessous. Pour C2EGF, les demandes dealer et dettes internes disparaissent de la navigation ;
+ci-dessous. `storeWorkspace.landing` choisit l'écran d'arrivée du gérant (`'dashboard'` ou
+`'transactions'`) : `/`, l'adresse du raccourci PWA, y redirige toujours, et le tableau de bord
+vit à `/tableau-de-bord`. C2EGF montre le tableau de bord mais arrive sur Transactions.
+Pour C2EGF, les demandes dealer et dettes internes disparaissent de la navigation ;
 les transactions restent centrées sur les clients et l'historique conserve « Transactions
 clients » plus « Ravitaillement ».
 

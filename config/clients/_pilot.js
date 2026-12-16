@@ -113,15 +113,17 @@ export const pilotProfile = Object.freeze({
   // métier ni leurs routes. Le pilote expose tout ; une instance peut masquer
   // temporairement les écrans avancés puis les réactiver sans supprimer le code.
   storeWorkspace: Object.freeze({
+    // Écran d'arrivée du gérant : 'dashboard' ou 'transactions'. Voir le
+    // tableau de bord et y arriver sont deux décisions : une instance dont le
+    // gérant travaille toute la journée dans Transactions y arrive, et garde
+    // le tableau de bord dans la rangée. `/` — l'adresse du raccourci PWA —
+    // redirige toujours vers cette arrivée ; le tableau de bord a sa propre
+    // adresse, `/tableau-de-bord`. Une arrivée sur un tableau de bord masqué
+    // retombe sur Transactions (voir App.jsx et utils/roleRouting.js).
+    landing: 'dashboard',
     navigation: Object.freeze({
-      // Affiche le tableau de bord dans la navigation de la boutique. Une
-      // instance dont le gérant travaille toute la journée dans Transactions
-      // peut le masquer. Masquer l'entrée NE SUFFIT PAS : tant que `/` servait
-      // encore le tableau de bord, tout rechargement sur la racine — signet,
-      // raccourci PWA, réouverture de l'application — y ramenait le gérant
-      // sans jamais passer par la redirection de rôle. `/` redirige donc vers
-      // la destination du rôle quand ce drapeau est faux (voir App.jsx et
-      // utils/roleRouting.js).
+      // Affiche le tableau de bord dans la navigation de la boutique. Masqué,
+      // sa route disparaît avec son entrée.
       dashboard: true,
       // Affiche la page autonome d'ajout client dans la navigation principale.
       // Une instance peut la masquer quand l'ajout est proposé depuis Clients.

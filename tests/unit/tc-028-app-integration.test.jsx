@@ -127,6 +127,12 @@ vi.mock('../../src/pages/admin/PatronClients.jsx', () => ({
 vi.mock('../../src/pages/admin/PatronBoutiques.jsx', () => ({
   default: () => <div data-testid="admin-boutiques">PatronBoutiques</div>,
 }))
+vi.mock('../../src/pages/admin/PatronTableauDeBord.jsx', () => ({
+  default: () => <div data-testid="admin-tableau-de-bord">PatronTableauDeBord</div>,
+}))
+vi.mock('../../src/pages/admin/PatronJourneeBoutique.jsx', () => ({
+  default: () => <div data-testid="admin-journee-boutique">PatronJourneeBoutique</div>,
+}))
 
 // Pages Dealer
 vi.mock('../../src/pages/dealer/DealerDashboard.jsx', () => ({
@@ -294,20 +300,24 @@ describe('TC-028-A — URL finale par rôle', () => {
    * raccourci PWA et tout rechargement sur la racine y ramenaient le gérant
    * sans jamais consulter son rôle.
    *
-   * L'assertion suit le drapeau au lieu de le contredire : quand le tableau de
-   * bord est visible, `/` l'affiche ; sinon `/` redirige vers la destination
-   * que `getDefaultRouteForRole` désigne déjà.
+   * Puis le tableau de bord est revenu dans la rangée, sans redevenir
+   * l'arrivée : il a pris sa propre adresse, `/tableau-de-bord`, et `/` mène
+   * TOUJOURS à la destination du rôle (`storeWorkspace.landing`) — c'est
+   * l'adresse qu'ouvre le raccourci PWA. Chez C2EGF, Transactions.
    */
-  it('A-3 : store_admin sur "/" → suit le drapeau du profil', async () => {
+  it('A-3 : store_admin sur "/" → arrive sur Transactions', async () => {
     renderApp(storeAdminCtx(), '/')
 
-    if (STORE_NAVIGATION_VISIBILITY.dashboard) {
-      expect(await screen.findByTestId('page-dashboard')).toBeInTheDocument()
-      expect(screen.getByTestId('location').textContent).toBe('/')
-    } else {
-      expect(await screen.findByTestId('page-transactions')).toBeInTheDocument()
-      expect(screen.getByTestId('location').textContent).toBe('/transactions')
-    }
+    expect(await screen.findByTestId('page-transactions')).toBeInTheDocument()
+    expect(screen.getByTestId('location').textContent).toBe('/transactions')
+  })
+
+  it('A-3b : store_admin sur "/tableau-de-bord" → tableau de bord rendu', async () => {
+    expect(STORE_NAVIGATION_VISIBILITY.dashboard).toBe(true)
+    renderApp(storeAdminCtx(), '/tableau-de-bord')
+
+    expect(await screen.findByTestId('page-dashboard')).toBeInTheDocument()
+    expect(screen.getByTestId('location').textContent).toBe('/tableau-de-bord')
   })
 
   it('A-4 : store_admin sur "/clients" → Clients rendu', async () => {
@@ -346,6 +356,15 @@ describe('TC-028-A — URL finale par rôle', () => {
     renderApp(systemManagerCtx(), '/admin/boutiques')
     expect(await screen.findByTestId('admin-boutiques')).toBeInTheDocument()
     expect(screen.getByTestId('location').textContent).toBe('/admin/boutiques')
+  })
+
+  it('A-10b : system_manager sur "/admin/tableau-de-bord" et sur une boutique → les deux pages', async () => {
+    const { unmount } = renderApp(systemManagerCtx(), '/admin/tableau-de-bord')
+    expect(await screen.findByTestId('admin-tableau-de-bord')).toBeInTheDocument()
+    unmount()
+    renderApp(systemManagerCtx(), '/admin/tableau-de-bord/ouaga')
+    expect(await screen.findByTestId('admin-journee-boutique')).toBeInTheDocument()
+    expect(screen.getByTestId('location').textContent).toBe('/admin/tableau-de-bord/ouaga')
   })
 
   // L'écran de supervision a disparu (lot 3) : l'adresse redirige vers /admin

@@ -198,9 +198,9 @@ const dealerCtx = () => ({
 // ============================================================================
 
 describe('TC-027-R — getDefaultRouteForRole', () => {
-  // Le profil C2EGF masque le tableau de bord : le « chez-soi » du gérant est
-  // Transactions, et toute redirection le dépose donc là, pas sur une page
-  // absente de sa navigation (storeWorkspace.navigation.dashboard).
+  // Le profil C2EGF montre le tableau de bord mais garde Transactions comme
+  // « chez-soi » du gérant (storeWorkspace.landing) : toute redirection le
+  // dépose là. Les combinaisons du drapeau sont couvertes par TC-480.
   it('R-1 : store_admin → "/transactions"', () => {
     expect(getDefaultRouteForRole(AUTH_ROLES.STORE_ADMIN)).toBe('/transactions')
   })
@@ -556,7 +556,7 @@ describe('TC-027-V — Régression Boutique (store_admin)', () => {
               </RoleGuard>
             }
           >
-            <Route path="/" element={<div data-testid="page-dashboard">Dashboard</div>} />
+            <Route path="/tableau-de-bord" element={<div data-testid="page-dashboard">Dashboard</div>} />
             <Route path="/clients" element={<div data-testid="page-clients">Clients</div>} />
             <Route path="/transactions" element={<div data-testid="page-transactions">Transactions</div>} />
             <Route path="/historique" element={<div data-testid="page-historique">Historique</div>} />
@@ -567,8 +567,8 @@ describe('TC-027-V — Régression Boutique (store_admin)', () => {
       </MemoryRouter>
     )
 
-  it('V-1 : "/" → Dashboard accessible', () => {
-    renderBoutiqueRoutes('/')
+  it('V-1 : "/tableau-de-bord" → Dashboard accessible', () => {
+    renderBoutiqueRoutes('/tableau-de-bord')
     expect(screen.getByTestId('page-dashboard')).toBeInTheDocument()
   })
 
@@ -598,12 +598,12 @@ describe('TC-027-V — Régression Boutique (store_admin)', () => {
   })
 
   it('V-7 : Layout Boutique inclut NavBar pour store_admin', () => {
-    renderBoutiqueRoutes('/')
+    renderBoutiqueRoutes('/tableau-de-bord')
     expect(screen.getByTestId('store-navbar')).toBeInTheDocument()
   })
 
   it('V-8 : Layout Boutique inclut NetworkCardsDrawer pour store_admin', () => {
-    renderBoutiqueRoutes('/')
+    renderBoutiqueRoutes('/tableau-de-bord')
     expect(screen.getByTestId('network-drawer')).toBeInTheDocument()
   })
 

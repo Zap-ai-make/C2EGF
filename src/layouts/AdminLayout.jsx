@@ -1,11 +1,12 @@
 import { NavLink, Outlet } from 'react-router-dom'
-import { Users, Store } from 'lucide-react'
+import { Users, Store, LayoutDashboard } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { ADMIN_NAV_ITEMS } from '../constants/navigation'
 import { APP_NAME } from '../constants/branding'
 
 /**
- * Le poste du patron — un en-tête, le contenu, deux onglets en pied.
+ * Le poste du patron — un en-tête, le contenu, trois onglets en pied
+ * (Clients, Boutiques, Tableau de bord depuis la spec 2026-12-15).
  *
  * ⚠ LA BARRE LATÉRALE A ÉTÉ RETIRÉE, PAS REPLIÉE. Elle existait pour naviguer
  *   entre neuf destinations ; avec deux, elle coûte un bouton hamburger, un
@@ -43,7 +44,7 @@ import { APP_NAME } from '../constants/branding'
  *   active via `aria-current="page"`.
  */
 
-const ICONES = { '/admin': Users, '/admin/boutiques': Store }
+const ICONES = { '/admin': Users, '/admin/boutiques': Store, '/admin/tableau-de-bord': LayoutDashboard }
 
 function AdminLayout() {
   const { logout, userProfile } = useAuth()
@@ -73,7 +74,7 @@ function AdminLayout() {
         <Outlet />
       </main>
 
-      <nav aria-label="Navigation patron" className="grid flex-none grid-cols-2 border-t border-line bg-surface">
+      <nav aria-label="Navigation patron" className="grid flex-none grid-cols-3 border-t border-line bg-surface">
         {ADMIN_NAV_ITEMS.map((item) => {
           const Icone = ICONES[item.path] ?? Users
           return (
