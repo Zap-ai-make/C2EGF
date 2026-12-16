@@ -204,3 +204,45 @@ expect(clesDeRemplissage(cinqFichesTroisNoms).ecartees).toEqual([{ cle: 'tel:700
 - Suites : functions sur l'émulateur, unit et composants par `front.sh` (`--maxWorkers=2`), lint, `check:audit`, `check:secrets`.
 - Relecture indépendante de toute la branche (Opus), puis une passe de correction.
 - Rien n'est poussé sans le « oui » de l'utilisateur ; `listClientHistory` se déploie par lui ; le rapport, la fusion et l'annulation se lancent par lui.
+
+---
+
+## Revue
+
+### Décisions prises en route
+
+- **Task 6 — une copie par lancement** (`copie-<horodatage>.ndjson`) au lieu d'un seul `copie.ndjson` : `NdjsonWriter` refuse d'écraser, et une relance ne doit jamais effacer la copie d'avant une première fusion.
+- **Task 6 — une marque par groupe** (`journalSims/reunion-<lot>-<groupe>`, action `reunir`) au lieu de tester `-0` : un groupe dont les autres fiches n'ont aucune SIM n'aurait pas de `-0`. `departsDuJournal` l'ignore.
+- **Task 7 — l'annulation compare le document entier de la gardée** (hors `updatedAt`), pas seulement l'empreinte du rapport : une localité corrigée après la fusion serait sinon effacée sans un mot.
+- **Revue de sécurité automatique** — les liaisons Oxygen sont relues à la fusion (avant la copie, puis dans la transaction) : une liaison d'un autre compte créée depuis le rapport aurait passé (7bbf056, TC-477-17).
+- **Le guide de déploiement** : §24, les §22 et §23 étant pris sur `feat/espace-patron` (tableau de bord, crédit dans le réseau).
+
+### Relecture indépendante (Opus, 16 décembre)
+
+Verdict : avec corrections. Aucun critique ; quatre importants et dix mineurs, **tous corrigés**.
+
+| Constat | Correction | Commit | Test |
+|---|---|---|---|
+| I1 — un arrêt après le commit (ou une réponse perdue rejouée) rendait un groupe impossible à défaire | La marque porte la copie, le document écrit, les supprimées, le journal ; l'annulation lit les marques du lot en base | d05986a | TC-477-18 |
+| I2 — « NEANT », le remplissage ou « 76112233 (mari) » repris dans les numéros personnels | D'une autre fiche, seuls les numéros à clé non écartée et à la forme des règles ; `groupes.json` porte les clés écartées | e1508d5 | TC-476-26 |
+| I3 — une identité « NEANT » sur la gardée n'était jamais complétée | Vide au sens de `cleNumeroIdentite` ; complétée par une vraie, jamais par une écartée | e1508d5 | TC-476-27 |
+| I4 — un code « 70-12-34-56 » faisait échouer le groupe à la fusion | Chiffres seuls, comme `deplacerSim` ; le rapport essaie la réunion et bloque « Fusion impossible : … » | e1508d5 | TC-476-28, 29 |
+| M1 — une modification entre la copie et la transaction n'aurait pas été défaite | Empreinte du document de chaque fiche comparée dans la transaction | d05986a | — (lecture) |
+| M2 — l'heure du poste | `FieldValue.serverTimestamp()` | d05986a | TC-477 |
+| M3 — l'annulation ne disait pas ce qui avait changé | Les champs changés, sans leurs valeurs | d05986a | TC-476-34, TC-477-14 |
+| M4 — la colonne « gardee » déplacée dans le tableur était ignorée | `lireValidations` ; le groupe est sauté en le disant | e1508d5, d05986a | TC-476-33, TC-477-19 |
+| M5 — un `clientId` avec « / » faisait planter `listClientHistory` | Refus net `INVALID_CLIENT_ID` | 6881730 | TC-478-05 |
+| M6 — plus de 30 fiches dépassaient le `in` | Bloqué au rapport ; abandonné si la gardée a déjà trop d'anciennes | e1508d5, d05986a | TC-476-30 |
+| M7 — un numéro de SIM au terminal | Message sans la SIM | d05986a | TC-477-09 |
+| M8 — un groupe annulé disait « déjà fait » | « annulé depuis : refaire un rapport » | d05986a | TC-477-20 |
+| M9 — une identité écartée faisait « Identités différentes » | Clés écartées ignorées | e1508d5 | TC-476-31 |
+| M10 — aucune alerte pour une liaison active sur une fiche à supprimer | Signal « Liaison Oxygen active sur une fiche à supprimer » | e1508d5 | TC-476-32 |
+| Tests de bout en bout manquants | Cas complet (gardée sans code, fiche à plusieurs SIM, fiche sans SIM, code à tirets, un même compte Oxygen sur deux fiches), sous-collection, supprimée recréée | d05986a | TC-477-21 à 23 |
+
+**Vérifié à la lecture (la spec le demandait au constructeur)** : une opération d'une fiche supprimée reste modifiable et encaissable. Le formulaire reprend la copie du client gardée sur l'opération (`editingTransaction.client`) ; le serveur ne relit la fiche que pour accepter une demande d'agent, et la fusion saute justement ces groupes. TC-447-09 couvre déjà le remboursement d'un ancien crédit d'une fiche supprimée.
+
+**Non tranché par la relecture, et maintenu** : liaisons des fiches supprimées actives (plan 6) ; aucun signal à Oxygen (spec) ; demandes en attente non relues dans la transaction (la fusion se lance caisses fermées) ; codes Moov/Telecel/Coris/Sank non repris (C2EGF n'a qu'Orange ; ils restent dans la copie et le journal) ; « 70112233 76000001 » sans séparateur = une clé (comme l'écran) ; un doublon hors groupe écrit avec espaces et sans `identifiantsAgent` échappe au `==` (comme `refuserDoublons`) ; pas de `fsync` de la copie.
+
+**Questions laissées à l'utilisateur** :
+1. La gardée est la fiche qui a le plus d'opérations, même quand la liaison Oxygen active est sur une autre fiche du groupe. Faut-il préférer la fiche reliée ? (Aujourd'hui : un signal au rapport.)
+2. Faut-il **bloquer**, et non seulement signaler, un groupe qui cumule « Identités différentes » et une liaison Oxygen active ?
