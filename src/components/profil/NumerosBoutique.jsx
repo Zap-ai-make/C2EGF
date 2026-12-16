@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { enregistrerNumerosBoutique, lireNumerosBoutique } from '../../services/numerosBoutiqueService.js'
 import { useEnLigne } from '../../hooks/useEnLigne.js'
+import { focusLaisse } from '../../utils/focusLaisse.js'
 import MessageProfil from './MessageProfil.jsx'
 
 /**
@@ -53,6 +54,7 @@ export default function NumerosBoutique({ storeId, sansCadre = false }) {
 
   const enregistrer = async (event) => {
     event.preventDefault()
+    const depart = document.activeElement
     setEnvoi(true)
     setMessage(null)
     try {
@@ -63,8 +65,9 @@ export default function NumerosBoutique({ storeId, sansCadre = false }) {
       setDealerOrange(enregistres.dealerOrange)
       setMessage({ texte: 'Enregistré.', erreur: false })
       // Le bouton se grise une fois enregistré : le focus, qui y était, revient
-      // au premier champ au lieu de tomber sur la page (UI-09, I-2).
-      document.getElementById(idFlotte)?.focus()
+      // au premier champ au lieu de tomber sur la page (UI-09, I-2), s'il n'est
+      // pas déjà ailleurs.
+      if (focusLaisse(depart)) document.getElementById(idFlotte)?.focus()
     } catch (error) {
       setMessage({ texte: error?.message || 'Numéros non enregistrés.', erreur: true })
     } finally {

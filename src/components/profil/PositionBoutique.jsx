@@ -5,6 +5,7 @@ import { ecouterMesureTelephone, fermerMesureTelephone, ouvrirMesureTelephone } 
 import { useEnLigne } from '../../hooks/useEnLigne.js'
 import { useRechercheEnDirect } from '../../hooks/useRechercheEnDirect.js'
 import { DUREE_RECHERCHE_MS, SEUIL_PRECISION_M, coordonneesCollees, horsBurkina, lienCarte } from '../../utils/positionBoutique.js'
+import { focusLaisse } from '../../utils/focusLaisse.js'
 import CartePosition from './CartePosition.jsx'
 import MessageProfil from './MessageProfil.jsx'
 
@@ -271,6 +272,7 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
   }
 
   const enregistrer = async () => {
+    const depart = document.activeElement
     arreter()
     setEnvoi(true)
     setMessage(null)
@@ -285,8 +287,9 @@ export default function PositionBoutique({ storeId, sansCadre = false, dureeRech
       setTrouvee((actuel) => (actuel === envoye ? null : actuel))
       setColle((texte) => (envoye.origine === 'colle' ? '' : texte))
       setMessage({ texte: inchange ? 'Déjà enregistrée.' : 'Enregistrée.', erreur: false })
-      // « Enregistrer » part avec le point : le focus revient à « Trouver » (UI-09, I-2).
-      boutonTrouver.current?.focus()
+      // « Enregistrer » part avec le point : le focus revient à « Trouver » (UI-09, I-2),
+      // s'il n'est pas déjà ailleurs.
+      if (focusLaisse(depart)) boutonTrouver.current?.focus()
     } catch (error) {
       setMessage({ texte: error?.message || 'Position non enregistrée.', erreur: true })
     } finally {

@@ -121,8 +121,10 @@ function Clients() {
   }
 
   const ficheEditee = edition ? clients.find((c) => c.id === edition.id) ?? null : null
+  // Venue d'une SIM, `ModifierFiche` a déjà centré la page sur elle : le focus
+  // ne la ramène pas en haut (relecture du lot E4).
   useEffect(() => {
-    if (ficheEditee) editionRef.current?.focus()
+    if (ficheEditee) editionRef.current?.focus({ preventScroll: edition.focus != null })
   }, [ficheEditee?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (

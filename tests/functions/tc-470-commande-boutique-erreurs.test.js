@@ -48,3 +48,29 @@ describe('TC-470 — les erreurs imprévues de storeTransactionCommand', () => {
     expect(journal).toEqual([])
   })
 })
+
+// Relecture du lot E4, mineur 5 : après le commit, l'opération est appliquée.
+// Une levée à ce moment deviendrait TRANSACTION_FAILED, et la file d'envoi
+// tiendrait pour refusée une saisie bel et bien faite.
+describe('TC-470 — après le commit, rien ne lève', () => {
+  const journalQuiLeve = () => { throw new Error('journal indisponible') }
+
+  it('[TC-470-04] le journal d’INFO qui lève : la réponse de l’opération appliquée revient quand même', async () => {
+    const applique = { id: 'c-1' }
+    const db = { runTransaction: async () => applique }
+    await expect(storeTransactionCommandHandler(
+      { auth: { uid: 'u-1' }, data: { action: 'add', transaction: {}, commandeId: 'c-1' } },
+      { db, FieldValue, logWriter: journalQuiLeve },
+    )).resolves.toBe(applique)
+  })
+
+  it('[TC-470-05] le signal Oxygen et son journal qui lèvent : la réponse revient quand même', async () => {
+    const applique = { accepted: true, operationId: 'd-1', statut: 'Validée' }
+    const db = { runTransaction: async () => applique }
+    const signalerOxygen = async () => { throw Object.assign(new Error('injoignable'), { statut: 503 }) }
+    await expect(storeTransactionCommandHandler(
+      { auth: { uid: 'u-1' }, data: { action: 'acceptAgentRequest', demandeId: 'd-1' } },
+      { db, FieldValue, logWriter: journalQuiLeve, signalerOxygen },
+    )).resolves.toBe(applique)
+  })
+})
