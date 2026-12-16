@@ -777,6 +777,37 @@ Plans : `docs/superpowers/plans/2026-12-15-audit-e3.md` et
 4. Plus tard : le script des codes de retrait (§20, étape 4) et la TTL
    ci-dessus.
 
+## 22. Le crédit dans le réseau : un index, `listClientHistory`, le front
+
+Spec : `docs/superpowers/specs/2026-12-15-credits-reseau-design.md`. Quand la
+caissière désigne un client, une alerte dit s'il a un dépôt non terminé dans
+une boutique du réseau, avec le nom de la boutique et le reste dû. Rien n'est
+bloqué. Aucune function nouvelle : c'est un mode de `listClientHistory`.
+
+1. **L'index** `drafts.code` en portée groupe :
+   ```powershell
+   npx firebase deploy --only firestore:indexes --project production
+   ```
+   Si la commande propose de SUPPRIMER des index, répondre non et s'arrêter :
+   `firestore.indexes.json` ne doit qu'en ajouter un. Attendre qu'il soit
+   « Activé » (console Firebase → Firestore → Index → Exemptions d'index
+   uniques). Sans lui, la requête est refusée et l'écran dit « non vérifiés ».
+2. **La function** (guillemets autour de `--only`, §1 ; découverte à 120 s,
+   §2), les deux régions comme aujourd'hui :
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:listClientHistory" --project production
+   ```
+3. **Le front**, puis recharger les postes.
+
+L'ordre est sans danger : un front arrivé avant la function ou l'index affiche
+« Crédits du réseau non vérifiés. » sous la fiche, et la caisse marche comme
+avant. Essai : désigner un agent qui a une non terminée de dépôt dans une
+autre boutique ; l'encadré orange donne la boutique et le reste.
+
+Coût : ~3 lectures par client désigné (profil, boutique active, la requête),
+gardées une minute par poste.
+
 ---
 
 ## Ce qu'il n'y a PAS à déployer

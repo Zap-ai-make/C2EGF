@@ -4,6 +4,9 @@ import { useState, useEffect, useMemo, useCallback, useId, useRef } from 'react'
 import { Lightbulb, AlertTriangle } from 'lucide-react'
 import ClientSearch from './ClientSearch'
 import ClientInfoDisplay from './ClientInfoDisplay'
+import AlerteCreditsReseau from './AlerteCreditsReseau'
+import { demandeDeCredits } from '../../utils/creditsReseau.js'
+import { useCreditsReseau, oublierCreditsReseau } from '../../hooks/useCreditsReseau.js'
 import { useToast } from '../../hooks/useToast'
 import { useTransactions } from '../../context/transactions.jsx'
 import { stockDejaPris } from '../../utils/financialImpact.js'
@@ -130,6 +133,24 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
     [clients, selectedClient, manualAgentCode],
   )
   const clientDesigne = selectedClient || reconnaissance?.client || null
+
+  // Le code tapé qui ne désigne aucune fiche : affiché « Non enregistré », et
+  // cherché tel quel dans les crédits du réseau.
+  const clientManuel = useMemo(() => {
+    const code = manualAgentCode.trim()
+    return code && !reconnaissance?.ambigus
+      ? { nom: 'Client', prenom: 'Non enregistré', orange: code, isManual: true }
+      : null
+  }, [manualAgentCode, reconnaissance])
+
+  // ⚠ UN CRÉDIT AILLEURS SE MONTRE, IL NE BLOQUE RIEN (spec 2026-12-15-credits-
+  //   reseau). Pas pendant une MODIFICATION : la ligne qu'on corrige serait
+  //   elle-même annoncée comme un crédit.
+  const demandeCredits = useMemo(
+    () => (editingTransaction ? null : demandeDeCredits({ client: clientDesigne || clientManuel, lignes: clients })),
+    [editingTransaction, clientDesigne, clientManuel, clients],
+  )
+  const creditsReseau = useCreditsReseau(demandeCredits)
 
   // Le client de la transaction : la fiche désignée, sinon le code tapé.
   const transactionClient = useMemo(
@@ -271,6 +292,9 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
         )
       }
 
+      // Ce qu'on vient d'enregistrer peut être un crédit : la réponse gardée
+      // pour ce client ne vaut plus.
+      oublierCreditsReseau()
       setSelectedClient(null)
       setManualAgentCode('')
       setClientSearchResetToken(prev => prev + 1)
@@ -391,12 +415,8 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
         </div>
 
         {/* Affichage des informations du client sélectionné */}
-        <ClientInfoDisplay client={clientDesigne || (manualAgentCode.trim() && !reconnaissance?.ambigus ? {
-          nom: 'Client',
-          prenom: 'Non enregistré',
-          orange: manualAgentCode.trim(),
-          isManual: true
-        } : null)} />
+        <ClientInfoDisplay client={clientDesigne || clientManuel} />
+        <AlerteCreditsReseau {...creditsReseau} />
 
         {/* Montant */}
         <div>

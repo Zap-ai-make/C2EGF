@@ -25,6 +25,8 @@ const DOUBLURES = [
   // sans effet ici. Il le deviendrait si l'un devenait le préfixe d'un autre.
   ['services/storeTransferService', 'src/preview-doubles/storeTransferService.js'],
   ['services/dealerService', 'src/preview-doubles/dealerService.js'],
+  // La saisie (?espace=saisie) : l'alerte « crédit en cours dans le réseau ».
+  ['services/creditsReseauService', 'src/preview-doubles/creditsReseauService.js'],
 ]
 
 export async function ouvrirBanc() {
