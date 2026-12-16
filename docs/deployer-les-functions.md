@@ -782,6 +782,39 @@ Plans : `docs/superpowers/plans/2026-12-15-audit-e3.md` et
 4. Plus tard : le script des codes de retrait (§20, étape 4) et la TTL
    ci-dessus.
 
+## 23. Réunir les fiches d'une même personne : une function, puis le script
+
+(Numéroté 23 : le §22 est celui du crédit dans le réseau, sur la branche
+`feat/credits-reseau`.)
+
+Spec : `docs/superpowers/specs/2026-12-16-reunir-fiches-personne-design.md`.
+Script et commandes : `docs/purifier-les-clients.md`, « Réunir les fiches d'une
+même personne ».
+
+**Dans cet ordre :**
+
+1. **`listClientHistory`, AVANT la première fusion.** Elle lit maintenant les
+   opérations des `anciennesFiches` d'une fiche réunie. Sans elle, l'historique
+   de la fiche gardée paraîtrait vide du passé des fiches supprimées.
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:listClientHistory" --project production
+   ```
+   - Elle existe déjà : rien de plus sur le quota. Une lecture de plus par
+     ouverture d'historique (la fiche).
+   - Aucun index à déployer : un `in` se sert de ceux du `==`.
+   - Le front ne change pas.
+2. **Tous les postes caisse sur la version multi-SIM**, rechargés.
+3. **Le rapport** (aucune écriture) : `node scripts/reunirFiches.mjs`. Le relire
+   dans Excel, écrire « oui » dans « valider » sur la ligne gardée des groupes
+   à réunir.
+4. **La fusion**, un soir, quand personne ne saisit : d'abord l'aperçu
+   (`--rapport=<dossier>`), puis `--execute --allow-production` avec
+   `AKAYIS_ALLOW_REUNION = "true"`, dans un terminal neuf.
+5. **Reporter à la main** les consignes que le rapport signale dans les noms.
+
+Pour défaire un groupe : `--annuler=<dossier>`, d'abord en aperçu.
+
 ---
 
 ## Ce qu'il n'y a PAS à déployer

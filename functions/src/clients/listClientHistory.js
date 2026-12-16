@@ -94,6 +94,24 @@ const validerProfilBoutique = (profile) => {
   }
 }
 
+/** La limite d'un `in` de Firestore. */
+const MAX_FICHES_HISTORIQUE = 30
+
+/**
+ * Les fiches dont on lit les opérations : celle demandée, puis ses
+ * `anciennesFiches` — celles qu'une réunion a supprimées
+ * (spec 2026-12-16-reunir-fiches-personne-design.md). La réunion n'écrit
+ * aucune opération : chacune garde le `clientId` de sa fiche d'origine.
+ */
+function fichesDeLHistorique(clientId, fiche) {
+  const ids = [clientId]
+  const anciennes = Array.isArray(fiche?.anciennesFiches) ? fiche.anciennesFiches : []
+  for (const id of anciennes) {
+    if (typeof id === 'string' && id && !id.includes('/') && !ids.includes(id)) ids.push(id)
+  }
+  return ids.slice(0, MAX_FICHES_HISTORIQUE)
+}
+
 /**
  * Les totaux, calculés sur TOUT l'historique du client.
  *
@@ -115,8 +133,8 @@ const validerProfilBoutique = (profile) => {
  *   émulateur : 3 documents au total, 2 seulement une fois `orderBy('createdAt')`
  *   posé. L'écart devient `nonDatees` — un nombre affiché plutôt qu'un silence.
  */
-async function calculerTotaux(db, clientId) {
-  const base = db.collectionGroup('history').where('clientId', '==', clientId)
+async function calculerTotaux(db, duClient) {
+  const base = duClient(db.collectionGroup('history'))
 
   const [global, datees] = await Promise.all([
     base.aggregate({ n: AggregateField.count() }).get(),
@@ -128,10 +146,9 @@ async function calculerTotaux(db, clientId) {
 }
 
 /** Le compte d'opérations par boutique — une requête par boutique active. */
-async function compterParBoutique(db, clientId, boutiques) {
+async function compterParBoutique(db, duClient, boutiques) {
   const comptes = await Promise.all(boutiques.map(async ({ storeId, storeName }) => {
-    const snap = await db.collection(`clients/${storeId}/history`)
-      .where('clientId', '==', clientId)
+    const snap = await duClient(db.collection(`clients/${storeId}/history`))
       .aggregate({ n: AggregateField.count() })
       .get()
     return { storeId, storeName, operations: snap.data().n ?? 0 }
@@ -152,12 +169,18 @@ export async function listClientHistoryHandler(request, { db, taillePage = PAGE 
   // Le patron n'a pas de boutique.
   if (profile.role !== 'system_manager') await exigerBoutiqueActive(db, profile.storeId)
 
+  // Une fiche réunie lit aussi les opérations de ses anciennes fiches. Une
+  // lecture de plus ; sans `anciennesFiches`, les requêtes d'avant, à l'identique.
+  const ids = fichesDeLHistorique(clientId, (await db.doc(`globalClients/${clientId}`).get()).data())
+  const duClient = (requete) => (ids.length === 1
+    ? requete.where('clientId', '==', clientId)
+    : requete.where('clientId', 'in', ids))
+
   // ⚠ `__name__` EN SECOND CRITÈRE : deux opérations peuvent partager la même
   //   seconde. Un curseur posé sur le seul `createdAt` sauterait les ex æquo ou
   //   les rendrait deux fois. Firestore ajoute `__name__` dans la direction du
   //   dernier `orderBy` — l'index composite couvre donc déjà cette requête.
-  let requete = db.collectionGroup('history')
-    .where('clientId', '==', clientId)
+  let requete = duClient(db.collectionGroup('history'))
     .orderBy('createdAt', 'desc')
     .orderBy('__name__', 'desc')
   if (curseur) {
@@ -182,7 +205,7 @@ export async function listClientHistoryHandler(request, { db, taillePage = PAGE 
   const [historySnap, draftsSnap, storesSnap] = await Promise.all([
     requete.limit(taillePage + 1).get(),
     premierePage
-      ? db.collectionGroup('drafts').where('clientId', '==', clientId).get()
+      ? duClient(db.collectionGroup('drafts')).get()
       : Promise.resolve({ docs: [] }),
     db.collection('stores').get(),
   ])
@@ -224,8 +247,8 @@ export async function listClientHistoryHandler(request, { db, taillePage = PAGE 
     const boutiques = storesSnap.docs.map((d) => ({ storeId: d.id, storeName: d.data()?.name ?? d.id }))
     try {
       const [globaux, parBoutique] = await Promise.all([
-        calculerTotaux(db, clientId),
-        compterParBoutique(db, clientId, boutiques),
+        calculerTotaux(db, duClient),
+        compterParBoutique(db, duClient, boutiques),
       ])
       totaux = { ...globaux, ...attente, parBoutique }
     } catch (erreur) {
