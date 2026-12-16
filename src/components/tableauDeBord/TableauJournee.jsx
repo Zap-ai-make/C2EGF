@@ -21,12 +21,21 @@ const dateDuJour = (maintenant) => {
   return `${jour.charAt(0).toUpperCase()}${jour.slice(1)}, mis à jour à ${formatHeure(hour, minute)}`
 }
 
-function TableauJournee({ journee, maintenant, titre }) {
+/**
+ * @param {Date} maintenant l'heure qu'il est (heure en cours du graphique)
+ * @param {Date} [misAJour] l'instant de la lecture, quand elle est unique (gérant) ;
+ *   sans lui, les données sont en direct et « mis à jour à » suit `maintenant`.
+ * @param {string} [avertissement] une alerte à lire avant les chiffres
+ */
+function TableauJournee({ journee, maintenant, misAJour, titre, avertissement }) {
   const vide = journee.depots.nombre + journee.retraits.nombre + journee.autres.nombre === 0
 
   return (
     <div className="space-y-4">
-      <PageHeader title={titre} subtitle={dateDuJour(maintenant)} actions={<FiltresPeriode />} />
+      <PageHeader title={titre} subtitle={dateDuJour(misAJour ?? maintenant)} actions={<FiltresPeriode />} />
+      {avertissement && (
+        <p role="alert" className="-mt-2 rounded-lg bg-warn-soft px-3 py-2 text-sm font-semibold text-warn">{avertissement}</p>
+      )}
       {vide && (
         <p className="-mt-2 text-sm text-ink-muted">Aucune opération aujourd'hui pour l'instant.</p>
       )}

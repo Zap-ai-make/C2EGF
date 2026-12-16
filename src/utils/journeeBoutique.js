@@ -43,25 +43,36 @@ const montantDe = (ligne) => {
   return Number.isFinite(n) ? n : 0
 }
 
-/** La journée d'exploitation de la saisie : `date` d'abord, comme `useTodayTransactions`. */
+/**
+ * La journée d'exploitation de la saisie : `createdAt` d'abord (spec §6.1) —
+ * c'est lui que lisent les requêtes du gérant et du réseau, et une écriture à
+ * 23:59:59 peut porter `date` = J et `createdAt` = J+1. `date` n'est qu'un
+ * repli, pour une ligne sans horodatage.
+ */
 function jourDe(ligne) {
+  const ms = enMillisecondes(ligne.createdAt)
   try {
+    if (ms != null) return storedBusinessDateKey(new Date(ms))
     if (typeof ligne.date === 'string' && ligne.date) return storedBusinessDateKey(ligne.date)
-    const ms = enMillisecondes(ligne.createdAt)
-    return ms == null ? null : storedBusinessDateKey(new Date(ms))
   } catch {
     return null
   }
+  return null
 }
 
-/** L'heure de la saisie : les `HH:mm` de `date`, sinon `createdAt` dans le fuseau de la boutique. */
+/**
+ * L'heure de la saisie : `createdAt` dans le fuseau de la boutique. En
+ * production, `date` ne porte pas l'heure (« 15/12/2026 ») ; ses `HH:mm`
+ * ne servent que de repli, pour une ligne sans horodatage qui en aurait.
+ */
 function heureDe(ligne) {
-  const lue = typeof ligne.date === 'string' ? /\s(\d{1,2}):(\d{2})/.exec(ligne.date) : null
-  if (lue) return { heure: Number(lue[1]), minute: Number(lue[2]) }
   const ms = enMillisecondes(ligne.createdAt)
-  if (ms == null) return null
-  const { hour, minute } = businessTimeParts(new Date(ms))
-  return { heure: hour, minute }
+  if (ms != null) {
+    const { hour, minute } = businessTimeParts(new Date(ms))
+    return { heure: hour, minute }
+  }
+  const lue = typeof ligne.date === 'string' ? /\s(\d{1,2}):(\d{2})/.exec(ligne.date) : null
+  return lue ? { heure: Number(lue[1]), minute: Number(lue[2]) } : null
 }
 
 const empreinte = (ligne) => {
@@ -106,10 +117,13 @@ const classer = (rangs, mesure, autre) => [...rangs]
   .slice(0, NB_CLASSEMENT)
 
 /**
- * @param {{ nonTerminees: object[], historique: object[], jour: string }} entree
- *   `jour` au format 'YYYY-MM-DD' (journée d'exploitation).
+ * @param {{ nonTerminees: object[], historique: object[], jour: string, ignorer?: Set<string> }} entree
+ *   `jour` au format 'YYYY-MM-DD' (journée d'exploitation). `ignorer` : les
+ *   identifiants de lignes qui n'existent pas au serveur — une saisie que le
+ *   serveur a REFUSÉE reste affichée avec sa raison (`envoisEnAttente.js`,
+ *   `VISIBLES_REFUSEES`), mais ce n'est pas une opération.
  */
-export function calculerJournee({ nonTerminees, historique, jour }) {
+export function calculerJournee({ nonTerminees, historique, jour, ignorer = new Set() }) {
   const depots = { nombre: 0, montant: 0 }
   const retraits = { nombre: 0, montant: 0 }
   const autres = { nombre: 0, montant: 0 }
@@ -122,7 +136,7 @@ export function calculerJournee({ nonTerminees, historique, jour }) {
   let rangPlusGrosse = null
 
   for (const ligne of sansDoublon(nonTerminees, historique)) {
-    if (!compte(ligne) || jourDe(ligne) !== jour) continue
+    if (ignorer.has(ligne.id) || !compte(ligne) || jourDe(ligne) !== jour) continue
     const montant = montantDe(ligne)
     const h = heureDe(ligne)
     const nom = nomDeLigne(ligne)

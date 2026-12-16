@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { businessTimeParts } from '../../utils/businessDate.js'
 import { formatFrancs, pluriel } from './format.js'
 
@@ -8,14 +9,20 @@ import { formatFrancs, pluriel } from './format.js'
  * Barres en miroir : dépôts au-dessus de l'axe, retraits en dessous. Le vert
  * et le brun ne suffisent pas à les séparer pour un œil daltonien (ΔE 7,5,
  * mesuré au script dataviz) : la POSITION et la légende écrite font le second
- * codage. Chaque heure est atteignable au clavier, son détail en francs est
- * dans son nom accessible et au survol.
+ * codage. Chaque heure est atteignable au clavier ; son détail en francs est
+ * dans son nom accessible, et s'écrit sous le graphique quand on la survole,
+ * qu'on y arrive au clavier ou qu'on la touche — les caissières sont sur
+ * téléphone, où le survol n'existe pas.
  *
  * Plage : au moins de 7 h à 19 h, élargie si une opération tombe en dehors.
  */
 const HAUTEUR_DEMI = 72 // px, de l'axe au sommet d'une barre pleine
 
+const detailDe = (h) =>
+  `${h.heure} h : ${pluriel(h.depots, 'dépôt', 'dépôts')} (${formatFrancs(h.montantDepots)}), ${pluriel(h.retraits, 'retrait', 'retraits')} (${formatFrancs(h.montantRetraits)})`
+
 function ActiviteHeures({ parHeure, maintenant }) {
+  const [choisie, setChoisie] = useState(null)
   const actives = parHeure.filter((h) => h.depots + h.retraits > 0)
   const debut = Math.min(7, actives[0]?.heure ?? 7)
   const fin = Math.max(19, actives.at(-1)?.heure ?? 19)
@@ -51,14 +58,20 @@ function ActiviteHeures({ parHeure, maintenant }) {
           {heures.map((h) => {
             const enCours = h.heure === heureCourante
             const future = h.heure > heureCourante
-            const detail = `${h.heure} h : ${pluriel(h.depots, 'dépôt', 'dépôts')} (${formatFrancs(h.montantDepots)}), ${pluriel(h.retraits, 'retrait', 'retraits')} (${formatFrancs(h.montantRetraits)})`
+            const detail = detailDe(h)
+            const choisir = () => setChoisie(h.heure)
             return (
               <li
                 key={h.heure}
                 tabIndex={0}
                 aria-label={detail}
                 title={detail}
-                className="flex flex-1 flex-col items-center rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
+                onFocus={choisir}
+                onMouseEnter={choisir}
+                onClick={choisir}
+                className={`flex flex-1 cursor-pointer flex-col items-center rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400 ${
+                  choisie === h.heure ? 'bg-surface-2' : ''
+                }`}
               >
                 <div className="flex h-24 w-full flex-col items-center justify-end">
                   {pic === h && (
@@ -88,8 +101,13 @@ function ActiviteHeures({ parHeure, maintenant }) {
         </ol>
       </div>
 
+      {/* L'heure choisie, en clair : le nom accessible ne se voit pas, et le
+          survol n'existe pas au doigt. Annoncée poliment au lecteur d'écran. */}
+      <p aria-live="polite" className="mt-3 min-h-5 text-sm font-semibold tabular-nums text-ink">
+        {choisie != null ? detailDe(parHeure[choisie]) : ''}
+      </p>
       {pic && (
-        <p className="mt-3 text-sm text-ink-muted">
+        <p className="mt-1 text-sm text-ink-muted">
           {`Le plus fort de la journée : entre ${pic.heure} h et ${pic.heure + 1} h, ${pluriel(totalPic, 'opération', 'opérations')}.`}
         </p>
       )}

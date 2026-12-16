@@ -5,7 +5,7 @@
  * Spec : docs/superpowers/specs/2026-12-15-tableau-de-bord-design.md §5.2, §7, §8.
  */
 import { describe, it, expect } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within, fireEvent } from '@testing-library/react'
 import TableauJournee from '../../src/components/tableauDeBord/TableauJournee.jsx'
 
 const texte = (el) => el.textContent.replace(/\s/g, ' ')
@@ -127,5 +127,35 @@ describe('TC-482 — la journée affichée', () => {
   it('[TJ-07] la couleur reste sur les marques, jamais sur le texte', () => {
     const { container } = afficher()
     expect(container.querySelectorAll('.text-inflow, .text-outflow')).toHaveLength(0)
+  })
+
+  it('[TJ-08] une lecture unique dit l’heure de la lecture, pas l’heure qu’il est', () => {
+    render(
+      <TableauJournee
+        journee={journeeMaquette()}
+        maintenant={new Date('2026-12-15T11:30:00Z')}
+        misAJour={new Date('2026-12-15T10:00:00Z')}
+        titre="C2EGF OUAGA"
+      />,
+    )
+    expect(screen.getByText('Mardi 15 décembre, mis à jour à 10 h 00')).toBeInTheDocument()
+  })
+
+  it('[TJ-09] le détail en francs d’une heure se voit au focus clavier et au toucher', () => {
+    afficher()
+    const normaliser = { normalizer: (s) => s.replace(/\s/g, ' ') }
+    const dix = '10 h : 6 dépôts (520 000 F), 3 retraits (240 000 F)'
+    const huit = '8 h : 4 dépôts (320 000 F), 2 retraits (160 000 F)'
+    expect(screen.queryByText(dix, normaliser)).not.toBeInTheDocument()
+    fireEvent.focus(screen.getByLabelText(dix, normaliser))
+    expect(screen.getByText(dix, normaliser)).toBeVisible()
+    fireEvent.click(screen.getByLabelText(huit, normaliser))
+    expect(screen.getByText(huit, normaliser)).toBeVisible()
+  })
+
+  it('[TJ-10] un avertissement se lit en tête, comme une alerte', () => {
+    const message = 'L’historique ne se met plus à jour. Rechargez la page.'
+    render(<TableauJournee journee={journeeMaquette()} maintenant={MAINTENANT} titre="Tableau de bord" avertissement={message} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(message)
   })
 })

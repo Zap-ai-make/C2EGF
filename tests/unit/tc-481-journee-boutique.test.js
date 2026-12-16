@@ -132,14 +132,18 @@ describe('TC-481 — calcul de la journée', () => {
     expect(j.plusGrosse).toEqual({ type: 'Dépôt', montant: 250000, nom: 'Assiata SOUDRE', heure: 10, minute: 12 })
   })
 
-  it('[JR-13] activité heure par heure, l\'heure lue dans `date`', () => {
-    const j = journee([ligne({ type: 'Retrait', montant: 40000, statut: 'Non Terminées', date: '15/12/2026 10:50' })], [
-      ligne({ montant: 100000, date: '15/12/2026 10:05', createdAt: instant('2026-12-15T11:05:00Z') }),
-      ligne({ montant: 60000, date: '15/12/2026 10:30' }),
+  // En production, `date` ne porte PAS l'heure (`dateFr()` serveur, `jourFr` de
+  // la file : « 15/12/2026 ») : l'heure vient de `createdAt`, dans le fuseau.
+  it('[JR-13] activité heure par heure, l\'heure lue dans `createdAt` (format réel)', () => {
+    const jourSeul = { date: '15/12/2026' }
+    const j = journee([ligne({ type: 'Retrait', montant: 40000, statut: 'Non Terminées', ...jourSeul, createdAt: instant('2026-12-15T10:50:00Z') })], [
+      ligne({ montant: 100000, ...jourSeul, createdAt: instant('2026-12-15T10:05:00Z') }),
+      ligne({ montant: 60000, ...jourSeul, createdAt: instant('2026-12-15T10:30:00Z') }),
+      ligne({ montant: 5000, ...jourSeul, createdAt: instant('2026-12-15T11:05:00Z') }),
     ])
     expect(j.parHeure).toHaveLength(24)
     expect(j.parHeure[10]).toEqual({ heure: 10, depots: 2, retraits: 1, montantDepots: 160000, montantRetraits: 40000 })
-    expect(j.parHeure[11]).toMatchObject({ depots: 0, retraits: 0 })
+    expect(j.parHeure[11]).toMatchObject({ depots: 1, retraits: 0, montantDepots: 5000 })
   })
 
   it('[JR-14] classements : décroissants, 5 au plus, égalités par nom, dépôts seuls', () => {
@@ -188,5 +192,26 @@ describe('TC-481 — calcul de la journée', () => {
     expect(j.plusGrosse).toBeNull()
     expect(j.parHeure).toHaveLength(24)
     expect(Object.values(j.classements).every((l) => l.length === 0)).toBe(true)
+  })
+it('[JR-18] une saisie refusée par le serveur ne compte pas (ignorer)', () => {
+    const j = calculerJournee({
+      nonTerminees: [ligne({ id: 'file-9', statut: 'Non Terminées', montant: 70000 })],
+      historique: [ligne({ id: 'h1', montant: 100000 })],
+      jour: JOUR,
+      ignorer: new Set(['file-9']),
+    })
+    expect(j.depots).toEqual({ nombre: 1, montant: 100000 })
+    expect(j.ca).toBe(100000)
+  })
+
+  it('[JR-20] le jour est celui de createdAt (spec §6.1), pas celui de date', () => {
+    const tard = ligne({ date: '15/12/2026', createdAt: instant('2026-12-16T00:00:00.300Z') })
+    expect(calculerJournee({ nonTerminees: [], historique: [tard], jour: '2026-12-15' }).depots.nombre).toBe(0)
+    expect(calculerJournee({ nonTerminees: [], historique: [tard], jour: '2026-12-16' }).depots.nombre).toBe(1)
+  })
+
+  it('[JR-21] une date illisible ne fait pas perdre une ligne qui a un createdAt', () => {
+    const j = journee([], [ligne({ date: 'pas une date', createdAt: instant('2026-12-15T10:00:00Z') })])
+    expect(j.depots.nombre).toBe(1)
   })
 })

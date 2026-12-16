@@ -688,8 +688,10 @@ function à déployer.**
      l'onglet Boutiques n'a plus de carte de chiffre d'affaires.
 
 **Coût en lectures** : la caissière, aucune (le calcul se fait sur ce que le
-poste a déjà). Le gérant : une quarantaine d'agrégations par affichage des
-totaux (≈ une lecture chacune), et ≈ 60 à 80 lectures par boutique ouverte.
+poste a déjà). Le gérant : 48 agrégations par affichage des totaux (24 sur
+`history`, 24 sur `drafts`, ≈ une lecture chacune tant qu'une période compte
+moins de mille opérations par requête), et ≈ 60 à 80 lectures par boutique
+ouverte, à chaque ouverture ou « Actualiser ».
 
 ---
 

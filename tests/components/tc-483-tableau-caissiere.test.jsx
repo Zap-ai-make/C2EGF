@@ -16,9 +16,12 @@ vi.mock('firebase/firestore', () => {
   }
 })
 vi.mock('../../src/context/transactions.jsx', () => ({ useTransactions: vi.fn() }))
+vi.mock('../../src/context/envoisContexte.js', () => ({ useEnvois: vi.fn(() => null) }))
 
 import { getDocs, onSnapshot, getAggregateFromServer } from 'firebase/firestore'
 import { useTransactions } from '../../src/context/transactions.jsx'
+import { useEnvois } from '../../src/context/envoisContexte.js'
+import { SAISIE, REGLEMENT, REFUSEE } from '../../src/services/fileEnvoi.js'
 import Dashboard from '../../src/pages/Dashboard.jsx'
 
 const texte = (el) => el.textContent.replace(/\s/g, ' ')
@@ -91,5 +94,23 @@ describe('TC-483 — la journée de la caissière', () => {
     memoire([], [])
     render(<Dashboard />)
     expect(screen.getByRole('heading', { level: 1, name: 'Tableau de bord' })).toBeInTheDocument()
+  })
+  it('[TC-06] une saisie refusée par le serveur ne compte pas ; une ligne au règlement refusé, si', () => {
+    useEnvois.mockReturnValue({ operations: [
+      { id: 'file-9', type: SAISIE, etat: REFUSEE },
+      { id: 'op-2', type: REGLEMENT, etat: REFUSEE, charge: { draftId: 'd1' } },
+    ] })
+    memoire(
+      [ligne({ id: 'file-9', montant: 70000, statut: 'Non Terminées' }), ligne({ id: 'd1', type: 'Retrait', montant: 30000, statut: 'Non Terminées', clientId: 'c2' })],
+      [ligne({ id: 'h1', montant: 100000 })],
+    )
+    render(<Dashboard />)
+    expect(screen.getByText(feuille('130 000 F'))).toBeInTheDocument()
+  })
+
+  it('[TC-07] un historique arrêté se dit : les chiffres n’ont plus les validées', () => {
+    useTransactions.mockReturnValue({ pendingTransactions: [], completedTransactions: [], historiqueArrete: true })
+    render(<Dashboard />)
+    expect(screen.getByRole('alert')).toHaveTextContent('L’historique ne se met plus à jour. Rechargez la page.')
   })
 })

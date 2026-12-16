@@ -12,20 +12,27 @@ import { getBusinessDayBounds } from '../utils/businessDate.js'
  * Une erreur remonte telle quelle : l'écran dit « Chiffre indisponible »,
  * jamais une journée à zéro.
  *
+ * ⚠ SANS RÉSEAU, `getDocs` NE LÈVE PAS : il répond avec ce que l'appareil a
+ *   gardé, sans prévenir (même piège que `firestore.js`, `lireCollection`).
+ *   `depuisServeur` le dit à l'écran, qui ne doit présenter ni un cache vide
+ *   comme une journée sans opération, ni un cache ancien comme frais.
+ *
  * @param {string} storeId
  * @param {string} jour 'YYYY-MM-DD', journée d'exploitation
- * @returns {Promise<{ nonTerminees: object[], historique: object[] }>}
+ * @returns {Promise<{ nonTerminees: object[], historique: object[], depuisServeur: boolean }>}
  */
 export async function lireJourneeBoutique(storeId, jour) {
   const { start, end } = getBusinessDayBounds(jour)
-  const lire = async (nom) => {
-    const snap = await getDocs(query(
-      collection(db, `clients/${storeId}/${nom}`),
-      where('createdAt', '>=', start),
-      where('createdAt', '<', end),
-    ))
-    return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+  const lire = (nom) => getDocs(query(
+    collection(db, `clients/${storeId}/${nom}`),
+    where('createdAt', '>=', start),
+    where('createdAt', '<', end),
+  ))
+  const [brouillons, historique] = await Promise.all([lire('drafts'), lire('history')])
+  const lignes = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+  return {
+    nonTerminees: lignes(brouillons),
+    historique: lignes(historique),
+    depuisServeur: brouillons.metadata?.fromCache !== true && historique.metadata?.fromCache !== true,
   }
-  const [nonTerminees, historique] = await Promise.all([lire('drafts'), lire('history')])
-  return { nonTerminees, historique }
 }

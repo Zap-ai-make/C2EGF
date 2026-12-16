@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, RefreshCw } from 'lucide-react'
 import { lireBoutiquesActives } from '../../services/boutiquesActives.js'
 import { lireJourneeBoutique } from '../../services/journeeBoutiqueService.js'
 import { useMaintenant } from '../../hooks/useMaintenant.js'
@@ -49,7 +49,8 @@ function PatronJourneeBoutique() {
     setErreur(false)
     setLignes(null)
     lireJourneeBoutique(boutiqueId, jour)
-      .then((r) => { if (vivant) setLignes(r) })
+      // L'instant de la lecture : « mis à jour à » le dit, pas l'heure qu'il est.
+      .then((r) => { if (vivant) setLignes({ ...r, luA: new Date() }) })
       .catch(() => { if (vivant) setErreur(true) })
     return () => { vivant = false }
   }, [boutiqueId, jour, essai])
@@ -60,6 +61,18 @@ function PatronJourneeBoutique() {
     () => (lignes ? calculerJournee({ nonTerminees: lignes.nonTerminees, historique: lignes.historique, jour }) : null),
     [lignes, jour],
   )
+  const depuisCache = lignes && lignes.depuisServeur === false
+  const cacheVide = depuisCache && lignes.nonTerminees.length + lignes.historique.length === 0
+
+  const boutonReessayer = (
+    <button
+      type="button"
+      onClick={reessayer}
+      className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold text-brand-500"
+    >
+      Réessayer
+    </button>
+  )
 
   let contenu
   if (boutique === null) {
@@ -68,31 +81,55 @@ function PatronJourneeBoutique() {
     contenu = (
       <div className="flex flex-wrap items-center gap-3 py-8">
         <p className="text-base font-semibold text-ink">Chiffre indisponible</p>
-        <button
-          type="button"
-          onClick={reessayer}
-          className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold text-brand-500"
-        >
-          Réessayer
-        </button>
+        {boutonReessayer}
       </div>
     )
   } else if (!journee) {
     contenu = <p role="status" className="py-8 text-sm text-ink-muted">Lecture en cours…</p>
+  } else if (cacheVide) {
+    // Rien gardé sur l'appareil, et pas de réseau : ce n'est pas une journée
+    // sans opération, c'est une journée qu'on n'a pas pu lire.
+    contenu = (
+      <div className="flex flex-wrap items-center gap-3 py-8">
+        <p className="text-base font-semibold text-ink">Hors connexion : la journée de cette boutique n’a pas pu être lue.</p>
+        {boutonReessayer}
+      </div>
+    )
   } else {
-    contenu = <TableauJournee journee={journee} maintenant={maintenant} titre={boutique.nom} />
+    contenu = (
+      <TableauJournee
+        journee={journee}
+        maintenant={maintenant}
+        misAJour={lignes.luA}
+        titre={boutique.nom}
+        avertissement={depuisCache ? 'Hors connexion : chiffres gardés sur cet appareil.' : undefined}
+      />
+    )
   }
 
   return (
     <div className="h-full min-h-0 overflow-y-auto">
       <div className="mx-auto max-w-6xl px-3 py-3 sm:px-6">
-        <Link
-          to="/admin/tableau-de-bord"
-          className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-400 focus-visible:outline-2 focus-visible:outline-brand-400"
-        >
-          <ChevronLeft aria-hidden="true" className="h-4 w-4" />
-          Toutes les boutiques
-        </Link>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <Link
+            to="/admin/tableau-de-bord"
+            className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-400 focus-visible:outline-2 focus-visible:outline-brand-400"
+          >
+            <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+            Toutes les boutiques
+          </Link>
+          {/* Une lecture unique ne se met pas à jour seule (spec §9). */}
+          {journee && (
+            <button
+              type="button"
+              onClick={() => setEssai((n) => n + 1)}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-brand-500 focus-visible:outline-2 focus-visible:outline-brand-400"
+            >
+              <RefreshCw aria-hidden="true" className="h-4 w-4" />
+              Actualiser
+            </button>
+          )}
+        </div>
         {contenu}
       </div>
     </div>

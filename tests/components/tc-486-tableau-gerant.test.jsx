@@ -142,4 +142,33 @@ describe('TC-486 — une boutique ouverte', () => {
     expect(await screen.findByText("Aucune opération aujourd'hui pour l'instant.")).toBeInTheDocument()
     expect(lireJourneeBoutique).toHaveBeenCalledTimes(2)
   })
+
+  const operation = {
+    id: 'h1', type: 'Dépôt', montant: 100000, statut: 'Validée', clientId: 'c1',
+    client: { prenom: 'Assiata', nom: 'SOUDRE' }, date: '15/12/2026', createdAt: new Date(),
+  }
+
+  it('[TG-09] des chiffres venus du cache de l’appareil le disent', async () => {
+    lireJourneeBoutique.mockResolvedValue({ nonTerminees: [], historique: [operation], depuisServeur: false })
+    afficher('/admin/tableau-de-bord/ouaga')
+    expect(await screen.findByText('Hors connexion : chiffres gardés sur cet appareil.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'C2EGF OUAGA' })).toBeInTheDocument()
+  })
+
+  it('[TG-10] hors connexion sans rien en cache : jamais une journée à zéro', async () => {
+    lireJourneeBoutique.mockResolvedValue({ nonTerminees: [], historique: [], depuisServeur: false })
+    afficher('/admin/tableau-de-bord/ouaga')
+    expect(await screen.findByText('Hors connexion : la journée de cette boutique n’a pas pu être lue.')).toBeInTheDocument()
+    expect(screen.queryByText("Aucune opération aujourd'hui pour l'instant.")).not.toBeInTheDocument()
+    expect(screen.queryByText(feuille('0 F'))).not.toBeInTheDocument()
+  })
+
+  it('[TG-11] « Actualiser » relit la journée de la boutique', async () => {
+    lireJourneeBoutique.mockResolvedValue({ nonTerminees: [], historique: [operation], depuisServeur: true })
+    afficher('/admin/tableau-de-bord/ouaga')
+    await screen.findByRole('heading', { level: 1, name: 'C2EGF OUAGA' })
+    fireEvent.click(screen.getByRole('button', { name: 'Actualiser' }))
+    await waitFor(() => expect(lireJourneeBoutique).toHaveBeenCalledTimes(2))
+    expect(await screen.findByRole('heading', { level: 1, name: 'C2EGF OUAGA' })).toBeInTheDocument()
+  })
 })

@@ -120,6 +120,17 @@ describe('TC-484 — la journée d’une boutique', () => {
     expect(r).toEqual({
       nonTerminees: [{ id: 'd1', type: 'Dépôt', montant: 5 }],
       historique: [{ id: 'h1', type: 'Retrait', montant: 7 }],
+      depuisServeur: true,
     })
+  })
+
+  // Sans réseau, `getDocs` ne lève pas : il répond avec ce que l'appareil a
+  // gardé (`firestore.js`, `lireCollection`). Le gérant doit le savoir.
+  it('[TR-06] une réponse venue du cache de l’appareil le dit', async () => {
+    getDocs.mockImplementation(async (q) => ({
+      docs: [],
+      metadata: { fromCache: q.base.chemin.endsWith('/history') },
+    }))
+    expect((await lireJourneeBoutique('s1', '2026-12-15')).depuisServeur).toBe(false)
   })
 })
