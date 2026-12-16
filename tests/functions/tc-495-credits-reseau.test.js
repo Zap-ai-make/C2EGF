@@ -81,7 +81,9 @@ describe('TC-495 — autorisation', () => {
   it('[TC-495-02] une demande mal formée est refusée', async () => {
     const refusee = (data) => expect(
       listClientHistoryHandler({ auth: { uid: 'u-caissiere' }, data }, { db, Filter }),
-    ).rejects.toMatchObject({ code: 'INVALID_CREDITS_REQUEST' })
+    // Une demande mal formée est une erreur de SAISIE (400), pas une panne du
+    // serveur : un code absent de HTTP_CODES partirait en 500 « internal ».
+    ).rejects.toMatchObject({ code: 'INVALID_CREDITS_REQUEST', httpCode: 'invalid-argument' })
 
     await refusee({ mode: 'credits' })
     await refusee({ mode: 'credits', codes: '4082311' })

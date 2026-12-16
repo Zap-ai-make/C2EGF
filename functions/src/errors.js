@@ -74,6 +74,7 @@ export const HTTP_CODES = {
   INVALID_CLIENT_ID:             'invalid-argument',
   // Historique d'un agent, toutes boutiques
   INVALID_HISTORY_CURSOR:        'invalid-argument',
+  INVALID_CREDITS_REQUEST:       'invalid-argument',
   HISTORY_ROLE_FORBIDDEN:        'permission-denied',
   SAME_STORE_COLLABORATION:      'invalid-argument',
   CLIENT_NOT_FOUND:              'not-found',
