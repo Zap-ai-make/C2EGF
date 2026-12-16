@@ -349,6 +349,25 @@ describe('TC-422 — après la réponse à une demande', () => {
     await waitFor(() => expect(screen.getByRole('table')).toHaveFocus())
   })
 
+  // Relecture du lot E4, mineur 1 : le tableau dépasse la fenêtre ; un focus
+  // ordinaire alignerait son haut et ferait sauter la page à chaque réponse.
+  it('[TC-422-22] le focus rendu au tableau ne fait pas défiler la page', async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    try {
+      demandesMock = [demande('d1'), demande('d2', { mode: 'Orange Money' })]
+      render(<TransactionTable />)
+      const bouton = within(sousLigne('d2')).getByRole('button', { name: 'Rejeter' })
+      bouton.focus()
+      fireEvent.click(bouton)
+      const tableau = screen.getByRole('table')
+      await waitFor(() => expect(tableau).toHaveFocus())
+      const surLeTableau = focus.mock.calls.filter((_, i) => focus.mock.contexts[i] === tableau)
+      expect(surLeTableau).toEqual([[{ preventScroll: true }]])
+    } finally {
+      focus.mockRestore()
+    }
+  })
+
   it('[TC-422-21] refusée : le refus est une alerte, lue par le lecteur d’écran', async () => {
     rejeter.mockRejectedValueOnce(new Error('Cette demande a déjà été acceptée.'))
     demandesMock = [demande('d1')]

@@ -27,6 +27,7 @@ import ClientsTable from '../../src/components/ClientsTable.jsx'
 import PatronClients from '../../src/pages/admin/PatronClients.jsx'
 import RetirerSimDialog from '../../src/components/clients/RetirerSimDialog.jsx'
 import { AuthContext } from '../../src/context/AuthContext.jsx'
+import { ClientsContext } from '../../src/context/ClientsContext.jsx'
 import { ThemeProvider } from '../../src/context/ThemeContext.jsx'
 import { appliquerGeste, lignesSim } from '../../src/utils/simsFiche.js'
 import { TABLE_HEADERS } from '../../src/constants'
@@ -210,5 +211,29 @@ describe('TC-429 — retirer une SIM, la suite', () => {
     fireEvent.click(within(within(panneau).getAllByTestId('carte-sim')[1]).getByRole('button', { name: 'Supprimer la SIM 4082311' }))
     fireEvent.click(within(await screen.findByTestId('retirer-sim-dialog')).getByRole('button', { name: 'Supprimer' }))
     await waitFor(() => expect(within(panneau).getByRole('status')).toHaveTextContent('SIM 4082311 supprimée.'))
+  })
+
+  // Relecture du lot E4, mineur 4 : « Ajouter une SIM » ferme les Détails le
+  // temps de la saisie ; rouverts, ils ne redisent pas l'ancien retrait.
+  it('[TC-429-16] après « Ajouter une SIM », les Détails rouverts n’annoncent plus la SIM supprimée avant', async () => {
+    render(
+      <ThemeProvider>
+        <AuthContext.Provider value={AUTH}>
+          <ClientsContext.Provider value={{ clients: FICHES, commandeSim: vi.fn() }}>
+            <ClientsTable clients={LIGNES} fiches={FICHES} onEdit={vi.fn()} onRetirer={vi.fn(async () => {})} onImportClients={vi.fn()} onAddClient={vi.fn()} />
+          </ClientsContext.Provider>
+        </AuthContext.Provider>
+      </ThemeProvider>,
+    )
+    fireEvent.click(within(lignesDuCorps()[2]).getByRole('button', { name: 'Détails' }))
+    const panneau = await screen.findByTestId('details-fiche-panel')
+    fireEvent.click(within(within(panneau).getAllByTestId('carte-sim')[1]).getByRole('button', { name: 'Supprimer la SIM 4082311' }))
+    fireEvent.click(within(await screen.findByTestId('retirer-sim-dialog')).getByRole('button', { name: 'Supprimer' }))
+    await waitFor(() => expect(within(panneau).getByRole('status')).toHaveTextContent('SIM 4082311 supprimée.'))
+
+    fireEvent.click(within(panneau).getByRole('button', { name: /Ajouter une SIM/ }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Ajouter une SIM' })).getByRole('button', { name: 'Annuler' }))
+    const rouvert = await screen.findByTestId('details-fiche-panel')
+    expect(within(rouvert).getByRole('status')).toBeEmptyDOMElement()
   })
 })

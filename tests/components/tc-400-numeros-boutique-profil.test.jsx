@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 /**
@@ -123,5 +123,26 @@ describe('TC-400 — les messages et le focus', () => {
     fireEvent.click(bouton())
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Enregistré.'))
     expect(screen.getByLabelText(FLOTTE)).toHaveFocus()
+  })
+
+  // Relecture du lot E4, mineur 2 : la réponse tarde, elle est déjà dans un
+  // autre champ du Profil ; le focus n'y est pas repris.
+  it('[TC-400-21] partie taper ailleurs pendant l’envoi : la réponse ne lui reprend pas le focus', async () => {
+    let repondre
+    enregistrer.mockImplementationOnce(() => new Promise((r) => { repondre = r }))
+    render(<NumerosBoutique storeId="store-a" />)
+    const champ = await screen.findByLabelText(FLOTTE)
+    const ailleurs = document.body.appendChild(document.createElement('input'))
+    try {
+      fireEvent.change(champ, { target: { value: '70 99 88 77' } })
+      bouton().focus()
+      fireEvent.click(bouton())
+      ailleurs.focus()
+      await act(async () => { repondre({ numeros: { flotte: '70998877', dealer: { Orange: '76543210' } } }) })
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Enregistré.'))
+      expect(ailleurs).toHaveFocus()
+    } finally {
+      ailleurs.remove()
+    }
   })
 })

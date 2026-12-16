@@ -546,4 +546,25 @@ describe('TC-456 — les messages et le focus', () => {
     fireEvent.click(annuler)
     expect(screen.getByRole('button', { name: TROUVER })).toHaveFocus()
   })
+
+  // Relecture du lot E4, mineur 2 : la réponse tarde (3G), elle tape déjà le
+  // numéro flotte ; le focus ne saute pas sur « Trouver » en pleine frappe.
+  it('[TC-456-43] partie taper ailleurs pendant l’envoi : la réponse ne lui reprend pas le focus', async () => {
+    let repondre
+    enregistrer.mockImplementationOnce(() => new Promise((r) => { repondre = r }))
+    await monter()
+    const ailleurs = document.body.appendChild(document.createElement('input'))
+    try {
+      fireEvent.change(screen.getByLabelText(COLLER), { target: { value: '12.3714, -1.5197' } })
+      const bouton = screen.getByRole('button', { name: ENREGISTRER })
+      bouton.focus()
+      fireEvent.click(bouton)
+      ailleurs.focus()
+      await act(async () => { repondre({ position: { lat: 12.3714, lng: -1.5197, source: 'saisie' }, inchange: false }) })
+      await waitFor(() => expect(screen.getAllByRole('status').some((z) => z.textContent === 'Enregistrée.')).toBe(true))
+      expect(ailleurs).toHaveFocus()
+    } finally {
+      ailleurs.remove()
+    }
+  })
 })

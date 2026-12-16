@@ -87,4 +87,19 @@ describe('TC-411 — les messages et le focus', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Enregistré.'))
     expect(caseACocher()).toHaveFocus()
   })
+
+  // Relecture du lot E4, mineur 8 : `aria-disabled` ne bloque rien à lui seul.
+  it('[TC-411-21] un second clic pendant l’envoi n’envoie rien et ne change pas la case', async () => {
+    let repondre
+    enregistrer.mockImplementationOnce((actif) => new Promise((r) => { repondre = () => r({ transfertsArgent: actif }) }))
+    render(<CaseTransfertsArgent />)
+    fireEvent.click(caseACocher())
+    const pendant = caseACocher().checked
+    fireEvent.click(caseACocher())
+    expect(enregistrer).toHaveBeenCalledTimes(1)
+    expect(caseACocher().checked).toBe(pendant)
+    repondre()
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Enregistré.'))
+    expect(enregistrer).toHaveBeenCalledTimes(1)
+  })
 })

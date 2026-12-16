@@ -1724,7 +1724,17 @@ async function executerCommande(request, { db, FieldValue, logWriter = write, si
     fail('STORE_TRANSACTION_INVALID', 'Commande inconnue.')
   })
 
-  logWriter({ severity: 'INFO', event: 'STORE_TRANSACTION_COMMAND', action, actorUid: uid, result: 'success' })
+  // ⚠ APRÈS LE COMMIT, RIEN NE LÈVE (relecture du lot E4, mineur 5) :
+  //   l'opération est appliquée. Une levée deviendrait TRANSACTION_FAILED, et
+  //   la file d'envoi tiendrait pour refusée une saisie bel et bien faite.
+  const journaliser = (ligne) => {
+    try {
+      logWriter(ligne)
+    } catch {
+      // Le journal n'interrompt jamais une opération faite.
+    }
+  }
+  journaliser({ severity: 'INFO', event: 'STORE_TRANSACTION_COMMAND', action, actorUid: uid, result: 'success' })
 
   // La demande vient de se fermer : Oxygen réveille le téléphone de l'agent
   // (contrat v9 §10). Attendu, car Cloud Run gèle l'instance une fois la
@@ -1736,7 +1746,7 @@ async function executerCommande(request, { db, FieldValue, logWriter = write, si
     try {
       await signalerOxygen(demandeId)
     } catch (error) {
-      logWriter({ severity: 'WARNING', event: 'OXYGEN_SIGNAL_ECHEC', demandeId, ...(error?.statut ? { statut: error.statut } : { erreur: error?.name || 'Error', ...causeReseau(error) }) })
+      journaliser({ severity: 'WARNING', event: 'OXYGEN_SIGNAL_ECHEC', demandeId, ...(error?.statut ? { statut: error.statut } : { erreur: error?.name || 'Error', ...causeReseau(error) }) })
     }
   }
   return result

@@ -49,7 +49,9 @@ function ClientsTable({ clients, fiches = [], onEdit, onRetirer, onImportClients
     () => (ficheAjoutId ? fiches.find((f) => f.id === ficheAjoutId) ?? null : null),
     [fiches, ficheAjoutId],
   )
+  // Les Détails rouverts ne redisent pas un retrait d'avant (relecture du lot E4).
   const fermerAjout = () => {
+    setAnnonceDetails('')
     setFicheDetailsId(ficheAjoutId)
     setFicheAjoutId(null)
   }
