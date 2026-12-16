@@ -324,6 +324,21 @@ async function refuserHorsDuGroupe(t, deplacements, idsDuGroupe) {
 }
 
 /**
+ * Les comptes Oxygen reliés aux fiches du groupe, maintenant : liaisons
+ * actives seulement. `lire` : `(requete) => requete.get()`, ou `t.get` dans
+ * une transaction.
+ *
+ * ⚠ RELUS À LA FUSION, PAS SEULEMENT AU RAPPORT (revue de sécurité du 16
+ *   décembre). Une liaison d'un autre compte créée entre les deux laisserait
+ *   ce compte voir l'activité future des SIM d'un autre agent : l'échec que la
+ *   spec nomme en premier.
+ */
+async function comptesOxygen(lire, idsDuGroupe) {
+  const snap = await lire(db.collection(COLLECTION_LIAISONS).where('clientId', 'in', idsDuGroupe))
+  return new Set(snap.docs.filter((doc) => doc.data().finLe == null).map((doc) => String(doc.data().compteOxygen ?? '')))
+}
+
+/**
  * La copie de toutes les fiches des groupes retenus, écrite puis RELUE depuis
  * le disque et comparée, avant la première écriture en base. Un fichier par
  * lancement : une relance n'efface jamais la copie d'avant une fusion faite.
@@ -366,6 +381,9 @@ function fusionnerUnGroupe(lot, groupe) {
       throw new Abandon(erreur.message)
     }
     await refuserHorsDuGroupe(t, reunion.deplacements, groupe.fiches.map((f) => f.id))
+    if ((await comptesOxygen((requete) => t.get(requete), groupe.fiches.map((f) => f.id))).size > 1) {
+      throw new Abandon('liaisons Oxygen de comptes différents')
+    }
 
     const heure = Timestamp.now()
     const donneesDe = (id) => {
@@ -440,6 +458,9 @@ async function reunirLesGroupesValides(dossier) {
       const aSupprimer = fiches.filter((f) => f.id !== groupe.gardeeId)
       const enDemande = aSupprimer.find((f) => enAttente.has(f.id))
       if (enDemande) throw new Saut(`demande d’agent en attente sur ${enDemande.id}`)
+      if ((await comptesOxygen((requete) => requete.get(), fiches.map((f) => f.id))).size > 1) {
+        throw new Saut('liaisons Oxygen de comptes différents depuis le rapport')
+      }
       for (const f of aSupprimer) {
         // `delete()` ne supprime pas les sous-collections : elles survivraient,
         // invisibles, à leur fiche (purge d'octobre).

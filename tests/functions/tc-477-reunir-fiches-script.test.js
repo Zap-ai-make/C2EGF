@@ -228,6 +228,21 @@ describe('TC-477 — la fusion', () => {
     expect(fusion).toEqual([expect.objectContaining({ gardeeId: 'f1', supprimees: ['f2'], copie: copies[0] })])
   }, 180_000)
 
+  // Revue de sécurité automatique : le blocage des comptes Oxygen différents
+  // n'était vu qu'au rapport. Une liaison créée depuis aurait laissé un compte
+  // voir l'activité future des SIM d'un autre.
+  it('[TC-477-17] une liaison d’un autre compte Oxygen créée depuis le rapport : le groupe n’est pas fusionné', async () => {
+    const r = rapport()
+    valider(r.dossier, 'f1')
+    await db.doc(`${COLLECTION_LIAISONS}/l2`).set({ clientId: 'f2', compteOxygen: 'cpt-2', finLe: null })
+    const { code, sortie } = fusionner(r.dossier)
+    expect(code, sortie).toBe(0)
+    expect(sortie).toMatch(/Fusionnés : 0/)
+    expect(sortie).toMatch(/liaisons Oxygen de comptes différents/)
+    expect((await lireFiche('f2')).exists).toBe(true)
+    expect(await compter('journalSims')).toBe(0)
+  }, 180_000)
+
   // ⚠ Ces deux cas nomment la production sans rien pouvoir y faire : aucun
   //   identifiant, l'émulateur de test dans l'environnement, et le refus tombe
   //   avant toute lecture.
