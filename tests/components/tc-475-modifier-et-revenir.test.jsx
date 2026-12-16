@@ -53,4 +53,39 @@ describe('TC-475 — modifier une fiche, puis revenir', () => {
     const revenue = screen.getAllByRole('row').find((r) => r.textContent.includes('KONÉ'))
     await waitFor(() => expect(within(revenue).getByRole('button', { name: 'Détails' })).toHaveFocus())
   })
+
+  // Relecture du lot E4, mineur 1. Venue d'une SIM, la page est déjà centrée
+  // sur elle : le focus de la section ne doit pas la ramener en haut. Venue de
+  // la fiche, le focus garde son défilement ordinaire vers le formulaire.
+  const ouvrir = async (bouton) => {
+    const ligne = screen.getAllByRole('row').find((r) => r.textContent.includes('KONÉ'))
+    fireEvent.click(within(ligne).getByRole('button', { name: 'Détails' }))
+    fireEvent.click(await screen.findByRole('button', { name: bouton }))
+    const edition = await screen.findByRole('region', { name: 'Modifier la fiche' })
+    await waitFor(() => expect(edition).toHaveFocus())
+    return edition
+  }
+  const appelsSur = (focus, element) => focus.mock.calls.filter((_, i) => focus.mock.contexts[i] === element)
+
+  it('[TC-475-02] « Modifier » sur une SIM : le focus de la section ne défait pas le défilement vers la SIM', async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    try {
+      monter()
+      const edition = await ouvrir(/^Modifier la SIM/)
+      expect(appelsSur(focus, edition)).toEqual([[{ preventScroll: true }]])
+    } finally {
+      focus.mockRestore()
+    }
+  })
+
+  it('[TC-475-03] « Modifier la fiche » : la section vient à l’écran comme d’ordinaire', async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    try {
+      monter()
+      const edition = await ouvrir('Modifier la fiche')
+      expect(appelsSur(focus, edition)).toEqual([[{ preventScroll: false }]])
+    } finally {
+      focus.mockRestore()
+    }
+  })
 })

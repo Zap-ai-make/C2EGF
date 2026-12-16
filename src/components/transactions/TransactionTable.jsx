@@ -481,12 +481,13 @@ const TransactionTable = memo(function TransactionTable() {
   const reponsesQuiPartent = useRef(new Set())
   // La ligne répondue part : le focus, s'il y était, revient au tableau au lieu
   // de tomber sur la page (audit du 14 décembre, UI-09, M-9). Jamais pris à
-  // une caissière qui tape ailleurs.
+  // une caissière qui tape ailleurs. Sans défilement : le tableau dépasse la
+  // fenêtre, et un focus ordinaire alignerait son haut (relecture du lot E4).
   const tableauRef = useRef(null)
   const rendreLeFocusAuTableau = () => {
     const tableau = tableauRef.current
     const actif = document.activeElement
-    if (tableau && (!actif || actif === document.body || tableau.contains(actif))) tableau.focus()
+    if (tableau && (!actif || actif === document.body || tableau.contains(actif))) tableau.focus({ preventScroll: true })
   }
   const repondreDemande = useCallback(async (demande, geste) => {
     if (reponsesQuiPartent.current.has(demande.id)) return
