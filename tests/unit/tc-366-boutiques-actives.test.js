@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * TC-366 — les boutiques actives, lues une fois par session (lot A4a,
  * docs/rester-dans-le-quota-gratuit.md §A4).

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from 'vitest'
 import { initializeApp } from 'firebase/app'
 import { AgentPlatformBackend, getAI, getGenerativeModel } from 'firebase/ai'

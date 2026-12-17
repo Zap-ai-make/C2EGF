@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { analyserMarkdown, texteEnCoursDEcriture } from '../../src/lib/ia/markdown.js'
 import { pasDEcriture } from '../../src/components/assistant/useTexteProgressif.js'

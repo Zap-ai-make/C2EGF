@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * TC-012 — useTodayTransactions : filtrage statut 'Annulée'
  *

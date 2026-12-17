@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * TC-011A -- Caracterisation du hook useAllTransactions
  *

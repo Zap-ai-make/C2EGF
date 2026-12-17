@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * TC-021 — AuthContext : suppression de l'écriture redondante de lastLogin dans signin()
  *

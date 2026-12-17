@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * TC-025 — Authentification multi-rôles V2
  *

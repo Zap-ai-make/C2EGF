@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * TC-065 — useClientsFilter : recherche élargie + null-safety.
  *
