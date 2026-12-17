@@ -5,7 +5,7 @@ import { vi } from 'vitest'
 //   simulation, chaque test qui saisit un client appellerait `listClientHistory`
 //   — et le `.env` du dossier principal vise la production. Un test qui veut
 //   des crédits pilote ce `vi.fn` (`vi.mocked(chargerCreditsReseau)`).
-//   Chargé par les deux groupes, avec ou sans navigateur (TC-500).
+//   Chargé par les deux groupes, avec ou sans navigateur (TC-502).
 vi.mock('../src/services/creditsReseauService.js', () => ({
   chargerCreditsReseau: vi.fn(async () => ({ credits: [], total: 0 })),
 }))

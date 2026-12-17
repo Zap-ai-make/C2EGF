@@ -49,7 +49,12 @@ Les 34 fichiers de `tests/unit` qui ont besoin du navigateur : les 25 `.jsx`, et
 
 1. `vitest.config.js` : deux projets Vitest, « calcul » (`tests/unit/**/*.test.js`,
    environnement `node`) et « écrans » (`tests/unit/**/*.test.jsx`, `tests/components/**`,
-   `tests/integration/**`, environnement `jsdom`). Plugin React et `setupFiles` communs.
+   `tests/integration/**`, environnement `jsdom`). Plugin React commun ; chaque projet a
+   sa liste de fichiers de préparation (point 2).
+   ⚠ Un module qui teste `typeof window` ou `typeof document` (`src/lib/ia/conversations.js`,
+   `src/config/appCheck.js`, `src/utils/cacheManager.js`) prend en node sa branche « hors
+   navigateur » SANS erreur : son test porte `// @vitest-environment jsdom`, même s'il
+   passe sans (relecture finale, I-2).
    Les commandes `npm run test:unit`, `test:components`, `test:commands`,
    `quality:check` ne changent pas.
 2. La préparation des tests, en trois fichiers (changé à la construction, voir
@@ -70,7 +75,7 @@ Les 34 fichiers de `tests/unit` qui ont besoin du navigateur : les 25 `.jsx`, et
 ## Résultats de la construction (2026-12-17)
 
 - **Groupe calcul** : `tests/unit` en 164 à 186 s au lieu de 408 s, 184 fichiers et
-  3 792 tests verts (TC-500 compris).
+  3 792 tests verts (TC-502 compris).
 - **Préparation** : un seul `setup.js` qui chargeait jest-dom et Testing Library en
   différé faisait échouer TC-456-28 dans la suite d'écran complète (2 fois sur 2 ;
   103/103 avec l'ancien setup). Le test déclenche le point du téléphone juste après

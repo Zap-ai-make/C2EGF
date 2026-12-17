@@ -18,6 +18,9 @@ TESTER     : npm run test:unit && npm run test:components
              Pendant le travail : npx vitest related <fichiers modifiés> --run.
              Jamais deux suites complètes en même temps sur le PC : les workers
              ne démarrent plus (0xC000026B) et des fichiers sautent en silence.
+             Les .js de tests/unit tournent sans navigateur : celui qui en a besoin,
+             ou qui teste un module gardé par `typeof window`, commence par
+             `// @vitest-environment jsdom` (voir vitest.config.js).
 PARTICULARITÉS :
   • Ce dépôt est une INSTANCE du produit standard « AKAYIS CRM ». Il en a été
     copié sans historique git : aucun lien avec le dépôt d'origine. Il a son

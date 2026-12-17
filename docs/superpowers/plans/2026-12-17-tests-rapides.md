@@ -22,10 +22,10 @@
 ## Review Focus
 
 1. Un nouveau test `.js` de `tests/unit` qui a besoin du navigateur doit échouer bruyamment (« document/window is not defined »), jamais passer à vide — vérifié en Tâche 1, étape 7.
-2. Le verrou anti-production actif dans les deux environnements — tc-500 (Tâche 1).
+2. Le verrou anti-production actif dans les deux environnements — tc-502 (Tâche 1).
 3. `npm run test:commands` (un seul fichier passé en argument) et `vitest run … tests/unit` (filtre par dossier) retrouvent bien les fichiers des deux projets — comptes vérifiés en Tâche 1.
 4. `npx vitest related <fichier> --run` fonctionne avec les projets — vérifié en Tâche 3.
-5. Les matchers jest-dom (`toBeInTheDocument`) toujours disponibles côté écrans après le chargement conditionnel — tc-500 navigateur (Tâche 1).
+5. Les matchers jest-dom (`toBeInTheDocument`) toujours disponibles côté écrans après le chargement conditionnel — tc-502 navigateur (Tâche 1).
 
 ---
 
@@ -34,24 +34,24 @@
 **Files :**
 - Modify : `vitest.config.js`, `tests/setup.js`
 - Modify (ligne `// @vitest-environment jsdom` en tête, rien d'autre) : `tests/unit/dashboardData.test.js`, `tc-021-auth-lastlogin`, `tc-025-auth-multi-role`, `tc-065-clients-filter`, `tc-313-ia-conversations-et-texte`, `tc-323-ia-memoire-rangee`, `tc-366-boutiques-actives`, `tc-496-credits-reseau-pur`, `useTodayTransactions` (tous en `.test.js`)
-- Create : `tests/unit/tc-500-verrou-production.test.js`, `tests/unit/tc-500-verrou-production-navigateur.test.jsx`
+- Create : `tests/unit/tc-502-verrou-production.test.js`, `tests/unit/tc-502-verrou-production-navigateur.test.jsx`
 
 **Interfaces :**
 - Produces : projets nommés `calcul` et `ecrans` (Tâche 2 modifie `ecrans`).
 
-- [ ] **Étape 1 : écrire tc-500**
+- [ ] **Étape 1 : écrire tc-502**
 
-`tc-500-verrou-production.test.js` :
+`tc-502-verrou-production.test.js` :
 - `VP-01` : `expect(typeof document).toBe('undefined')` (ce fichier tourne dans le groupe rapide).
 - `VP-02` : `import { chargerCreditsReseau } from '../../src/services/creditsReseauService.js'` → `expect(vi.isMockFunction(chargerCreditsReseau)).toBe(true)` et `await chargerCreditsReseau('x')` rend `{ credits: [], total: 0 }`.
 
-`tc-500-verrou-production-navigateur.test.jsx` :
+`tc-502-verrou-production-navigateur.test.jsx` :
 - `VP-03` : `typeof document` vaut `'object'` et `vi.isMockFunction(chargerCreditsReseau)` vaut `true`.
 - `VP-04` : `document.body` → `toBeInTheDocument()` (jest-dom chargé).
 
 - [ ] **Étape 2 : les lancer — RED attendu**
 
-Run : `npx vitest run --config vitest.config.js tests/unit/tc-500-verrou-production.test.js tests/unit/tc-500-verrou-production-navigateur.test.jsx`
+Run : `npx vitest run --config vitest.config.js tests/unit/tc-502-verrou-production.test.js tests/unit/tc-502-verrou-production-navigateur.test.jsx`
 Expected : VP-01 FAIL (`expected 'object' to be 'undefined'`) ; VP-02, VP-03, VP-04 PASS (caractérisation de l'existant).
 
 - [ ] **Étape 3 : `vitest.config.js`**

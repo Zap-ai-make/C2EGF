@@ -5,6 +5,9 @@ import react from '@vitejs/plugin-react'
 // sans navigateur — créer jsdom pour chaque fichier coûtait les trois quarts du
 // temps. Un `.js` qui a besoin du navigateur le dit en tête :
 // `// @vitest-environment jsdom`. Les `.jsx` sont des écrans.
+// ⚠ Un module qui teste `typeof window/document` (conversations, appCheck,
+//   cacheManager) prend en node sa branche « hors navigateur » SANS erreur : son
+//   test porte l'annotation jsdom, même s'il passe sans.
 export default defineConfig({
   plugins: [react()],
   test: {
