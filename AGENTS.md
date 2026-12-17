@@ -15,6 +15,9 @@ STACK      : React 19 + Vite + Tailwind CSS v4 + Firebase (Auth, Firestore,
 LANCER     : npm install && npm run dev
 TESTER     : npm run test:unit && npm run test:components
              (émulateurs : test:firestore, test:integration, test:functions)
+             Pendant le travail : npx vitest related <fichiers modifiés> --run.
+             Jamais deux suites complètes en même temps sur le PC : les workers
+             ne démarrent plus (0xC000026B) et des fichiers sautent en silence.
 PARTICULARITÉS :
   • Ce dépôt est une INSTANCE du produit standard « AKAYIS CRM ». Il en a été
     copié sans historique git : aucun lien avec le dépôt d'origine. Il a son
