@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTransactions } from '../../context/transactions.jsx'
 import { useTheme } from '../../context/ThemeContext.jsx'
 import { getClientName, nomDeLigne, libelleDeLigne, formatTransactionDateTime, tonStatut } from '../../utils/helpers.js'
@@ -15,7 +15,9 @@ import { STORE_HISTORY_CONFIG } from '../../constants/storeWorkspace.js'
 import { TYPE_RAVITAILLEMENT, TYPE_RETOUR } from '../../utils/ravitaillement.js'
 import { consequenceAnnulation, estRembSiege } from '../../utils/rembSiege.js'
 import { consequenceAnnulationTransfert, estTransfertArgent } from '../../utils/transfertArgent.js'
-import { regrouperParClientEtType } from '../../utils/regroupement.js'
+import { libelleDuGroupe, regrouperParClientEtType } from '../../utils/regroupement.js'
+import { bordureCadre, premiereLigneMesurable } from '../../utils/cadreGroupe.js'
+import { BandeauGroupe, EspaceGroupe } from '../ui/CadreGroupe.jsx'
 import { dureeDe, formaterHeure } from '../../utils/attente.js'
 import { detailDuReglement, statutDuReglement } from '../../utils/detailReglement.js'
 import { ChevronRight } from 'lucide-react'
@@ -159,9 +161,13 @@ function HistoriqueTable({ transactions = [], onReopen }) {
   // Les groupes ouverts, par clé. Replié par défaut : c'est tout l'objet du
   // regroupement — on ouvre celui qu'on veut détailler, pas les six autres.
   const [deplies, setDeplies] = useState(() => new Set())
+  // Le groupe qu'on vient d'ouvrir ou de fermer : le focus passe au bouton qui
+  // remplace celui qu'on a cliqué (voir l'effet sous `useWindowedRows`).
+  const focusApresBascule = useRef(null)
   const allTransactions = transactions
 
   const basculer = useCallback((cle) => {
+    focusApresBascule.current = cle
     setDeplies((precedent) => {
       const suivant = new Set(precedent)
       if (suivant.has(cle)) suivant.delete(cle)
@@ -181,14 +187,20 @@ function HistoriqueTable({ transactions = [], onReopen }) {
    */
   const rangees = useMemo(() => regrouperParClientEtType(allTransactions), [allTransactions])
 
+  // Ouvert, un groupe est un CADRE (spec 2026-12-17) : un espace, son bandeau,
+  // ses lignes encadrées jusqu'à la dernière (`fin`), un espace. Chaque morceau
+  // est une rangée : le fenêtrage les compte toutes.
   const lignesAffichees = useMemo(() => {
     const sortie = []
     for (const rangee of rangees) {
       if (rangee.seule) { sortie.push({ seule: rangee.seule }); continue }
-      sortie.push({ entete: rangee.groupe })
-      if (deplies.has(rangee.groupe.cle)) {
-        for (const ligne of rangee.groupe.lignes) sortie.push({ seule: ligne, enfant: true })
-      }
+      const { groupe } = rangee
+      if (!deplies.has(groupe.cle)) { sortie.push({ entete: groupe }); continue }
+      sortie.push({ espace: `avant-${groupe.cle}` }, { bandeau: groupe })
+      groupe.lignes.forEach((ligne, index) => {
+        sortie.push({ seule: ligne, enfant: true, fin: index === groupe.lignes.length - 1 })
+      })
+      sortie.push({ espace: `apres-${groupe.cle}` })
     }
     return sortie
   }, [rangees, deplies])
@@ -246,6 +258,34 @@ function HistoriqueTable({ transactions = [], onReopen }) {
 
   const { containerRef, rowRef, onScroll, startIndex, endIndex, topPad, bottomPad } =
     useWindowedRows({ itemCount: lignesAffichees.length, defaultRowHeight: DEFAULT_ROW_HEIGHT })
+
+  // Après une bascule, le focus va au bouton qui remplace celui qu'on a cliqué
+  // — seulement s'il était dans le tableau ou nulle part, jamais pris ailleurs.
+  // Sans défilement : le tableau peut dépasser la fenêtre.
+  useEffect(() => {
+    const cle = focusApresBascule.current
+    focusApresBascule.current = null
+    const tableau = containerRef.current
+    if (!cle || !tableau) return
+    const actif = document.activeElement
+    if (actif && actif !== document.body && !tableau.contains(actif)) return
+    const bouton = [...tableau.querySelectorAll('[data-testid^="basculer-"]')]
+      .find((element) => element.dataset.testid === `basculer-${cle}`)
+    bouton?.focus({ preventScroll: true })
+  }, [deplies, containerRef])
+
+  /** Le groupe ouvert : son bandeau, en haut du cadre. Sans badge ici. */
+  const renderBandeau = (groupe) => (
+    <BandeauGroupe
+      key={`bandeau-${groupe.cle}`}
+      cle={groupe.cle}
+      colSpan={headers.length}
+      nom={getClientName(groupe.client)}
+      libelle={libelleDuGroupe(groupe.type, groupe.lignes.length)}
+      total={groupe.total}
+      onMasquer={() => basculer(groupe.cle)}
+    />
+  )
 
   /**
    * L'en-tête d'un groupe : le client, le type, et le TOTAL — la réponse à la
@@ -315,25 +355,27 @@ function HistoriqueTable({ transactions = [], onReopen }) {
   }
 
   // Une seule définition du markup de ligne, partagée par les deux branches.
-  const renderRow = (transaction, index, ref, enfant = false) => {
+  const renderRow = (transaction, index, ref, enfant = false, fin = false) => {
     const styles = getTransactionStyles(transaction.type)
     const duree = dureeDe(transaction)
     // Réglée en plusieurs moyens : chaque montant avec le sien, et son code.
     const detail = detailDuReglement(transaction)
     const codesDansLeDetail = Boolean(detail?.tranches.some((t) => t.codes.length))
+    // Dans le cadre d'un groupe ouvert, chaque cellule porte son bout de bordure.
+    const cadre = (bords = {}) => (enfant ? ` ${bordureCadre({ ...bords, fin })}` : '')
     return (
       <tr
         ref={ref}
         key={transaction.id || `${transaction.clientId || 'transaction'}-${transaction.date || index}-${index}`}
-        className={`border-b border-line/60 transition-colors hover:bg-brand-50/60 ${
-          enfant ? 'bg-brand-50/30' : ''
-        }`}
+        className="border-b border-line/60 transition-colors hover:bg-brand-50/60"
         data-testid={enfant ? 'ligne-de-groupe' : undefined}
+        data-cadre={enfant ? (fin ? 'fin' : 'milieu') : undefined}
       >
-        <td className={`whitespace-nowrap px-4 py-3 text-base ${enfant ? 'border-l-4 border-l-brand-200 pl-6' : ''}`}>
+        <td className={`whitespace-nowrap px-4 py-3 text-base${cadre({ premiere: true })}`}>
           {formatTransactionDateTime(transaction)}
         </td>
-        <td className="whitespace-nowrap px-4 py-3 text-base">
+        {/* Dans le cadre, le nom est déjà au bandeau : il s'efface. */}
+        <td className={`whitespace-nowrap px-4 py-3 text-base${enfant ? ' text-ink-muted' : ''}${cadre()}`}>
           {estLigneDealer(transaction.type) ? (
             <span className="flex flex-col leading-tight" data-testid="expediteur-ligne">
               <span>{transaction.expediteur || 'Sans expéditeur'}</span>
@@ -341,7 +383,7 @@ function HistoriqueTable({ transactions = [], onReopen }) {
             </span>
           ) : nomDeLigne(transaction)}
         </td>
-        <td className={`whitespace-nowrap px-4 py-3 text-base font-medium ${styles.textColor}`}>
+        <td className={`whitespace-nowrap px-4 py-3 text-base font-medium ${styles.textColor}${cadre()}`}>
           {libelleDeLigne(transaction) || '-'}
           {(estLigneDealer(transaction.type) || estRembSiege(transaction) || estTransfertArgent(transaction)) && libelleReserve(transaction.balanceType) && (
             <span className="ml-1 text-xs font-normal text-ink-muted">
@@ -349,7 +391,7 @@ function HistoriqueTable({ transactions = [], onReopen }) {
             </span>
           )}
         </td>
-        <td className="whitespace-nowrap px-4 py-3 text-base">
+        <td className={`whitespace-nowrap px-4 py-3 text-base${cadre()}`}>
           {(estTransfertArgent(transaction) ? transaction.codeTransfert : transaction.code) || '-'}
           {/* La DESTINATION du règlement, quand l'argent est parti sur un
               compte agent au lieu d'être remis en main propre. Deux lignes
@@ -368,11 +410,11 @@ function HistoriqueTable({ transactions = [], onReopen }) {
             </span>
           )}
         </td>
-        <td className={`whitespace-nowrap px-4 py-3 text-right text-base font-medium tabular-nums ${styles.textColor}`}>
+        <td className={`whitespace-nowrap px-4 py-3 text-right text-base font-medium tabular-nums ${styles.textColor}${cadre()}`}>
           {transaction.montant ? `${signeMouvement(transaction.type)}${(Number(transaction.montant) || 0).toLocaleString('fr-FR')} FCFA` :
            transaction.amount ? `${transaction.amount} FCFA` : '-'}
         </td>
-        <td className="whitespace-nowrap px-4 py-3 text-base">
+        <td className={`whitespace-nowrap px-4 py-3 text-base${cadre()}`}>
           <StatusBadge
             status={tonStatut(transaction.statut)}
             label={statutDuReglement(transaction.statut, detail) || 'Validée'}
@@ -397,7 +439,7 @@ function HistoriqueTable({ transactions = [], onReopen }) {
             d'un geste : elle n'est jamais passée par les non terminées, donc
             aucun chronomètre n'a tourné — et un « 00:00:00 » ferait lire une
             mesure là où il n'y a rien à mesurer. */}
-        <td className="whitespace-nowrap px-4 py-3 text-base">
+        <td className={`whitespace-nowrap px-4 py-3 text-base${cadre()}`}>
           {duree ? (
             <span className="flex flex-col leading-tight" data-testid="duree-transaction">
               <span className="font-mono text-sm font-semibold tabular-nums text-ink">{duree.texte}</span>
@@ -411,15 +453,15 @@ function HistoriqueTable({ transactions = [], onReopen }) {
         </td>
         {COLONNES_OPERATEUR && (
           <>
-            <td className="whitespace-nowrap px-4 py-3 text-base">
+            <td className={`whitespace-nowrap px-4 py-3 text-base${cadre()}`}>
               {transaction.operatorName || transaction.userName || '-'}
             </td>
-            <td className="whitespace-nowrap px-4 py-3 text-base">
+            <td className={`whitespace-nowrap px-4 py-3 text-base${cadre()}`}>
               {transaction.operatorEmail || transaction.userEmail || '-'}
             </td>
           </>
         )}
-        <td className="whitespace-nowrap px-4 py-3">
+        <td className={`whitespace-nowrap px-4 py-3${cadre({ derniere: true })}`}>
           <div className="flex items-center justify-end gap-2">
             {/* Un ravitaillement NE SE DÉFAIT PAS d'ici, et ce n'est pas une
                 restriction de confort : le défaire laisserait ses retours
@@ -496,6 +538,7 @@ function HistoriqueTable({ transactions = [], onReopen }) {
   const visibleRows = isVirtualized
     ? lignesAffichees.slice(startIndex, endIndex)
     : lignesAffichees
+  const indexMesure = premiereLigneMesurable(visibleRows)
 
   if (allTransactions.length === 0) {
     return (
@@ -543,10 +586,14 @@ function HistoriqueTable({ transactions = [], onReopen }) {
                   </tr>
                 )}
                 {visibleRows.map((item, i) => {
-                  const ref = isVirtualized && i === 0 ? rowRef : undefined
+                  // La hauteur se mesure sur une VRAIE ligne, jamais sur l'espace
+                  // ni le bandeau d'un cadre (utils/cadreGroupe.js).
+                  const ref = isVirtualized && i === indexMesure ? rowRef : undefined
+                  if (item.espace) return <EspaceGroupe key={item.espace} colSpan={headers.length} />
+                  if (item.bandeau) return renderBandeau(item.bandeau)
                   return item.entete
-                    ? renderGroupe(item.entete, ref)
-                    : renderRow(item.seule, startIndex + i, ref, item.enfant)
+                    ? renderGroupe(item.entete)
+                    : renderRow(item.seule, startIndex + i, ref, item.enfant, item.fin)
                 })}
                 {isVirtualized && bottomPad > 0 && (
                   <tr aria-hidden="true">
