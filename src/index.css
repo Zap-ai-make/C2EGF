@@ -96,6 +96,13 @@
     from { opacity: 0; transform: translateX(-24px); }
     to { opacity: 1; transform: translateX(0); }
   }
+  /* Le bandeau d'un groupe qu'on ouvre (spec 2026-12-17) : un court fondu, pour
+     que l'œil voie ce qui vient d'apparaître. Il part d'une teinte déjà
+     visible : rien n'est caché en attendant l'animation. */
+  --animate-cadre-apparait: cadre-apparait 200ms ease-out;
+  @keyframes cadre-apparait {
+    from { opacity: 0.35; }
+  }
 
   /* ── Signaux ───────────────────────────────────────────────────────────── */
   /* `success` partage aujourd'hui la teinte de `inflow`, et ce n'est pas un

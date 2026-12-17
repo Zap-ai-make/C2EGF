@@ -28,7 +28,10 @@ import { MONTANT_MINIMUM_REGLEMENT, montantProposeDuReglement, verifierMontantRe
 import { prefereMouvementReduit } from '../../hooks/useReducedMotion.js'
 import { natureEnAttente, sommesEnAttente } from '../../utils/caisse.js'
 import { attenteDe, instantDeDepart } from '../../utils/attente.js'
-import { regrouperParClientEtType } from '../../utils/regroupement.js'
+import { libelleDuGroupe, regrouperParClientEtType } from '../../utils/regroupement.js'
+import { bordureCadre } from '../../utils/cadreGroupe.js'
+import { BandeauGroupe, EspaceGroupe } from '../ui/CadreGroupe.jsx'
+import BadgeCaisse from './BadgeCaisse.jsx'
 import { placerMenu } from '../../utils/placementMenu.js'
 import { ChevronRight } from 'lucide-react'
 import { useEnvois } from '../../context/envoisContexte.js'
@@ -274,8 +277,13 @@ const TransactionTable = memo(function TransactionTable() {
    * mecanique existante continue de fonctionner sans y toucher.
    */
   const [groupesDeplies, setGroupesDeplies] = useState(() => new Set())
+  // Le groupe qu'on vient d'ouvrir ou de fermer : son bouton a disparu (la
+  // ligne « Voir les N » cède la place au bandeau, et l'inverse), le focus
+  // passe à celui qui le remplace. Voir l'effet sous `tableauRef`.
+  const focusApresBascule = useRef(null)
 
   const basculerGroupe = useCallback((cle) => {
+    focusApresBascule.current = cle
     setGroupesDeplies((precedent) => {
       const suivant = new Set(precedent)
       if (suivant.has(cle)) suivant.delete(cle)
@@ -289,14 +297,19 @@ const TransactionTable = memo(function TransactionTable() {
     [lignesDuFiltre],
   )
 
+  // Ouvert, un groupe est un CADRE (spec 2026-12-17) : un espace, son bandeau,
+  // ses lignes encadrées jusqu'à la dernière (`fin`), un espace.
   const lignesAffichees = useMemo(() => {
     const sortie = []
     for (const rangee of rangees) {
       if (rangee.seule) { sortie.push({ seule: rangee.seule }); continue }
-      sortie.push({ entete: rangee.groupe })
-      if (groupesDeplies.has(rangee.groupe.cle)) {
-        for (const ligne of rangee.groupe.lignes) sortie.push({ seule: ligne, enfant: true })
-      }
+      const { groupe } = rangee
+      if (!groupesDeplies.has(groupe.cle)) { sortie.push({ entete: groupe }); continue }
+      sortie.push({ espace: `avant-${groupe.cle}` }, { bandeau: groupe })
+      groupe.lignes.forEach((ligne, index) => {
+        sortie.push({ seule: ligne, enfant: true, fin: index === groupe.lignes.length - 1 })
+      })
+      sortie.push({ espace: `apres-${groupe.cle}` })
     }
     return sortie
   }, [rangees, groupesDeplies])
@@ -484,6 +497,20 @@ const TransactionTable = memo(function TransactionTable() {
   // une caissière qui tape ailleurs. Sans défilement : le tableau dépasse la
   // fenêtre, et un focus ordinaire alignerait son haut (relecture du lot E4).
   const tableauRef = useRef(null)
+  // Après une bascule, le focus va au bouton qui remplace celui qu'on a cliqué
+  // — seulement s'il était dans le tableau ou nulle part, jamais pris à une
+  // caissière qui tape ailleurs. Sans défilement, comme plus bas.
+  useEffect(() => {
+    const cle = focusApresBascule.current
+    focusApresBascule.current = null
+    const tableau = tableauRef.current
+    if (!cle || !tableau) return
+    const actif = document.activeElement
+    if (actif && actif !== document.body && !tableau.contains(actif)) return
+    const bouton = [...tableau.querySelectorAll('[data-testid^="basculer-"]')]
+      .find((element) => element.dataset.testid === `basculer-${cle}`)
+    bouton?.focus({ preventScroll: true })
+  }, [groupesDeplies])
   const rendreLeFocusAuTableau = () => {
     const tableau = tableauRef.current
     const actif = document.activeElement
@@ -605,14 +632,51 @@ const TransactionTable = memo(function TransactionTable() {
    * Le compteur d'attente, lui, montre la PLUS LONGUE du groupe : c'est elle
    * qui decide si la rangee doit s'allumer.
    */
+  const plusLongueAttente = (groupe) => {
+    const attentes = groupe.lignes.map((ligne) => attenteDe(ligne, maintenant)).filter(Boolean)
+    return attentes.length
+      ? attentes.reduce((pire, courante) => (courante.ms > pire.ms ? courante : pire))
+      : null
+  }
+
+  /**
+   * Le groupe ouvert : son bandeau, en haut du cadre. Il garde le compteur de
+   * la plus longue attente — ouvert ou fermé, la rangée dit depuis quand le
+   * client attend.
+   */
+  const renderBandeau = (groupe) => {
+    const plusLongue = plusLongueAttente(groupe)
+    return (
+      <BandeauGroupe
+        key={`bandeau-${groupe.cle}`}
+        cle={groupe.cle}
+        colSpan={6}
+        nom={getClientName(groupe.client)}
+        libelle={libelleDuGroupe(groupe.type, groupe.lignes.length, { nonTerminees: true })}
+        total={groupe.total}
+        attente={plusLongue && (
+          <span
+            className={`inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[11px] font-bold leading-none tabular-nums ${
+              plusLongue.enRetard
+                ? 'border-warn bg-warn text-white'
+                : 'border-line bg-surface text-ink-muted'
+            }`}
+            data-testid={`attente-groupe-${groupe.cle}`}
+          >
+            {plusLongue.texte}
+          </span>
+        )}
+        badge={<BadgeCaisse transaction={groupe.lignes[0]} surFonce />}
+        onMasquer={() => basculerGroupe(groupe.cle)}
+      />
+    )
+  }
+
   const renderEnteteGroupe = (groupe) => {
     const styles = getTransactionStyles(groupe.type)
     const ouvert = groupesDeplies.has(groupe.cle)
     const nombre = groupe.lignes.length
-    const attentes = groupe.lignes.map((ligne) => attenteDe(ligne, maintenant)).filter(Boolean)
-    const plusLongue = attentes.length
-      ? attentes.reduce((pire, courante) => (courante.ms > pire.ms ? courante : pire))
-      : null
+    const plusLongue = plusLongueAttente(groupe)
 
     return (
       <tr
@@ -643,6 +707,7 @@ const TransactionTable = memo(function TransactionTable() {
         <td className={`px-4 py-3 text-base font-medium ${styles.textColor}`}>
           {groupe.type}
           <span className="ml-1 text-xs font-normal text-ink-muted">× {nombre}</span>
+          <BadgeCaisse transaction={groupe.lignes[0]} />
         </td>
         <td className="px-4 py-3 text-base text-ink-muted">—</td>
         <td className={`px-4 py-3 text-right text-base font-bold tabular-nums ${styles.textColor}`}>
@@ -670,10 +735,14 @@ const TransactionTable = memo(function TransactionTable() {
   }
 
   const renderLigne = (item) => {
+    if (item.espace) return <EspaceGroupe key={item.espace} colSpan={6} />
+    if (item.bandeau) return renderBandeau(item.bandeau)
     if (item.entete) return renderEnteteGroupe(item.entete)
 
     const transaction = item.seule
     const enfant = item.enfant === true
+    // Dans le cadre d'un groupe ouvert, chaque cellule porte son bout de bordure.
+    const cadre = (bords = {}) => (enfant ? ` ${bordureCadre({ ...bords, fin: item.fin })}` : '')
     const actions = getActionButtons(transaction)
     const styles = getTransactionStyles(transaction.type)
     const isProcessingTransaction = [...processingActions].some(key => key.startsWith(`${transaction.id}-`))
@@ -689,10 +758,9 @@ const TransactionTable = memo(function TransactionTable() {
           attente?.enRetard ? 'bg-warn-soft' : ''
         }`}
         data-testid={enfant ? 'ligne-de-groupe' : undefined}
+        data-cadre={enfant ? (item.fin ? 'fin' : 'milieu') : undefined}
       >
-        <td className={`relative px-4 pb-3 pt-7 text-base ${
-          enfant ? 'border-l-4 border-l-brand-200 pl-6' : ''
-        }`}>
+        <td className={`relative px-4 pb-3 pt-7 text-base${cadre({ premiere: true })}`}>
           {/* LE COMPTEUR EST UNE PASTILLE, PAS UNE COLONNE.
               Il ne décrit pas la transaction — il décrit ce qui
               lui arrive pendant qu'on la regarde. Une septième
@@ -715,16 +783,18 @@ const TransactionTable = memo(function TransactionTable() {
           {formatTransactionDateTime(transaction)}
           <EtatEnvoi envoi={transaction.envoi} />
         </td>
-        <td className="px-4 py-3 text-base font-medium">
+        {/* Dans le cadre, le nom est déjà au bandeau : il s'efface. */}
+        <td className={`px-4 py-3 text-base font-medium${enfant ? ' text-ink-muted' : ''}${cadre()}`}>
           {nomDeLigne(transaction)}
         </td>
-        <td className={`px-4 py-3 text-base font-medium ${styles.textColor}`}>
+        <td className={`px-4 py-3 text-base font-medium ${styles.textColor}${cadre()}`}>
           {libelleDeLigne(transaction)}
+          <BadgeCaisse transaction={transaction} />
         </td>
-        <td className="px-4 py-3 text-base">
+        <td className={`px-4 py-3 text-base${cadre()}`}>
           {(estTransfertArgent(transaction) ? transaction.codeTransfert : transaction.code) || '-'}
         </td>
-        <td className={`px-4 py-3 text-right text-base font-medium tabular-nums ${styles.textColor}`}>
+        <td className={`px-4 py-3 text-right text-base font-medium tabular-nums ${styles.textColor}${cadre()}`}>
           <span>{(Number(transaction.montant) || 0).toLocaleString('fr-FR')} FCFA</span>
           {transaction.settlementStatus === 'partial' && transaction.remainingAmount != null && (
             <div className="mt-0.5 text-xs font-normal tabular-nums text-warn">
@@ -757,7 +827,7 @@ const TransactionTable = memo(function TransactionTable() {
           )}
           <ReglementsEnAttente reglements={transaction.reglementsEnAttente} onRetirer={retirerEnvoi} />
         </td>
-        <td className="px-4 py-3 text-base">
+        <td className={`px-4 py-3 text-base${cadre({ derniere: true })}`}>
           <div className="flex gap-2 justify-center">
             {actions.modifier && (
               <button
