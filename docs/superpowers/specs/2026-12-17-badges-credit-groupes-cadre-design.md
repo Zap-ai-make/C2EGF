@@ -56,8 +56,9 @@ finit (retour de l'utilisateur, captures du 2026-12-17).
    porte le nom, « N dépôts / retraits » (sans « non terminés » : un groupe y
    mêle des statuts), le total, puis « Masquer », sans badge.
 4. **Le libellé du bandeau** suit le type du groupe : « 3 dépôts », « 2
-   retraits », et le type tel quel en minuscules pour les autres (« 2 retours »)
-   ; au singulier ou au pluriel selon le nombre.
+   retraits », et « 2 opérations » pour les autres types groupables
+   (remboursement au siège, transfert d'argent) ; au singulier ou au pluriel
+   selon le nombre, accordé (« non terminés », « non terminées »).
 5. **Dans le cadre**, le nom du client est grisé sur chaque ligne : il est déjà
    dans le bandeau. Les colonnes restent alignées sur le reste du tableau.
 6. **Mouvement.** Le cadre apparaît en un court fondu (≈ 200 ms), sous
@@ -77,6 +78,9 @@ finit (retour de l'utilisateur, captures du 2026-12-17).
 - Garder les repères des tests existants : `basculer-<cle>`, `groupe-<cle>`,
   `ligne-de-groupe`, `aria-expanded`.
 - Accessibilité : « Masquer » reste un vrai bouton avec `aria-expanded`. Le
+  bouton cliqué disparaît (l'en-tête cède la place au bandeau, et l'inverse) :
+  le focus passe au bouton qui le remplace, sans défilement, pour qu'une
+  caissière au clavier ne se retrouve pas en haut de la page. Le
   badge est du texte, pas une couleur seule. Les contrastes passent 4,5:1
   (Crédit ≈ 4,8:1, Créance ≈ 7,7:1, texte blanc sur `brand-500` ≈ 12:1).
 - Hors ligne : rien ne change, tout vient de ce que le poste a déjà.
