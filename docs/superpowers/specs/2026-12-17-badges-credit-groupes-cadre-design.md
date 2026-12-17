@@ -23,7 +23,9 @@ finit (retour de l'utilisateur, captures du 2026-12-17).
   porte le nom, « 3 retraits non terminés », le badge, le total et « Masquer ».
   Les opérations du groupe sont dessous, dans le cadre, avec un espace avant et
   après. Leurs boutons restent les mêmes.
-- La même chose dans l'**historique**, qui a les mêmes groupes « Voir les … ».
+- Le même cadre dans l'**historique**, qui a les mêmes groupes « Voir les … ».
+- **Pas de badge dans l'historique** (2026-12-17) : les badges ne vivent que
+  dans le tableau des non terminées.
 
 ## Approches considérées
 
@@ -46,22 +48,23 @@ finit (retour de l'utilisateur, captures du 2026-12-17).
 2. **Quelles lignes.** Seulement les dépôts et les retraits clients
    (`natureEnAttente` = `depot` ou `retrait`). Rien sur un remboursement au
    siège, un transfert d'argent, un ravitaillement ni une ligne dealer.
-3. **Dans l'historique, seulement les lignes encore non terminées.** Une ligne
-   validée ou annulée n'a pas de badge. L'en-tête d'un groupe porte le badge
-   seulement si **toutes** ses lignes sont non terminées : un total qui mêle
-   validées et non terminées n'est ni un crédit ni une créance.
-4. **Le bandeau** est bleu marine (`brand-500`). Le violet (`agent`) reste
+3. **Le bandeau** est bleu marine (`brand-500`). Le violet (`agent`) reste
    réservé aux demandes et aux remboursements venus d'Oxygen : les deux cadres
-   ne doivent pas se confondre. Dans le bandeau : le compteur d'attente le plus
-   long (dans le tableau des non terminées), le nom, « N dépôts / retraits non
-   terminés », le badge, le total, puis « Masquer ».
+   ne doivent pas se confondre. Dans le tableau des non terminées, le bandeau
+   porte le compteur d'attente le plus long, le nom, « N dépôts / retraits non
+   terminés », le badge, le total, puis « Masquer ». Dans l'historique, il
+   porte le nom, « N dépôts / retraits » (sans « non terminés » : un groupe y
+   mêle des statuts), le total, puis « Masquer », sans badge.
+4. **Le libellé du bandeau** suit le type du groupe : « 3 dépôts », « 2
+   retraits », et le type tel quel en minuscules pour les autres (« 2 retours »)
+   ; au singulier ou au pluriel selon le nombre.
 5. **Dans le cadre**, le nom du client est grisé sur chaque ligne : il est déjà
    dans le bandeau. Les colonnes restent alignées sur le reste du tableau.
 6. **Mouvement.** Le cadre apparaît en un court fondu (≈ 200 ms), sous
    `motion-safe:`. Pas de défilement automatique : le cadre s'ouvre là où la
    caissière vient de cliquer.
-7. **Le cadre fermé** ne change pas : la ligne « Voir les N » reste celle
-   d'aujourd'hui, avec son badge en plus.
+7. **Le groupe fermé** ne change pas : la ligne « Voir les N » reste celle
+   d'aujourd'hui, avec son badge en plus dans le tableau des non terminées.
 
 ## Contraintes
 
@@ -80,6 +83,6 @@ finit (retour de l'utilisateur, captures du 2026-12-17).
 
 ## Laissé au constructeur
 
-Les classes Tailwind exactes, le découpage en composants (un `BadgeCreditCreance`
-partagé par les deux tableaux, un bandeau de groupe partagé si cela reste
-simple), les noms des nouveaux tests et des `data-testid`.
+Les classes Tailwind exactes, le découpage en composants (un bandeau de groupe
+partagé par les deux tableaux si cela reste simple), les noms des nouveaux
+tests et des `data-testid`.
