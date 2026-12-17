@@ -127,4 +127,41 @@ describe('TC-501 — le cadre dans l’historique', () => {
     expect(screen.getByTestId(`groupe-${CLE}`)).toHaveAttribute('data-ouvert', 'true')
     expect(screen.getAllByTestId('ligne-de-groupe')).toHaveLength(2)
   })
+
+  /**
+   * ⚠ LE FENÊTRAGE COMPTE CHAQUE RANGÉE À LA HAUTEUR D'UNE LIGNE (relecture
+   *   finale, point 1). Un espace de 12 px compté pour 49 ferait sauter le
+   *   tableau d'environ 40 px au défilement, deux fois par cadre. Fenêtré,
+   *   le cadre n'a donc pas d'espaces : son bandeau suffit à le détacher.
+   */
+  it('[TC-501-6] fenêtré, le cadre s’ouvre sans espaces', () => {
+    const seules = Array.from({ length: 70 }, (_, i) => tx({
+      id: `seule-${i}`,
+      clientId: `c-${100 + i}`,
+      client: { nom: `Client${i}`, prenom: 'Agent' },
+    }))
+    afficher([...DEUX_DEPOTS, ...seules])
+    fireEvent.click(screen.getByTestId(`basculer-${CLE}`))
+
+    expect(screen.queryAllByTestId('espace-groupe')).toHaveLength(0)
+  })
+
+  /**
+   * Et les espaces ne font pas basculer un historique court dans le
+   * fenêtrage : 60 vraies rangées restent un tableau ordinaire, espaces en
+   * plus.
+   */
+  it('[TC-501-7] les espaces ne comptent pas pour décider du fenêtrage', () => {
+    const seules = Array.from({ length: 57 }, (_, i) => tx({
+      id: `seule-${i}`,
+      clientId: `c-${100 + i}`,
+      client: { nom: `Client${i}`, prenom: 'Agent' },
+    }))
+    afficher([...DEUX_DEPOTS, ...seules])
+    fireEvent.click(screen.getByTestId(`basculer-${CLE}`))
+
+    // 57 seules + bandeau + 2 lignes = 60 rangées : pas de fenêtrage.
+    expect(screen.getAllByTestId('espace-groupe')).toHaveLength(2)
+    expect(screen.getByRole('table').parentElement.className).not.toContain('max-h-[70vh]')
+  })
 })

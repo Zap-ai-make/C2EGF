@@ -188,9 +188,14 @@ function HistoriqueTable({ transactions = [], onReopen }) {
   const rangees = useMemo(() => regrouperParClientEtType(allTransactions), [allTransactions])
 
   // Ouvert, un groupe est un CADRE (spec 2026-12-17) : un espace, son bandeau,
-  // ses lignes encadrées jusqu'à la dernière (`fin`), un espace. Chaque morceau
-  // est une rangée : le fenêtrage les compte toutes.
-  const lignesAffichees = useMemo(() => {
+  // ses lignes encadrées jusqu'à la dernière (`fin`), un espace.
+  //
+  // ⚠ FENÊTRÉ, PAS D'ESPACES. Le fenêtrage compte chaque rangée à la hauteur
+  //   d'une ligne : un espace de 12 px compté pour 49 ferait sauter le tableau
+  //   au défilement. Le bandeau suffit alors à détacher le cadre. Et c'est sur
+  //   les VRAIES rangées qu'on décide du fenêtrage : deux espaces ne font pas
+  //   basculer un historique court.
+  const { lignesAffichees, isVirtualized } = useMemo(() => {
     const sortie = []
     for (const rangee of rangees) {
       if (rangee.seule) { sortie.push({ seule: rangee.seule }); continue }
@@ -202,7 +207,9 @@ function HistoriqueTable({ transactions = [], onReopen }) {
       })
       sortie.push({ espace: `apres-${groupe.cle}` })
     }
-    return sortie
+    const sansEspaces = sortie.filter((item) => !item.espace)
+    const fenetre = sansEspaces.length > VIRTUALIZE_THRESHOLD
+    return { lignesAffichees: fenetre ? sansEspaces : sortie, isVirtualized: fenetre }
   }, [rangees, deplies])
 
   const rouvrir = useCallback(async (transaction) => {
@@ -254,7 +261,6 @@ function HistoriqueTable({ transactions = [], onReopen }) {
   ]
 
   const borderClass = themeClasses.tableBorder
-  const isVirtualized = lignesAffichees.length > VIRTUALIZE_THRESHOLD
 
   const { containerRef, rowRef, onScroll, startIndex, endIndex, topPad, bottomPad } =
     useWindowedRows({ itemCount: lignesAffichees.length, defaultRowHeight: DEFAULT_ROW_HEIGHT })

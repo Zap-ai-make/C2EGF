@@ -73,8 +73,12 @@ finit (retour de l'utilisateur, captures du 2026-12-17).
   ligne mesurée par `rowRef`). Le cadre doit survivre au fenêtrage : chaque
   rangée porte son bout de bordure (haut sur le bandeau, côtés sur les lignes,
   bas sur la dernière) au lieu d'un `<tbody>` qui envelopperait des rangées
-  absentes. L'espace avant et après fait partie de la rangée du bandeau et de
-  la dernière rangée.
+  absentes. L'espace avant et après est une rangée à part, et seulement quand
+  l'historique n'est pas fenêtré : le fenêtrage compte chaque rangée à la
+  hauteur d'une ligne, et un espace de 12 px compté pour 49 ferait sauter le
+  tableau au défilement. Fenêtré, le bandeau suffit à détacher le cadre. Le
+  fenêtrage se décide sur les vraies rangées, espaces exclus (relecture finale
+  du 2026-12-17).
 - Garder les repères des tests existants : `basculer-<cle>`, `groupe-<cle>`,
   `ligne-de-groupe`, `aria-expanded`.
 - Accessibilité : « Masquer » reste un vrai bouton avec `aria-expanded`. Le

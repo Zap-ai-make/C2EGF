@@ -50,7 +50,7 @@ export function BandeauGroupe({ cle, colSpan, nom, libelle, total, attente = nul
 /** L'espace avant et après un cadre : il ne se colle pas aux rangées voisines. */
 export function EspaceGroupe({ colSpan }) {
   return (
-    <tr aria-hidden="true">
+    <tr aria-hidden="true" data-testid="espace-groupe">
       <td colSpan={colSpan} className="h-3 p-0" />
     </tr>
   )
