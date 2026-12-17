@@ -8,7 +8,6 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   test: {
-    setupFiles: ['./tests/setup.js'],
     globals: false,
     projects: [
       {
@@ -16,6 +15,7 @@ export default defineConfig({
         test: {
           name: 'calcul',
           environment: 'node',
+          setupFiles: ['./tests/setup.js', './tests/setup-calcul.js'],
           include: ['tests/unit/**/*.test.js'],
         },
       },
@@ -24,6 +24,7 @@ export default defineConfig({
         test: {
           name: 'ecrans',
           environment: 'jsdom',
+          setupFiles: ['./tests/setup.js', './tests/setup-ecrans.js'],
           include: [
             'tests/unit/**/*.test.jsx',
             'tests/components/**/*.test.js',
