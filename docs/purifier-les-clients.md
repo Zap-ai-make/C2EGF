@@ -415,3 +415,130 @@ et se tromper supprimerait des clés que ce script n'a jamais écrites.
   laissée en place, mauvaise sauvegarde refusée, fichier de numéros redirigé.
 - **Non-régression de l'import de numéros** : même banc, plus l'annulation d'une
   sauvegarde à l'ancienne forme.
+
+---
+
+# Réunir les fiches d'une même personne
+
+> Spec : [2026-12-16-reunir-fiches-personne-design.md](superpowers/specs/2026-12-16-reunir-fiches-personne-design.md).
+> Script : [scripts/reunirFiches.mjs](../scripts/reunirFiches.mjs), logique dans
+> [scripts/lib/reunionFiches.mjs](../scripts/lib/reunionFiches.mjs).
+
+Depuis le 5 décembre, une fiche porte toutes les SIM d'une personne. Les fiches
+d'avant sont restées une par SIM : ce script les réunit.
+
+## La règle
+
+Deux fiches sont la même personne si elles ont **le même numéro d'identité**, ou
+**un numéro personnel en commun** (décision de l'utilisateur, 2026-12-16), de
+proche en proche. Le nom n'entre pas dans la règle.
+
+Un numéro, ou une identité, portés par **5 fiches ou plus sous 3 noms ou plus**
+sont du remplissage (le téléphone de la boutique, un 70000000) : ils ne relient
+personne, et `ecartes.csv` les liste. Une identité de moins de 5 caractères, ou
+« NEANT », n'en est pas une.
+
+## Les commandes
+
+```powershell
+# 1. Le rapport — aucune écriture. Il lit l'annuaire (64 lectures).
+node scripts/reunirFiches.mjs
+
+# 2. Ouvrir backups/reunion-<horodatage>/groupes.csv dans Excel, et écrire « oui »
+#    dans la colonne « valider » de la ligne gardée de chaque groupe à réunir.
+
+# 3. Ce que ferait la fusion — aucune écriture.
+node scripts/reunirFiches.mjs --rapport=backups/reunion-<horodatage>
+
+# 4. La fusion, les quatre verrous.
+$env:AKAYIS_ALLOW_REUNION = "true"
+node scripts/reunirFiches.mjs --rapport=backups/reunion-<horodatage> --execute --allow-production
+
+# Défaire : d'abord l'aperçu, puis l'annulation (mêmes verrous).
+node scripts/reunirFiches.mjs --annuler=backups/reunion-<horodatage>
+node scripts/reunirFiches.mjs --annuler=backups/reunion-<horodatage> --execute --allow-production
+```
+
+Le script demande ensuite de taper le projectId, dans un vrai terminal. Un
+terminal où traîne `FIRESTORE_EMULATOR_HOST` est refusé en production. Le dossier
+`backups/` est ignoré par git : on y trouve des noms, des identités et des
+téléphones. Le terminal, lui, n'affiche aucun nom.
+
+**Avant la première fusion** : `listClientHistory` déployée
+(`docs/deployer-les-functions.md` §24), et tous les postes caisse rechargés.
+
+## Ce que dit le rapport
+
+`groupes.csv` : une ligne par fiche, la **gardée** d'abord. C'est la fiche qui a
+le plus d'opérations (historique et non terminées), la plus ancienne en cas
+d'égalité. Sur sa ligne, les signaux et les blocages du groupe :
+
+| Signal | Ce qu'il faut regarder |
+|---|---|
+| Identités différentes et liaison Oxygen active | en tête de tout : si ce sont deux personnes, le compte Oxygen relié verrait l’activité de l’autre. Signalé, pas bloqué (décision du 16 décembre) |
+| Identités différentes : sans doute deux personnes | toujours en tête : deux pièces sur un même téléphone, c'est souvent une famille |
+| Noms différents | une faute de frappe, ou deux personnes |
+| Consigne dans le nom | « INTERDIT », « PAS DE DEPOT »… à reporter à la main sur la gardée |
+| Plus de 3 numéros personnels | ceux en trop ne restent que dans la copie |
+| Non terminées sur une fiche à supprimer | elles restent encaissables à la caisse |
+| Liaison Oxygen active sur une fiche à supprimer | l'agent relié à cette fiche ne pourra plus rien demander tant que son patron ne s'est pas relié à la gardée |
+
+**Bloquent** : plus de 10 SIM ; plus de 30 fiches ; une même SIM sur deux
+fiches ; des liaisons Oxygen de comptes différents (à régler dans Oxygen
+d'abord) ; « Fusion impossible : … », quand le rapport a essayé la réunion en
+mémoire et qu'elle échouerait (une localité trop longue, par exemple). Un
+groupe bloqué n'est jamais fusionné, même validé.
+
+La gardée est celle du rapport. Déplacer « oui » de la colonne `gardee` sur une
+autre fiche ne la change pas : la fusion saute alors le groupe.
+
+## Ce que fait la fusion
+
+- Chaque SIM passe sur la gardée avec **sa** boutique, **sa** date, **sa**
+  localité et **son** commercial : elle ne change pas de mains.
+- Un champ vide de la gardée (nom, prénom, identité) est complété ; son nom
+  n'est jamais remplacé. Une identité « NEANT » compte pour vide. Les numéros
+  personnels sont réunis, 3 au plus ; d'une autre fiche, seuls les vrais
+  numéros sont repris (ni « NEANT », ni un numéro de remplissage, ni un texte
+  que les règles refuseraient). Un code écrit « 70-12-34-56 » passe en
+  chiffres seuls.
+- `anciennesFiches` de la gardée reçoit les fiches supprimées : son historique
+  les lit. Aucune opération n'est écrite.
+- Le journal des SIM garde, pour chaque SIM, la trace d'un déplacement : Oxygen
+  voit la SIM « partie » de l'ancienne fiche, comme après « Déplacer ». Les
+  liaisons des fiches supprimées restent actives (plan 6) ; le patron de l'agent
+  se relie une fois à la gardée. Oxygen n'est pas prévenu sur le moment : il
+  rattrape au prochain accueil de l'agent.
+- Un groupe est **sauté** si une fiche a changé depuis le rapport, ou si une
+  fiche à supprimer a une demande d'agent en attente : refaire le rapport. Il est
+  **abandonné** si une de ses SIM est aussi sur une fiche hors du groupe. Dans
+  les deux cas, rien n'est écrit.
+- La copie des fiches (`copie-<horodatage>.ndjson`, une par lancement) est
+  écrite et relue avant la première écriture. Une fiche modifiée entre la copie
+  et sa transaction fait sauter le groupe.
+- Chaque groupe fusionné laisse en base une marque (`journalSims`,
+  `reunion-<lot>-<groupe>`) qui dit quelle copie le défait et ce qui a été
+  écrit. `fusion.ndjson` en garde une trace locale.
+- Relancée, la fusion ne refait pas un groupe déjà fait. Les dates sont celles
+  du serveur, pas du poste.
+
+## Défaire
+
+`--annuler` lit les marques du lot en base (puis `fusion.ndjson`) : un groupe
+fusionné se défait même si le script s'est arrêté avant d'écrire sa ligne
+locale. La gardée retrouve ses données d'avant, les supprimées sont recréées,
+et le journal dit le retour de chaque SIM.
+
+Un groupe est sauté si la gardée a bougé depuis la fusion — même sa seule
+localité, et le script nomme les champs changés — ou si une supprimée existe
+de nouveau. **Défaire avant la réouverture des caisses** : une simple
+modification de la fiche par une caissière bloque l'annulation.
+
+Un groupe annulé ne se refusionne pas avec le même dossier : refaire un rapport.
+
+## Tests
+
+| Fichier | Objet |
+|---|---|
+| `tests/unit/tc-476-reunion-fiches.test.js` | les clés, les groupes, l'analyse, la réunion en mémoire, le rapport |
+| `tests/functions/tc-477-reunir-fiches-script.test.js` | le script sur émulateur : rapport, fusion, annulation, verrous |

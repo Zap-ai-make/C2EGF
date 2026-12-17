@@ -849,6 +849,40 @@ orange donne la boutique et le reste.
 Coût : ~3 lectures par client désigné (profil, boutique active, la requête),
 gardées une minute par poste (docs/rester-dans-le-quota-gratuit.md §A6).
 
+## 24. Réunir les fiches d’une même personne : une function, puis le script
+
+(Numéroté 24 : les §22 et §23 sont le tableau de bord et le crédit dans le réseau.)
+
+Spec : `docs/superpowers/specs/2026-12-16-reunir-fiches-personne-design.md`.
+Script et commandes : `docs/purifier-les-clients.md`, « Réunir les fiches d'une
+même personne ».
+
+**Dans cet ordre :**
+
+1. **`listClientHistory`, AVANT la première fusion.** Elle lit maintenant les
+   opérations des `anciennesFiches` d'une fiche réunie. Sans elle, l'historique
+   de la fiche gardée paraîtrait vide du passé des fiches supprimées.
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:listClientHistory" --project production
+   ```
+   - **Depuis `feat/espace-patron`**, qui a aussi le mode « crédits » du §23 :
+     déployée depuis la seule branche de la réunion, elle le retirerait.
+   - Elle existe déjà : rien de plus sur le quota. Une lecture de plus par
+     ouverture d'historique (la fiche).
+   - Aucun index à déployer : un `in` se sert de ceux du `==`.
+   - Le front ne change pas.
+2. **Tous les postes caisse sur la version multi-SIM**, rechargés.
+3. **Le rapport** (aucune écriture) : `node scripts/reunirFiches.mjs`. Le relire
+   dans Excel, écrire « oui » dans « valider » sur la ligne gardée des groupes
+   à réunir.
+4. **La fusion**, un soir, quand personne ne saisit : d'abord l'aperçu
+   (`--rapport=<dossier>`), puis `--execute --allow-production` avec
+   `AKAYIS_ALLOW_REUNION = "true"`, dans un terminal neuf.
+5. **Reporter à la main** les consignes que le rapport signale dans les noms.
+
+Pour défaire un groupe : `--annuler=<dossier>`, d'abord en aperçu.
+
 ---
 
 ## Ce qu'il n'y a PAS à déployer
