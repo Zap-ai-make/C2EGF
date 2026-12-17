@@ -191,7 +191,8 @@ export const FICHES = Object.freeze([
     titre: 'Lire la liste des opérations qui attendent',
     etapes: [
       'Chaque ligne dit **depuis combien de temps** elle attend. Au-delà de 30 minutes, elle se colore : le client attend trop.',
-      'Plusieurs opérations du même client et du même type se replient sur une seule ligne, avec leur **total**. Le bouton « Voir les … » les déplie, {{Masquer}} les replie.',
+      'Plusieurs opérations du même client et du même type se replient sur une seule ligne, avec leur **total**. Le bouton « Voir les … » les ouvre dans un cadre bleu, à son nom ; {{Masquer}} les replie.',
+      'Un dépôt qui attend porte **Crédit** : l’agent doit encore l’argent. Un retrait qui attend porte **Créance** : la boutique doit encore le payer.',
       "Une opération réglée en partie montre ce qu'il reste à payer.",
       'Une ligne violette **Demande de l’agent** vient de l’app Oxygen : {{Valider}}, {{Non terminée}} ou {{Rejeter}}. Un petit son annonce chaque nouvelle demande, et la pastille rouge sur {{Transactions}} compte celles qui attendent. Sa ligne clignote jusqu’à ce que tu reviennes devant l’écran, puis 20 secondes.',
       '**Remboursement demandé** : l’agent rembourse son crédit depuis Oxygen. Sa ligne remonte en tête, dans un cadre violet à son nom, avec sa demande dessous ; un remboursement au siège a aussi son cadre. {{Accepter}} quand l’argent est reçu (en Orange Money, une fois l’UV arrivée), sinon {{Rejeter}}. Un avertissement orange sous la demande : cet argent a peut-être déjà été reçu au comptoir, ne le compte pas deux fois.',

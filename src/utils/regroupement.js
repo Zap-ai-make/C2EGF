@@ -110,6 +110,23 @@ export function regrouperParClientEtType(transactions = []) {
 }
 
 /**
+ * Ce que contient un groupe, dit dans son bandeau : « 3 retraits », « 2 dépôts
+ * non terminés ». Les autres types qu'on regroupe (remboursement au siège,
+ * transfert d'argent) sont des « opérations » : leur nom ne se met pas au
+ * pluriel sans devenir faux.
+ */
+export function libelleDuGroupe(type, nombre, { nonTerminees = false } = {}) {
+  const pluriel = nombre > 1
+  const nature = normaliser(type)
+  const masculin = nature === 'depot' || nature === 'retrait'
+  const nom = nature === 'depot' ? 'dépôt' : nature === 'retrait' ? 'retrait' : 'opération'
+  const accord = nonTerminees
+    ? ` non terminé${masculin ? '' : 'e'}${pluriel ? 's' : ''}`
+    : ''
+  return `${nombre} ${nom}${pluriel ? 's' : ''}${accord}`
+}
+
+/**
  * Le nombre de rangées affichées, groupes dépliés compris.
  *
  * Sert au fenêtrage de l'historique, qui a besoin d'un compte AVANT de rendre :

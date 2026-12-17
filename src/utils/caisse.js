@@ -34,6 +34,21 @@ export function natureEnAttente(transaction) {
 }
 
 /**
+ * Ce qu'une non terminée représente pour la caisse (spec du 2026-12-17) : un
+ * dépôt est un CRÉDIT — l'agent doit encore l'argent —, un retrait une
+ * CRÉANCE — la boutique doit encore le payer. Le reste n'est ni l'un ni
+ * l'autre et ne porte rien.
+ *
+ * @returns {'Crédit'|'Créance'|null}
+ */
+export function badgeCaisse(transaction) {
+  const nature = natureEnAttente(transaction)
+  if (nature === 'depot') return 'Crédit'
+  if (nature === 'retrait') return 'Créance'
+  return null
+}
+
+/**
  * Ce qui reste à envoyer au siège. Une ligne sans reste lisible vaut son
  * montant moins ce qui est déjà parti : un zéro ferait passer l'argent du
  * siège pour celui de la boutique.
