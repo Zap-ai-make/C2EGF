@@ -62,6 +62,11 @@ Les dates sont à 0 h, heure de Ouagadougou : `--avant=2026-12-15` prend tout
 ce qui a été saisi jusqu'au 14 décembre à 23 h 59. `--jour` prend les 24 heures
 du jour donné.
 
+Avec `--avant`, un ravitaillement dont un **retour a été saisi après la date**
+est **refusé** (« à traiter à part ») : ce retour peut être un vrai retour
+d'argent au dealer. Le montrer à l'utilisateur ; s'il confirme, le supprimer
+ensuite seul, avec `--boutique` et `--jour`.
+
 ## Ce que fait l'effacement
 
 - Il ne traite **que les lignes du rapport**, jamais une nouvelle recherche.
@@ -73,12 +78,17 @@ du jour donné.
   (`statut: 'Supprimée'`, `deletedAt`, `deletedBy: 'script'`, un numéro de lot),
   pour lui et ses retours encore actifs ; `replenishmentStatus: 'deleted'`, pour
   qu'il quitte l'écoute des livraisons dues ; les soldes en `corriger` ; une
-  ligne `auditLogs` (`scriptSupprimerRavitaillement`, soldes avant et après).
-- `execution.ndjson` dit, ligne par ligne, ce qui a été fait ou sauté.
+  **marque** `clients/{boutique}/auditLogs/rav-<lot>-<id>`
+  (`scriptSupprimerRavitaillement`, soldes avant et après, retours emportés, et
+  le nom de la copie de CE lancement).
+- `execution.ndjson` dit, ligne par ligne, ce qui a été fait ou sauté. C'est un
+  journal pour l'humain : l'annulation, elle, part des marques en base.
 
-L'annulation remet chaque document tel qu'il était dans la copie, seulement
-s'il porte encore le lot de cet effacement, et en `corriger` rend l'argent aux
-réserves (refusée si un retour ne peut plus ressortir).
+L'annulation remet chaque document tel qu'il était dans la copie du lancement
+qui l'a effacé, **seulement si rien n'a bougé depuis** (le document, hors les
+marques de la corbeille, et aucun retour ajouté) ; sinon la ligne est sautée et
+le dit. En `corriger`, elle rend l'argent aux réserves (refusée si un retour ne
+peut plus ressortir). Relancée, elle ne refait rien.
 
 ## Ce que lisent les écrans (vérifié le 2026-12-18)
 
