@@ -18,6 +18,7 @@
  *     une réserve passerait sous zéro.
  */
 
+import { createHash } from 'node:crypto'
 import { applyReplenishmentImpact, applyReplenishmentReturnImpact } from '../../functions/src/settlements/financialUtils.js'
 import { STORE_NETWORKS } from '../../functions/src/config/storeProfile.js'
 
@@ -106,6 +107,66 @@ export function planifierLigne({ storeId, storeName = '', ravitaillement, retour
     soldesAvant: soldes,
     soldesApres,
   }
+}
+
+/**
+ * L'annulation d'un `corriger` : l'inverse exact. Le ravitaillement rentre
+ * d'abord, puis ses retours ressortent — l'ordre qui compte le net, comme à
+ * l'aller. Refusée si une réserve passerait sous zéro : l'argent rendu par un
+ * retour a pu être dépensé depuis.
+ */
+export function restaurerSoldes({ soldes = {}, ligne, retours = [] }) {
+  try {
+    let suivants = applyReplenishmentImpact(soldes, ligne.reseau || STORE_NETWORKS[0], ligne.balanceType, Number(ligne.montant))
+    for (const r of retours) {
+      suivants = applyReplenishmentReturnImpact(suivants, r.reseau || STORE_NETWORKS[0], r.balanceType, Number(r.montant))
+    }
+    return { soldesApres: suivants, refus: null }
+  } catch (error) {
+    return { soldesApres: soldes, refus: error.message }
+  }
+}
+
+/** Les valeurs dans un ordre stable, les dates en millisecondes. */
+function normaliser(valeur) {
+  if (valeur === null || typeof valeur !== 'object') return valeur
+  if (typeof valeur.toMillis === 'function') return { __ms: valeur.toMillis() }
+  if (valeur instanceof Date) return { __ms: valeur.getTime() }
+  if (Array.isArray(valeur)) return valeur.map(normaliser)
+  return Object.fromEntries(Object.keys(valeur).sort().map((cle) => [cle, normaliser(valeur[cle])]))
+}
+
+/**
+ * L'empreinte d'un document, hors `updatedAt` : l'effacement saute une ligne
+ * qui a bougé depuis le rapport (un retour rendu, un reste qui change).
+ */
+export function empreinte(donnees) {
+  const { updatedAt: _ignore, ...reste } = donnees ?? {}
+  return createHash('sha1').update(JSON.stringify(normaliser(reste))).digest('hex')
+}
+
+const plier = (texte) => String(texte ?? '')
+  .normalize('NFD')
+  .replace(/[̀-ͯ]/g, '')
+  .replace(/\s+/g, ' ')
+  .trim()
+  .toLowerCase()
+
+/**
+ * La boutique désignée par l'utilisateur : son id, ou son nom EXACT (accents,
+ * casse et espaces ignorés). Jamais un nom approché : supprimer dans la
+ * mauvaise boutique ne se rattrape qu'à la main.
+ */
+export function resoudreBoutique(boutiques = [], saisie) {
+  const liste = boutiques.map((b) => `${b.name || '(sans nom)'} (${b.id})`).join(', ')
+  const parId = boutiques.find((b) => b.id === String(saisie ?? '').trim())
+  if (parId) return parId.id
+  const memes = boutiques.filter((b) => plier(b.name) === plier(saisie))
+  if (memes.length === 1) return memes[0].id
+  if (memes.length > 1) {
+    throw new Error(`Plusieurs boutiques s'appellent « ${saisie} » : ${memes.map((b) => `${b.name} (${b.id})`).join(', ')}. Donner l'id.`)
+  }
+  throw new Error(`Boutique inconnue : « ${saisie} ». Boutiques : ${liste}.`)
 }
 
 /** La corbeille de l'application, signée par le script et son lot. */

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   borneUtc, selectionner, planifierLigne, marquesCorbeille, rapportCsv,
+  empreinte, resoudreBoutique, restaurerSoldes,
 } from '../../scripts/lib/suppressionRavitaillements.mjs'
 
 /**
@@ -176,5 +177,40 @@ describe('TC-503 — marquesCorbeille et rapportCsv', () => {
     const [, corps] = rapportCsv([ligne]).trim().split('\n')
     expect(corps.startsWith("'+Boutique;")).toBe(true)
     expect(corps).toContain(`"'=HYPERLINK(""x"")"`)
+  })
+})
+
+describe('TC-503 — ce dont le script a besoin', () => {
+  /** L'effacement saute une ligne qui a bougé depuis le rapport. */
+  it('[TC-503-14] l’empreinte ignore updatedAt et suit tout le reste', () => {
+    const a = empreinte(rav({ updatedAt: date('2026-12-10T10:00:00Z') }))
+    expect(empreinte(rav({ updatedAt: date('2026-12-18T10:00:00Z') }))).toBe(a)
+    expect(empreinte(rav({ remainingAmount: 300_000 }))).not.toBe(a)
+  })
+
+  it('[TC-503-15] une boutique se désigne par son id ou son nom exact, accents et casse ignorés', () => {
+    const boutiques = [{ id: 'store-a', name: 'Boutique Kossodo' }, { id: 'store-b', name: 'Boutique Tampouy' }]
+    expect(resoudreBoutique(boutiques, 'boutique  KOSSODO')).toBe('store-a')
+    expect(resoudreBoutique(boutiques, 'store-b')).toBe('store-b')
+    expect(() => resoudreBoutique(boutiques, 'Boutique')).toThrow(/Boutique Kossodo \(store-a\)/)
+  })
+
+  it('[TC-503-16] deux boutiques au même nom : il faut l’id', () => {
+    const boutiques = [{ id: 'store-a', name: 'Kossodo' }, { id: 'store-c', name: 'Kossodo' }]
+    expect(() => resoudreBoutique(boutiques, 'kossodo')).toThrow(/store-a.*store-c|store-c.*store-a/)
+  })
+
+  /** L'annulation d'un `corriger` : l'inverse, dans l'ordre qui compte le net. */
+  it('[TC-503-17] restaurer remet le ravitaillement puis reprend ses retours', () => {
+    const ligne = planifierLigne({ storeId: 'store-a', ravitaillement: rav(), retours: [retour()], soldes: soldes(900_000), mode: 'corriger' })
+    const remis = restaurerSoldes({ soldes: ligne.soldesApres, ligne, retours: [retour()] })
+    expect(remis).toEqual({ soldesApres: soldes(900_000), refus: null })
+  })
+
+  it('[TC-503-18] restaurer refuse si un retour ne peut plus ressortir', () => {
+    const ligne = planifierLigne({ storeId: 'store-a', ravitaillement: rav({ montant: 100_000 }), retours: [retour({ montant: 300_000, balanceType: 'liquidite' })], soldes: soldes(900_000, 0), mode: 'corriger' })
+    // La liquidité reçue au retour a été dépensée depuis.
+    const remis = restaurerSoldes({ soldes: soldes(900_000, 0), ligne, retours: [retour({ montant: 300_000, balanceType: 'liquidite' })] })
+    expect(remis.refus).toMatch(/insuffisant/i)
   })
 })
