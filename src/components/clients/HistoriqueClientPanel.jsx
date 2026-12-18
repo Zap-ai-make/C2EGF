@@ -5,6 +5,7 @@ import EmptyState from '../ui/EmptyState'
 import SkeletonList from '../ui/SkeletonList'
 import LoadMoreButton from '../ui/LoadMoreButton'
 import LigneHistorique from './LigneHistorique'
+import StatistiquesClient from './StatistiquesClient.jsx'
 import { useHistoriqueClient } from '../../hooks/useHistoriqueClient.js'
 import { useWindowedRows } from '../../hooks/useWindowedRows.js'
 import { champsAgent } from '../../utils/agentFields.js'
@@ -34,7 +35,7 @@ const francs = (n) => (typeof n === 'number' && Number.isFinite(n) ? n.toLocaleS
 
 function HistoriqueClientPanel({ client, onClose }) {
   const clientId = client?.id ?? null
-  const { enCours, lignes, totaux, etat, erreur, encore, chargerPlus, reessayer } = useHistoriqueClient(clientId)
+  const { enCours, lignes, totaux, statistiques, etat, erreur, encore, chargerPlus, reessayer } = useHistoriqueClient(clientId)
 
   const [maintenant, setMaintenant] = useState(() => Date.now())
   const riendACompter = enCours.length === 0
@@ -72,6 +73,11 @@ function HistoriqueClientPanel({ client, onClose }) {
     >
       {/* Le code de liaison Oxygen n'est plus ici : il est dans Détails, avec
           toutes les SIM qu'il ouvre (spec 2026-12-06). */}
+
+      {/* Les statistiques du client, sur tout son historique (spec
+          2026-12-18-statistiques-client). Le compte par boutique est juste en
+          dessous : le bloc n'en dit que le nombre. */}
+      <StatistiquesClient statistiques={statistiques} parBoutique={totaux?.parBoutique} detailBoutiques={false} />
 
       {/*
         ⚠ CE RÉSUMÉ ÉTAIT DEUX PHRASES EMPILÉES, DE MÊME TAILLE ET DE MÊME TON.

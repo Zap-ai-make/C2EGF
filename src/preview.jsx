@@ -50,6 +50,8 @@ import Dashboard from './pages/Dashboard.jsx'
 import AdminLayout from './layouts/AdminLayout.jsx'
 import PatronTableauDeBord from './pages/admin/PatronTableauDeBord.jsx'
 import PatronJourneeBoutique from './pages/admin/PatronJourneeBoutique.jsx'
+import StatistiquesClient from './components/clients/StatistiquesClient.jsx'
+import BadgeRemboursement from './components/clients/BadgeRemboursement.jsx'
 import { CarteAConfirmer } from './components/assistant/CarteAConfirmer.jsx'
 import { preparerOperation } from './lib/ia/preparations.js'
 import PanneauAssistant from './components/assistant/PanneauAssistant.jsx'
@@ -784,6 +786,54 @@ function PosteGerant() {
   )
 }
 
+/**
+ * Les statistiques d'un client (spec 2026-12-18-statistiques-client), avec des
+ * chiffres plausibles, et les cinq badges côte à côte. `?espace=statistiques`.
+ * La largeur est celle de la page du patron sur téléphone et du panneau.
+ */
+const MIN_BANC = 60_000
+const STATS_BANC = (() => {
+  const t = (o = {}) => ({ tresBon: 0, bon: 0, moyen: 0, mauvais: 0, tresMauvais: 0, ...o })
+  const vide = (modes) => ({ n: 0, moyenneMs: null, minMs: null, maxMs: null, tranches: t(), ...(modes ? { modes: {} } : {}) })
+  return {
+    badge: 'bon',
+    periodes: {
+      '7j': { depot: { n: 4, moyenneMs: 25 * MIN_BANC, minMs: 4 * MIN_BANC, maxMs: 70 * MIN_BANC, tranches: t({ tresBon: 3, moyen: 1 }), modes: { Cash: 40_000 } }, retrait: vide(false) },
+      '30j': {
+        depot: { n: 18, moyenneMs: 42 * MIN_BANC, minMs: 3 * MIN_BANC, maxMs: 310 * MIN_BANC, tranches: t({ tresBon: 9, bon: 5, moyen: 2, mauvais: 1, tresMauvais: 1 }), modes: { Cash: 1_260_000, 'Orange Money': 540_000, nonPrecise: 25_000 } },
+        retrait: { n: 7, moyenneMs: 65 * MIN_BANC, minMs: 10 * MIN_BANC, maxMs: 240 * MIN_BANC, tranches: t({ tresBon: 2, bon: 1, moyen: 3, mauvais: 1 }) },
+      },
+      '12m': {
+        depot: { n: 211, moyenneMs: 95 * MIN_BANC, minMs: 2 * MIN_BANC, maxMs: 3 * 24 * 60 * MIN_BANC, tranches: t({ tresBon: 90, bon: 60, moyen: 31, mauvais: 20, tresMauvais: 10 }), modes: { Cash: 9_000_000, 'Orange Money': 6_000_000 } },
+        retrait: { n: 64, moyenneMs: 80 * MIN_BANC, minMs: 5 * MIN_BANC, maxMs: 9 * 60 * MIN_BANC, tranches: t({ tresBon: 20, bon: 20, moyen: 14, mauvais: 6, tresMauvais: 4 }) },
+      },
+    },
+    rythme: {
+      '7j': { operations: 11, parSemaine: 11 },
+      '30j': { operations: 52, parSemaine: 12.1 },
+      '12m': { operations: 402, parSemaine: 7.7 },
+    },
+  }
+})()
+
+function PosteStatistiques() {
+  return (
+    <main className="mx-auto max-w-md p-3" data-testid="apercu-statistiques">
+      <StatistiquesClient
+        statistiques={STATS_BANC}
+        parBoutique={[
+          { storeId: 'a', storeName: 'C2EGF OUAGA', operations: 312 },
+          { storeId: 'b', storeName: 'C2EGF BOBO', operations: 85 },
+          { storeId: 'c', storeName: 'C2EGF KAYA 2', operations: 5 },
+        ]}
+      />
+      <div className="flex flex-wrap gap-2 rounded-xl border border-line bg-surface p-3" data-testid="apercu-badges">
+        {['tresBon', 'bon', 'moyen', 'mauvais', 'tresMauvais'].map((b) => <BadgeRemboursement key={b} badge={b} prefixe />)}
+      </div>
+    </main>
+  )
+}
+
 const espace = new URLSearchParams(globalThis.location?.search ?? '').get('espace')
 
 createRoot(document.getElementById('preview')).render(
@@ -793,6 +843,7 @@ createRoot(document.getElementById('preview')).render(
         : espace === 'assistant' ? <PosteAssistant />
           : espace === 'historique' ? <PosteHistorique />
             : espace === 'gerant' ? <PosteGerant />
-              : <Preview />}
+              : espace === 'statistiques' ? <PosteStatistiques />
+                : <Preview />}
   </StrictMode>,
 )

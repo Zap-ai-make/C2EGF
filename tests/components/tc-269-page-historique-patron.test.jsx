@@ -1,6 +1,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, cleanup, act, fireEvent } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { delaiMoyen } from '../../src/utils/delaiMoyen.js'
+import { phraseDelai } from '../../src/utils/phraseDelai.js'
 
 /**
  * TC-269 — l'historique d'un client est une PAGE, pas un panneau.
@@ -18,9 +20,26 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom'
  */
 
 let etatHook = {
-  enCours: [], lignes: [], totaux: null, etat: 'pret', erreur: null,
+  enCours: [], lignes: [], totaux: null, statistiques: null, etat: 'pret', erreur: null,
   encore: false, chargerPlus: vi.fn(), reessayer: vi.fn(),
 }
+
+/** Des statistiques de la forme que rend `listClientHistory` (TC-535). */
+const MIN = 60_000
+const vide = { n: 0, moyenneMs: null, minMs: null, maxMs: null, tranches: { tresBon: 0, bon: 0, moyen: 0, mauvais: 0, tresMauvais: 0 } }
+const STATS = {
+  badge: 'bon',
+  periodes: {
+    '7j': { depot: { ...vide, modes: {} }, retrait: vide },
+    '30j': { depot: { n: 18, moyenneMs: 42 * MIN, minMs: 3 * MIN, maxMs: 310 * MIN, tranches: { ...vide.tranches, tresBon: 18 }, modes: { Cash: 1000 } }, retrait: vide },
+    '12m': { depot: { ...vide, modes: {} }, retrait: vide },
+  },
+  rythme: { '7j': { operations: 0, parSemaine: 0 }, '30j': { operations: 12, parSemaine: 2.8 }, '12m': { operations: 12, parSemaine: 0.2 } },
+}
+const TOTAUX = { operations: 52, nonDatees: 0, resteAEncaisser: 0, resteAPayer: 0, nbEnAttente: 0, parBoutique: [
+  { storeId: 'a', storeName: 'FADA', operations: 40 },
+  { storeId: 'b', storeName: 'KAYA', operations: 12 },
+] }
 vi.mock('../../src/hooks/useHistoriqueClient.js', () => ({
   useHistoriqueClient: () => etatHook,
 }))
@@ -94,21 +113,30 @@ describe('TC-269 — la fiche et le verdict', () => {
     expect(screen.getByText(/OUEDRAOGO Salif/)).toBeInTheDocument()
   })
 
-  it('[TC-269-02] le délai moyen dit sur combien d’opérations il porte', () => {
-    etatHook = { ...etatHook, lignes: [op(4), { id: 'h9', typePlie: 'depot', createdAt: debut }] }
+  /**
+   * Les statistiques viennent du serveur, sur tout l'historique (spec
+   * 2026-12-18-statistiques-client) ; l'ancien « Temps mis avant remboursement »,
+   * calculé sur la page de 50 lignes, n'existe plus.
+   */
+  it('[TC-269-02] le bloc des statistiques s’affiche, avec le badge et les boutiques', () => {
+    etatHook = { ...etatHook, lignes: [op(4)], statistiques: STATS, totaux: TOTAUX }
     page()
     pousserClients([{ id: 'c1', nom: 'OUEDRAOGO', prenom: 'Salif' }])
-    const bloc = screen.getByTestId('delai-moyen')
-    expect(bloc).toHaveTextContent(/4\s*j/)
-    expect(bloc).toHaveTextContent(/1 .* 2/)
+    const bloc = screen.getByTestId('statistiques-client')
+    expect(bloc).toHaveTextContent('Bon')
+    expect(bloc).toHaveTextContent('Moyenne 42 min · sur 18 remboursements')
+    expect(bloc).toHaveTextContent('Travaille avec 2 boutiques')
+    expect(bloc).toHaveTextContent('FADA (40) · KAYA (12)')
+    expect(screen.queryByTestId('delai-moyen')).toBeNull()
   })
 
-  /** Aucune mesure n'est un résultat, et l'écran ne doit pas écrire « 0 j ». */
-  it('[TC-269-03] sans mesure, il le dit au lieu d’afficher zéro', () => {
-    etatHook = { ...etatHook, lignes: [{ id: 'h1', typePlie: 'depot', createdAt: debut }] }
+  /** Pas de statistiques (lecture en échec) : rien, jamais un « 0 j » inventé. */
+  it('[TC-269-03] sans statistiques, pas de bloc', () => {
+    etatHook = { ...etatHook, lignes: [{ id: 'h1', typePlie: 'depot', createdAt: debut }], statistiques: null }
     page()
     pousserClients([{ id: 'c1', nom: 'OUEDRAOGO', prenom: 'Salif' }])
-    expect(screen.getByTestId('delai-moyen')).not.toHaveTextContent(/\b0\s*j\b/)
+    expect(screen.queryByTestId('statistiques-client')).toBeNull()
+    expect(screen.queryByText(/\b0\s*j\b/)).toBeNull()
   })
 })
 
@@ -168,12 +196,12 @@ describe('TC-269 — l’abonnement clients peut être lent ou tomber', () => {
  *   vérifie que le bloc traverse la transition sans disparaître.
  */
 describe('TC-269 — « Charger plus » ne doit pas faire clignoter la moyenne', () => {
-  it('[TC-269-09] le bloc delai-moyen reste affiché pendant `chargementPage`', () => {
+  it('[TC-269-09] le bloc des statistiques reste affiché pendant `chargementPage`', () => {
     const chargerPlus = vi.fn()
-    etatHook = { ...etatHook, etat: 'pret', lignes: [op(4)], encore: true, chargerPlus }
+    etatHook = { ...etatHook, etat: 'pret', lignes: [op(4)], statistiques: STATS, encore: true, chargerPlus }
     const { rerender } = page()
     pousserClients([{ id: 'c1', nom: 'OUEDRAOGO', prenom: 'Salif' }])
-    expect(screen.getByTestId('delai-moyen')).toBeInTheDocument()
+    expect(screen.getByTestId('statistiques-client')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /charger plus/i }))
     expect(chargerPlus).toHaveBeenCalled()
@@ -183,7 +211,14 @@ describe('TC-269 — « Charger plus » ne doit pas faire clignoter la moyenne',
     // le ferait avant que la page suivante n'arrive.
     etatHook = { ...etatHook, etat: 'chargementPage' }
     rerender(arbre('c1'))
-    expect(screen.getByTestId('delai-moyen')).toBeInTheDocument()
+    expect(screen.getByTestId('statistiques-client')).toBeInTheDocument()
+  })
+
+  it('[TC-269-20] pendant le premier chargement, pas de bloc', () => {
+    etatHook = { ...etatHook, etat: 'chargement', lignes: [], statistiques: STATS }
+    page()
+    pousserClients([{ id: 'c1', nom: 'OUEDRAOGO', prenom: 'Salif' }])
+    expect(screen.queryByTestId('statistiques-client')).toBeNull()
   })
 })
 
@@ -194,12 +229,12 @@ describe('TC-269 — « Charger plus » ne doit pas faire clignoter la moyenne',
  *   `jours: 0` (`delaiMoyen`, arrondi au jour) sans être nulle.
  */
 describe('TC-269 — un délai mesuré sous un jour ne s’affiche jamais « 0 j »', () => {
-  it('[TC-269-10] un dépôt réglé en quelques heures affiche « Moins d’un jour en moyenne »', () => {
-    etatHook = { ...etatHook, etat: 'pret', lignes: [op(0.3)], encore: false }
+  it('[TC-269-10] une moyenne de 42 minutes se lit en minutes', () => {
+    etatHook = { ...etatHook, etat: 'pret', lignes: [op(0.3)], statistiques: STATS, encore: false }
     page()
     pousserClients([{ id: 'c1', nom: 'OUEDRAOGO', prenom: 'Salif' }])
-    const bloc = screen.getByTestId('delai-moyen')
-    expect(bloc).toHaveTextContent(/moins d.un jour/i)
+    const bloc = screen.getByTestId('statistiques-client')
+    expect(bloc).toHaveTextContent('Moyenne 42 min')
     expect(bloc).not.toHaveTextContent(/\b0\s*j\b/)
   })
 })
@@ -317,8 +352,7 @@ describe('TC-269 — « Envoyer » ouvre la fiche sur WhatsApp', () => {
     page()
     pousserClients([{ id: 'c1', nom: 'OUEDRAOGO', prenom: 'Salif', codeAgent: '6412887' }])
 
-    const titreAffiche = screen.getByTestId('delai-titre').textContent
-    const detailAffiche = screen.getByTestId('delai-detail').textContent
+    const { titre: titreAffiche, detail: detailAffiche } = phraseDelai(delaiMoyen(etatHook.lignes))
 
     const lien = screen.getByRole('link', { name: /envoyer/i })
     expect(lien.getAttribute('href')).toMatch(/^https:\/\/wa\.me\/\?text=/)

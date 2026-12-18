@@ -22,6 +22,9 @@ export function useHistoriqueClient(clientId) {
   const [enCours, setEnCours] = useState([])
   const [lignes, setLignes] = useState([])
   const [totaux, setTotaux] = useState(null)
+  // Les statistiques du client (spec 2026-12-18-statistiques-client §10.1) :
+  // de la première page seulement, comme les totaux.
+  const [statistiques, setStatistiques] = useState(null)
   const [encore, setEncore] = useState(false)
   const curseurRef = useRef(null)
   // Le jeton de la requête EN COURS. Incrémenté à chaque appel : une réponse ne
@@ -66,6 +69,7 @@ export function useHistoriqueClient(clientId) {
       if (!curseur) {
         setEnCours(reponse.enCours ?? [])
         setTotaux(reponse.totaux ?? null)
+        setStatistiques(reponse.statistiques ?? null)
       }
       curseurRef.current = reponse.curseurSuivant ?? null
       setEncore(Boolean(reponse.encore))
@@ -99,6 +103,7 @@ export function useHistoriqueClient(clientId) {
       setLignes([])
       setEnCours([])
       setTotaux(null)
+      setStatistiques(null)
       setEncore(false)
       return
     }
@@ -106,6 +111,7 @@ export function useHistoriqueClient(clientId) {
     setLignes([])
     setEnCours([])
     setTotaux(null)
+    setStatistiques(null)
     // `encore` est remis à zéro ici AUSSI, comme dans la branche de fermeture.
     // L'asymétrie était sans effet visible — le bouton n'existe que si des
     // lignes sont déjà affichées — mais laisser un `encore` du client précédent
@@ -124,5 +130,5 @@ export function useHistoriqueClient(clientId) {
     await charger(clientId, curseurRef.current)
   }, [charger, clientId])
 
-  return { enCours, lignes, totaux, etat, erreur, encore, chargerPlus, reessayer }
+  return { enCours, lignes, totaux, statistiques, etat, erreur, encore, chargerPlus, reessayer }
 }

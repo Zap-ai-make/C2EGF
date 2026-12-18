@@ -305,3 +305,35 @@ describe('TC-261 — quand le serveur ne sait pas compter', () => {
     expect(screen.getByText(/435 opération\(s\) sans date/)).toBeInTheDocument()
   })
 })
+
+/**
+ * Les statistiques du client, aussi pour la boutique (spec
+ * 2026-12-18-statistiques-client §10.1). Le compte par boutique est déjà juste
+ * en dessous : le bloc n'en garde que le nombre.
+ */
+describe('TC-261 — les statistiques', () => {
+  const vide = { n: 0, moyenneMs: null, minMs: null, maxMs: null, tranches: { tresBon: 0, bon: 0, moyen: 0, mauvais: 0, tresMauvais: 0 } }
+  const STATS = {
+    badge: 'moyen',
+    periodes: {
+      '7j': { depot: { ...vide, modes: {} }, retrait: vide },
+      '30j': { depot: { ...vide, n: 2, moyenneMs: 90 * 60_000, minMs: 60 * 60_000, maxMs: 120 * 60_000, modes: {} }, retrait: vide },
+      '12m': { depot: { ...vide, modes: {} }, retrait: vide },
+    },
+    rythme: { '30j': { operations: 9, parSemaine: 2.1 } },
+  }
+
+  it('[TC-261-24] le bloc est là, avec le badge et le nombre de boutiques', () => {
+    afficher({ etat: 'pret', lignes: [ligne('a')], totaux: TOTAUX, statistiques: STATS })
+    const bloc = screen.getByTestId('statistiques-client')
+    expect(bloc).toHaveTextContent('Moyen')
+    expect(bloc).toHaveTextContent('Moyenne 1 h 30 · sur 2 remboursements')
+    expect(bloc).toHaveTextContent('Travaille avec 2 boutiques')
+    expect(bloc).not.toHaveTextContent('OUAGA (312)')
+  })
+
+  it('[TC-261-25] sans statistiques, pas de bloc', () => {
+    afficher({ etat: 'pret', lignes: [ligne('a')], totaux: TOTAUX, statistiques: null })
+    expect(screen.queryByTestId('statistiques-client')).toBeNull()
+  })
+})

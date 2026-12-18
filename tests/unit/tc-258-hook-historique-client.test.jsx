@@ -334,3 +334,31 @@ describe('TC-258 — un curseur qui a disparu', () => {
     expect(chargerHistoriqueClient).toHaveBeenNthCalledWith(3, 'c1', { chemin: 'clients/store-a/history/a' })
   })
 })
+
+/**
+ * Les statistiques du client (spec 2026-12-18-statistiques-client §10.1) : elles
+ * viennent de la première page, comme les totaux.
+ */
+describe('TC-258 — les statistiques', () => {
+  const STATS = { badge: 'bon', periodes: {}, rythme: {} }
+
+  it('[TC-258-19] la première page les apporte, les suivantes ne les effacent pas, un autre client les remet à null', async () => {
+    chargerHistoriqueClient
+      .mockResolvedValueOnce(page(['a'], { statistiques: STATS, encore: true, curseurSuivant: { chemin: 'clients/store-a/history/a' } }))
+      .mockResolvedValueOnce(page(['b'], { totaux: null }))
+    let resoudre
+    chargerHistoriqueClient.mockReturnValueOnce(new Promise((r) => { resoudre = r }))
+
+    const { result, rerender } = renderHook(({ id }) => useHistoriqueClient(id), { initialProps: { id: 'c1' } })
+    expect(result.current.statistiques).toBeNull()
+    await waitFor(() => expect(result.current.statistiques).toEqual(STATS))
+
+    await act(async () => { await result.current.chargerPlus() })
+    expect(result.current.statistiques).toEqual(STATS)
+
+    rerender({ id: 'c2' })
+    expect(result.current.statistiques).toBeNull()
+    await act(async () => { resoudre(page(['z'])) })
+    expect(result.current.statistiques).toBeNull()
+  })
+})

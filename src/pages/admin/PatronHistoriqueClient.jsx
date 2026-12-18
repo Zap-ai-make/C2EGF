@@ -4,10 +4,10 @@ import { ChevronLeft, Send } from 'lucide-react'
 import { firestoreService } from '../../services/firestore.js'
 import { useHistoriqueClient } from '../../hooks/useHistoriqueClient.js'
 import { delaiMoyen } from '../../utils/delaiMoyen.js'
-import { phraseDelai } from '../../utils/phraseDelai.js'
 import { champsAgent } from '../../utils/agentFields.js'
 import { texteFiche, lienWhatsApp } from '../../utils/ficheWhatsApp.js'
 import LigneHistorique from '../../components/clients/LigneHistorique.jsx'
+import StatistiquesClient from '../../components/clients/StatistiquesClient.jsx'
 import ErrorState from '../../components/ui/ErrorState.jsx'
 import LoadMoreButton from '../../components/ui/LoadMoreButton.jsx'
 
@@ -58,9 +58,8 @@ function PatronHistoriqueClient() {
   const ficheErreur = ficheRecue ? reponse.erreur : null
   const client = ficheRecue ? reponse.client : null
 
-  const { lignes, etat, erreur, encore, chargerPlus, reessayer } = useHistoriqueClient(clientId)
+  const { lignes, totaux, statistiques, etat, erreur, encore, chargerPlus, reessayer } = useHistoriqueClient(clientId)
   const delai = useMemo(() => delaiMoyen(lignes), [lignes])
-  const { titre: delaiTitre, detail: delaiDetail } = phraseDelai(delai)
 
   const agent = client ? champsAgent(client) : null
 
@@ -168,43 +167,12 @@ function PatronHistoriqueClient() {
              ⚠ CETTE CONDITION EST AUSSI CELLE DU LIEN « ENVOYER » CI-DESSUS
                 (`peutEnvoyerFiche`, ronde de correction 1, R22) : le message
                 ne doit jamais parler quand ce bloc se tait. */}
+            {/* ⚠ LES STATISTIQUES PORTENT SUR TOUT L'HISTORIQUE (spec
+                2026-12-18-statistiques-client). Elles remplacent « Temps mis
+                avant remboursement », qui ne voyait que la page de 50 lignes
+                chargée et changeait à chaque « Charger plus ». */}
             {(etat === 'pret' || etat === 'chargementPage') && (
-              // ⚠ L'EFFECTIF EST DANS LE MÊME BLOC QUE LA MOYENNE. Les séparer
-              //   laisserait l'écran annoncer « 4 j » à côté de « 24 opérations »
-              //   alors que la mesure n'en couvre qu'une partie.
-              <div
-                data-testid="delai-moyen"
-                className="mb-3 rounded-xl border border-brand-200 bg-surface px-4 py-3"
-              >
-                <p className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">
-                  Temps mis avant remboursement
-                </p>
-                {/* ⚠ RONDE DE CORRECTION 1 (I-3) — `titre`/`detail` VIENNENT DE
-                    `phraseDelai.js`, PAS D'UN TERNAIRE ÉCRIT ICI. Les
-                    `data-testid` ne changent rien à l'affichage : ils laissent
-                    `tc-269-12` lire ces deux textes dans le DOM rendu au lieu
-                    de les recopier à la main dans le test — la seule façon
-                    pour un test de ne jamais diverger de l'écran qu'il
-                    verrouille. Le détail de chaque branche (jamais mesuré,
-                    0 j, etc.) est documenté dans `phraseDelai.js`. */}
-                <p data-testid="delai-titre" className="text-2xl font-bold tabular-nums text-ink">
-                  {delaiTitre}
-                </p>
-                <p data-testid="delai-detail" className="mt-0.5 text-xs text-ink-muted tabular-nums">
-                  {delaiDetail}
-                </p>
-                {/* ⚠ RONDE DE CORRECTION 1 (M-2) — LA MOYENNE SUIT LA PAGE, PAS
-                    L'HISTORIQUE ENTIER. `useHistoriqueClient` charge par pages de
-                    50 (`functions/src/clients/listClientHistory.js`, `PAGE`) ;
-                    `delaiMoyen` ne voit que les lignes déjà reçues. Sans cette
-                    phrase, le chiffre change après un « Charger plus » sans que
-                    rien ne le dise — un second appel du patron au même client
-                    lirait un nombre différent sans explication. */}
-                <p className="mt-1 text-[11px] text-ink-muted">
-                  Calculé sur les opérations déjà chargées (pages de 50) — pas sur
-                  tout l'historique de l'agent.
-                </p>
-              </div>
+              <StatistiquesClient statistiques={statistiques} parBoutique={totaux?.parBoutique} />
             )}
 
             {(etat === 'inactif' || etat === 'chargement') && (
