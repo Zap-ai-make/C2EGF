@@ -66,6 +66,7 @@ import { buildSettlementAuditBase } from '../settlements/settlementShared.js'
 import { dealerDe, flotteDe, numerosSaisis } from '../boutiques/numeros.js'
 import { memePosition, positionDe, positionSaisie } from '../boutiques/position.js'
 import { causeReseau, signalerDemandeFermee } from '../oxygen/signal.js'
+import { avecMesure, preparerReglement } from '../clients/statsClientTransaction.js'
 
 const SETTLEMENT_FIELDS = [
   'originalAmount', 'paidAmount', 'refundedAmount', 'remainingAmount',
@@ -432,6 +433,10 @@ function brouillonDeLigneRouverte(history, { historyId, storeId, store, profile,
     // point de vente et qui l'a demandée (v11).
     ...(typeof history.demandeId === 'string' ? { demandeId: history.demandeId } : {}),
     ...traceDeLaDemande(history),
+    // Déjà comptée dans les statistiques du client : la revalidation garde
+    // cette mesure au lieu d'en prendre une nouvelle sur un `createdAt`
+    // d'origine (spec 2026-12-18-statistiques-client §7.3).
+    ...(history.statsMesure ? { statsMesure: history.statsMesure } : {}),
     reopenedFromHistoryId: historyId,
     // Le mode de règlement d'origine, mis de côté sous un AUTRE nom.
     //
@@ -952,7 +957,10 @@ async function executerCommande(request, { db, FieldValue, logWriter = write, si
       const paymentMethod = payload.paymentMethod == null ? null : String(payload.paymentMethod)
       if (paymentMethod && !STORE_PAYMENT_METHODS.includes(paymentMethod)) fail('INVALID_PAYMENT_METHOD', 'Méthode de paiement non autorisée.')
       const { nextBalances, history } = validationDuBrouillon(balances, draft, { amount, paymentMethod, directDemande: payload.direct, storeId, now })
-      t.set(historyRef, history)
+      // ⚠ L'INSTANT, PAS `now` : c'est une sentinelle `serverTimestamp()`, pas une date.
+      const stats = await preparerReglement(t, db, history, faitLe ?? new Date())
+      t.set(historyRef, avecMesure(history, stats.mesureLigne))
+      stats.ecrire(t)
       t.delete(draftRef)
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
       t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, historyId: historyRef.id, uid, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
@@ -1159,7 +1167,11 @@ async function executerCommande(request, { db, FieldValue, logWriter = write, si
         now,
         validatedAt: faitLe ?? now,
       })
-      t.set(nouvelleRef, { ...ligne, ...recu })
+      // La ligne d'origine porte encore sa mesure à cette lecture : elle est
+      // écartée du recalcul si la correction change le type.
+      const stats = await preparerReglement(t, db, ligne, faitLe ?? new Date(), { exclure: ref.path })
+      t.set(nouvelleRef, { ...avecMesure(ligne, stats.mesureLigne), ...recu })
+      stats.ecrire(t)
       t.delete(ref)
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
       t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, historyId, newHistoryId: nouvelleRef.id, uid, before: sansTraceDeLaDemande(history), after: transaction, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })

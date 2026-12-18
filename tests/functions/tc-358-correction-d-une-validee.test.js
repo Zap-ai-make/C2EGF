@@ -117,6 +117,12 @@ const sansVolatils = (doc) => {
   const copie = { ...doc }
   for (const champ of VOLATILS) delete copie[champ]
   if (copie.modifications) copie.modifications = copie.modifications.map(({ avant, apres, byName }) => ({ avant, apres, byName }))
+  // La durée mesurée au premier règlement dépend de l'horloge, comme `createdAt` ;
+  // le reste de la mesure (fiche, type, jour, modes) doit être le même.
+  if (copie.statsMesure) {
+    const { ms: _ms, ...mesure } = copie.statsMesure
+    copie.statsMesure = mesure
+  }
   return copie
 }
 
