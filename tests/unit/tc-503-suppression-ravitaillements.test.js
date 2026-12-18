@@ -1,0 +1,165 @@
+import { describe, it, expect } from 'vitest'
+import {
+  borneUtc, selectionner, planifierLigne, marquesCorbeille, rapportCsv,
+} from '../../scripts/lib/suppressionRavitaillements.mjs'
+
+/**
+ * TC-503 — La logique de la suppression des ravitaillements
+ * (spec 2026-12-17-supprimer-ravitaillements-design.md).
+ *
+ * CE QUE CE FICHIER PROTÈGE
+ * ─────────────────────────
+ *   1. Le choix des lignes : avant une date à 0 h UTC (heure de Ouagadougou),
+ *      ou un jour et un montant ; jamais un retour, jamais une ligne déjà à la
+ *      corbeille.
+ *   2. ⚠ Les soldes. `garder` ne bouge rien (les anciens, choix A de
+ *      l'utilisateur). `corriger` retire le ravitaillement de sa réserve et y
+ *      rend ses retours ENCORE ACTIFS — un retour déjà à la corbeille a déjà
+ *      été défait, le recréditer compterait l'argent deux fois. Une réserve qui
+ *      passerait sous zéro refuse la ligne.
+ */
+
+const date = (iso) => ({ toMillis: () => Date.parse(iso) })
+
+const rav = (over = {}) => ({
+  id: 'rav-1',
+  type: 'Ravitaillement',
+  montant: 500_000,
+  balanceType: 'stock',
+  reseau: 'Orange',
+  expediteur: 'Patron',
+  remainingAmount: 400_000,
+  statut: 'Validée',
+  createdAt: date('2026-12-10T09:00:00Z'),
+  ...over,
+})
+
+const retour = (over = {}) => ({
+  id: 'ret-1',
+  type: 'Retour',
+  montant: 100_000,
+  balanceType: 'stock',
+  reseau: 'Orange',
+  replenishmentId: 'rav-1',
+  statut: 'Validée',
+  createdAt: date('2026-12-10T18:00:00Z'),
+  ...over,
+})
+
+const soldes = (stock, liquidite = 0) => ({ Orange: { stock, liquidite } })
+
+describe('TC-503 — borneUtc', () => {
+  it('[TC-503-1] un jour vaut minuit UTC, et un autre format est refusé', () => {
+    expect(borneUtc('2026-12-15').toISOString()).toBe('2026-12-15T00:00:00.000Z')
+    expect(() => borneUtc('15/12/2026')).toThrow()
+  })
+})
+
+describe('TC-503 — selectionner', () => {
+  it('[TC-503-2] avant une date : la veille à 23:59 oui, le jour même à 0 h non', () => {
+    const lignes = [
+      rav({ id: 'veille', createdAt: date('2026-12-14T23:59:00Z') }),
+      rav({ id: 'jour', createdAt: date('2026-12-15T00:00:00Z') }),
+    ]
+    expect(selectionner(lignes, { avant: borneUtc('2026-12-15') }).map((l) => l.id)).toEqual(['veille'])
+  })
+
+  it('[TC-503-3] jamais un retour, jamais une ligne déjà à la corbeille', () => {
+    const lignes = [
+      rav({ id: 'garde' }),
+      retour(),
+      rav({ id: 'supprime', deletedAt: date('2026-12-11T00:00:00Z') }),
+    ]
+    expect(selectionner(lignes, { avant: borneUtc('2026-12-15') }).map((l) => l.id)).toEqual(['garde'])
+  })
+
+  it('[TC-503-4] un jour et un montant désignent une seule livraison', () => {
+    const lignes = [
+      rav({ id: 'bon', createdAt: date('2026-12-18T14:00:00Z'), montant: 500_000 }),
+      rav({ id: 'autre-montant', createdAt: date('2026-12-18T15:00:00Z'), montant: 200_000 }),
+      rav({ id: 'autre-jour', createdAt: date('2026-12-17T14:00:00Z'), montant: 500_000 }),
+    ]
+    expect(selectionner(lignes, { jour: borneUtc('2026-12-18'), montant: 500_000 }).map((l) => l.id)).toEqual(['bon'])
+  })
+
+  it('[TC-503-5] du plus ancien au plus récent', () => {
+    const lignes = [
+      rav({ id: 'recent', createdAt: date('2026-12-12T09:00:00Z') }),
+      rav({ id: 'ancien', createdAt: date('2026-12-01T09:00:00Z') }),
+    ]
+    expect(selectionner(lignes, { avant: borneUtc('2026-12-15') }).map((l) => l.id)).toEqual(['ancien', 'recent'])
+  })
+})
+
+describe('TC-503 — planifierLigne', () => {
+  const base = { storeId: 'store-a', storeName: 'Boutique A', ravitaillement: rav() }
+
+  it('[TC-503-6] garder : les soldes ne bougent pas ; seuls les retours actifs suivent', () => {
+    const ligne = planifierLigne({
+      ...base,
+      retours: [retour(), retour({ id: 'ret-supprime', deletedAt: date('2026-12-11T00:00:00Z') }), retour({ id: 'ret-autre', replenishmentId: 'rav-9' })],
+      soldes: soldes(900_000),
+      mode: 'garder',
+    })
+    expect(ligne.retoursIds).toEqual(['ret-1'])
+    expect(ligne.soldesApres).toEqual(soldes(900_000))
+    expect(ligne.refus).toBeNull()
+  })
+
+  it('[TC-503-7] corriger : le ravitaillement ressort, ses retours actifs reviennent', () => {
+    const ligne = planifierLigne({
+      ...base,
+      retours: [retour(), retour({ id: 'ret-supprime', deletedAt: date('2026-12-11T00:00:00Z') })],
+      soldes: soldes(900_000),
+      mode: 'corriger',
+    })
+    // 900 000 − 500 000 + 100 000 ; le retour supprimé n'est pas recrédité.
+    expect(ligne.soldesApres).toEqual(soldes(500_000))
+    expect(ligne.refus).toBeNull()
+  })
+
+  it('[TC-503-8] corriger compte le net : les retours rendus d’abord, puis le ravitaillement', () => {
+    const ligne = planifierLigne({ ...base, retours: [retour()], soldes: soldes(450_000), mode: 'corriger' })
+    expect(ligne.soldesApres).toEqual(soldes(50_000))
+    expect(ligne.refus).toBeNull()
+  })
+
+  it('[TC-503-9] corriger refuse une réserve qui passerait sous zéro', () => {
+    const ligne = planifierLigne({ ...base, retours: [], soldes: soldes(300_000), mode: 'corriger' })
+    expect(ligne.refus).toMatch(/insuffisant/i)
+    expect(ligne.soldesApres).toEqual(soldes(300_000))
+  })
+
+  it('[TC-503-10] la ligne dit ce qu’elle supprime', () => {
+    const ligne = planifierLigne({ ...base, retours: [], soldes: soldes(900_000), mode: 'garder' })
+    expect(ligne).toMatchObject({
+      storeId: 'store-a', storeName: 'Boutique A', id: 'rav-1', montant: 500_000,
+      balanceType: 'stock', reseau: 'Orange', expediteur: 'Patron', reste: 400_000,
+      createdAtMs: Date.parse('2026-12-10T09:00:00Z'),
+    })
+  })
+})
+
+describe('TC-503 — marquesCorbeille et rapportCsv', () => {
+  it('[TC-503-11] la corbeille de l’application, signée par le script et son lot', () => {
+    const faitLe = new Date('2026-12-18T21:00:00Z')
+    expect(marquesCorbeille({ lot: 'lot-1', faitLe })).toEqual({
+      statut: 'Supprimée',
+      deletedAt: faitLe,
+      deletedBy: 'script',
+      deletedByName: 'Script ravitaillements',
+      suppressionLot: 'lot-1',
+      updatedAt: faitLe,
+    })
+  })
+
+  it('[TC-503-12] le rapport : un en-tête fixe, et la raison d’un refus', () => {
+    const accepte = planifierLigne({ storeId: 'store-a', storeName: 'Boutique A', ravitaillement: rav(), retours: [retour()], soldes: soldes(900_000), mode: 'corriger' })
+    const refuse = planifierLigne({ storeId: 'store-b', storeName: 'Boutique B', ravitaillement: rav({ id: 'rav-2' }), retours: [], soldes: soldes(0), mode: 'corriger' })
+    const lignes = rapportCsv([accepte, refuse]).trim().split('\n')
+
+    expect(lignes[0]).toBe('boutique;date;montant;reserve;expediteur;reste;retours;action')
+    expect(lignes[1]).toBe('Boutique A;10/12/2026 09:00;500000;stock;Patron;400000;1;mettre à la corbeille')
+    expect(lignes[2]).toMatch(/^Boutique B;.*;refusé : .*insuffisant/i)
+  })
+})
