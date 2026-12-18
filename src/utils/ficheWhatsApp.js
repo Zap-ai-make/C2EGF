@@ -1,6 +1,7 @@
 import { champsAgent } from './agentFields.js'
 import { dureeDe } from './attente.js'
-import { phraseDelai } from './phraseDelai.js'
+import { LIBELLES_BADGE } from './badgeRemboursement.js'
+import { dureeLisible } from './dureeLisible.js'
 
 const francs = (montant) => (
   typeof montant === 'number' && Number.isFinite(montant)
@@ -53,7 +54,7 @@ const estValide = (statut) => String(statut ?? '')
  *
  * ⚠ RONDE DE CORRECTION 1 (R24) — LA DURÉE SE NOMME SELON LE SENS. `dureeDe`
  *   mesure `validatedAt − createdAt`, quel que soit le sens de l'opération
- *   (même filtre que `delaiMoyen.js`). Sur un RETRAIT, ce chrono est celui de
+ *   (les statistiques du client, elles, les séparent). Sur un RETRAIT, ce chrono est celui de
  *   LA BOUTIQUE à remettre l'argent ; sur un DÉPÔT, celui du CLIENT à être
  *   remboursé. Un `(3j 00:00)` nu, juste sous la seule autre phrase chiffrée du
  *   message — qui parle du temps de remboursement du client — ferait porter au
@@ -106,11 +107,15 @@ function ligneTexte(o) {
  *   des opérations : ils ne servent à personne dans une conversation, et ils
  *   racontent la structure de la base à qui reçoit le message.
  *
- * ⚠ LA RÉSERVE VOYAGE AVEC LE CHIFFRE. `useHistoriqueClient` pagine par 50, et
- *   `delaiMoyen` ne voit que les lignes reçues. À l'écran, le patron peut
- *   charger la suite et voir le chiffre se préciser ; celui qui reçoit le
- *   message ne le peut pas. La dernière ligne le dit, et elle n'est pas
- *   facultative.
+ * ⚠ LE BADGE NE PART JAMAIS SEUL (spec 2026-12-18-statistiques-client). Il
+ *   voyage avec la moyenne et le nombre de remboursements des 30 jours qui le
+ *   fondent : « Très mauvais » sans « sur 1 remboursement » se lirait comme un
+ *   verdict sur toute l'activité. Ces chiffres portent sur TOUT l'historique
+ *   tenu au règlement, plus sur la page chargée : la réserve « opérations déjà
+ *   chargées » est partie avec sa cause.
+ *
+ * ⚠ SANS STATISTIQUES (`null`, lecture en échec), LE MESSAGE SE TAIT sur le
+ *   remboursement, comme l'écran : il ne parle jamais quand le bloc se tait.
  *
  * ⚠ RONDE DE CORRECTION 1 (R23) — LES LIGNES SUPPRIMÉES SONT ÉCARTÉES AVANT LE
  *   `slice(0, 4)`, PAS APRÈS. Le serveur ne filtre ni `deletedAt` ni `statut`
@@ -120,11 +125,11 @@ function ligneTexte(o) {
  *   une place à une ligne que le CRM ne compte plus, et la fiche aurait montré
  *   trois opérations réelles là où quatre tiennent.
  */
-export function texteFiche({ client, lignes = [], delai } = {}) {
+export function texteFiche({ client, lignes = [], statistiques = null } = {}) {
   const agent = champsAgent(client ?? {})
   const lignesValides = (Array.isArray(lignes) ? lignes : []).filter((o) => !o?.deletedAt)
   const dernieres = lignesValides.slice(0, 4)
-  const { titre, detail } = phraseDelai(delai)
+  const remboursement = phraseRemboursement(statistiques)
 
   // ⚠ RONDE DE CORRECTION 1 (M-6) — « N DES M DERNIÈRES », PAS UN TITRE NU.
   //   « DERNIERES OPERATIONS » ne disait pas si quatre lignes étaient TOUTES
@@ -147,14 +152,24 @@ export function texteFiche({ client, lignes = [], delai } = {}) {
     agent.numeroAgent ? `Numéro agent : ${agent.numeroAgent}` : null,
     client?.localite ? `Localité : ${client.localite}` : null,
     client?.registeredStoreName ? `Boutique : ${client.registeredStoreName}` : null,
-    '',
-    `${titre} — ${detail}`,
+    ...(remboursement ? ['', remboursement] : []),
     ...(dernieres.length
       ? ['', entete, ...dernieres.map(ligneTexte)]
       : []),
-    '',
-    "Délai calculé sur les opérations déjà chargées, pas sur tout l'historique.",
   ].filter((l) => l !== null).join('\n')
+}
+
+/**
+ * « Remboursement (30 j) : Bon — moyenne 42 min sur 18 remboursements. »,
+ * ou `null` sans statistiques. Les mots du badge sont ceux de l'écran.
+ */
+function phraseRemboursement(statistiques) {
+  if (!statistiques) return null
+  const depot = statistiques.periodes?.['30j']?.depot
+  const libelle = LIBELLES_BADGE[statistiques.badge]
+  if (!libelle || !depot?.n) return 'Remboursement (30 j) : aucun remboursement mesuré.'
+  return `Remboursement (30 j) : ${libelle} — moyenne ${dureeLisible(depot.moyenneMs)} `
+    + `sur ${depot.n} remboursement${s(depot.n)}.`
 }
 
 /**

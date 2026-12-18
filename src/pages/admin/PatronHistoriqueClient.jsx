@@ -3,7 +3,6 @@ import { Link, useParams } from 'react-router-dom'
 import { ChevronLeft, Send } from 'lucide-react'
 import { firestoreService } from '../../services/firestore.js'
 import { useHistoriqueClient } from '../../hooks/useHistoriqueClient.js'
-import { delaiMoyen } from '../../utils/delaiMoyen.js'
 import { champsAgent } from '../../utils/agentFields.js'
 import { texteFiche, lienWhatsApp } from '../../utils/ficheWhatsApp.js'
 import LigneHistorique from '../../components/clients/LigneHistorique.jsx'
@@ -59,13 +58,12 @@ function PatronHistoriqueClient() {
   const client = ficheRecue ? reponse.client : null
 
   const { lignes, totaux, statistiques, etat, erreur, encore, chargerPlus, reessayer } = useHistoriqueClient(clientId)
-  const delai = useMemo(() => delaiMoyen(lignes), [lignes])
 
   const agent = client ? champsAgent(client) : null
 
   /**
    * ⚠ RONDE DE CORRECTION 1 (R22) — LE LIEN PREND LA MÊME EXPRESSION QUE LE
-   *   BLOC `delai-moyen` CI-DESSOUS, PAS SA PROPRE CONDITION. Avant ce correctif,
+   *   BLOC DES STATISTIQUES CI-DESSOUS, PAS SA PROPRE CONDITION. Avant ce correctif,
    *   le lien se rendait dès que `client` existait, sans regarder `etat` : en
    *   `inactif`/`chargement`, le message partait en disant « Jamais mesuré —
    *   aucune opération chargée » sur un agent qui en a peut-être 300 ; en
@@ -81,8 +79,8 @@ function PatronHistoriqueClient() {
    */
   const peutEnvoyerFiche = Boolean(client) && (etat === 'pret' || etat === 'chargementPage')
   const lienFiche = useMemo(
-    () => (peutEnvoyerFiche ? lienWhatsApp(texteFiche({ client, lignes, delai })) : null),
-    [peutEnvoyerFiche, client, lignes, delai],
+    () => (peutEnvoyerFiche ? lienWhatsApp(texteFiche({ client, lignes, statistiques })) : null),
+    [peutEnvoyerFiche, client, lignes, statistiques],
   )
 
   return (

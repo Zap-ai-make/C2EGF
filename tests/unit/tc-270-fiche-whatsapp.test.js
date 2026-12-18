@@ -16,68 +16,65 @@ const client = {
   id: 'ZZQ-ID-7788', nom: 'OUEDRAOGO', prenom: 'Salif', codeAgent: '6412887',
   numeroAgent: '70112233', localite: 'Ouaga secteur 15', registeredStoreName: 'FADA',
 }
-const delai = { jours: 9, mesurees: 6, total: 24 }
+/**
+ * Les statistiques telles que `listClientHistory` les rend (spec
+ * 2026-12-18-statistiques-client) : la fiche dit le badge et la moyenne des
+ * remboursements sur 30 jours, calculés sur TOUT l'historique.
+ */
+const MIN = 60_000
+const remboursements = (n, moyenneMs) => ({
+  n, moyenneMs, minMs: n ? 3 * MIN : null, maxMs: n ? 5 * 60 * MIN : null,
+  tranches: { tresBon: 0, bon: 0, moyen: 0, mauvais: 0, tresMauvais: 0 }, modes: {},
+})
+const statsAvec = (badge, depot) => ({ badge, periodes: { '30j': { depot } }, rythme: {} })
+const statistiques = statsAvec('bon', remboursements(18, 42 * MIN))
 
 describe('TC-270 — ce que le texte contient', () => {
   it('[TC-270-01] le nom, le code agent et la boutique', () => {
-    const t = texteFiche({ client, lignes: [], delai })
+    const t = texteFiche({ client, lignes: [], statistiques })
     expect(t).toContain('OUEDRAOGO Salif')
     expect(t).toContain('6412887')
     expect(t).toContain('FADA')
   })
 
-  it('[TC-270-02] le délai et son effectif, jamais le délai seul', () => {
-    const t = texteFiche({ client, lignes: [], delai })
-    expect(t).toMatch(/9 j/)
-    expect(t).toMatch(/6 .*24/)
+  /** Le badge ne part jamais seul : la moyenne et l'effectif l'accompagnent. */
+  it('[TC-270-02] le badge, la moyenne et le nombre de remboursements, sur 30 jours', () => {
+    const t = texteFiche({ client, lignes: [], statistiques })
+    expect(t).toContain('Remboursement (30 j) : Bon — moyenne 42 min sur 18 remboursements.')
+  })
+
+  it('[TC-270-03] un seul remboursement s’accorde au singulier', () => {
+    const t = texteFiche({ client, lignes: [], statistiques: statsAvec('tresMauvais', remboursements(1, 5 * 60 * MIN)) })
+    expect(t).toContain('Remboursement (30 j) : Très mauvais — moyenne 5 h sur 1 remboursement.')
   })
 
   /**
-   * ⚠ `mesurees` COMPTE DES DÉPÔTS, PAS DES OPÉRATIONS (tâche 5, I-2). Le texte
-   *   doit nommer ce qu'il a mesuré, sinon il annonce un délai de remboursement
-   *   calculé sur un effectif que le lecteur croit être l'activité entière.
+   * ⚠ LA RÉSERVE « OPÉRATIONS DÉJÀ CHARGÉES » DISPARAÎT AVEC SA CAUSE. Le
+   *   chiffre portait sur la page de 50 lignes ; il porte maintenant sur tout
+   *   l'historique tenu au règlement.
    */
-  it('[TC-270-03] il dit que la mesure porte sur des dépôts', () => {
-    const t = texteFiche({ client, lignes: [], delai })
-    expect(t).toMatch(/dépôts? mesurés?/i)
+  it('[TC-270-04] plus de réserve sur les opérations chargées', () => {
+    const t = texteFiche({ client, lignes: [], statistiques })
+    expect(t).not.toMatch(/chargées/i)
   })
 
   /**
-   * ⚠ LA RÉSERVE VOYAGE AVEC LE CHIFFRE. Celui qui reçoit le message ne peut pas
-   *   cliquer « Charger plus » pour voir le chiffre se préciser.
+   * ⚠ AUCUN BADGE NE VEUT PAS DIRE « IL N'A JAMAIS FAIT ATTENDRE ». Un agent
+   *   sans remboursement mesuré sur 30 jours peut avoir des retraits, ou des
+   *   dettes encore ouvertes : le message n'en affirme rien.
    */
-  it('[TC-270-04] il dit que le calcul ne porte que sur les opérations chargées', () => {
-    const t = texteFiche({ client, lignes: [], delai })
-    expect(t).toMatch(/chargées/i)
-  })
-
-  /**
-   * ⚠ « JAMAIS MESURÉ » NE VEUT PAS DIRE « IL N'A JAMAIS FAIT ATTENDRE ».
-   *   Après I-2, `jours === null` signifie « aucun DÉPÔT mesurable » : un agent
-   *   avec vingt retraits impayés tomberait dans cette branche. Le message ne
-   *   doit donc rien affirmer sur ses retraits.
-   */
-  it('[TC-270-05] sans mesure, il ne dit pas « 0 j » et ne blanchit pas le client', () => {
-    const t = texteFiche({ client, lignes: [], delai: { jours: null, mesurees: 0, total: 3 } })
-    expect(t).not.toMatch(/\b0 j\b/)
-    expect(t).toMatch(/jamais mesuré/i)
-    expect(t).toMatch(/aucun dépôt mesurable/i)
+  it('[TC-270-05] sans remboursement mesuré, il le dit, sans « 0 » ni blanchiment', () => {
+    const t = texteFiche({ client, lignes: [], statistiques: statsAvec(null, remboursements(0, null)) })
+    expect(t).toContain('Remboursement (30 j) : aucun remboursement mesuré.')
+    expect(t).not.toMatch(/\b0 (j|min)\b/)
     expect(t).not.toMatch(/aucune de ses opérations/i)
   })
 
-  it('[TC-270-06] sans aucune opération chargée, il ne parle pas de dépôts manquants', () => {
-    const t = texteFiche({ client, lignes: [], delai: { jours: null, mesurees: 0, total: 0 } })
-    expect(t).toMatch(/aucune opération chargée/i)
-  })
-
-  /**
-   * ⚠ MÊME DÉFAUT QUE M-1 À L'ÉCRAN, MAIS DANS UN MESSAGE QU'ON NE RATTRAPE PAS.
-   *   `delaiMoyen` arrondit au jour : un agent réglant en 3 h donne `jours: 0`.
-   */
-  it('[TC-270-07] une moyenne sous un jour ne s\'écrit pas « 0 j »', () => {
-    const t = texteFiche({ client, lignes: [], delai: { jours: 0, mesurees: 2, total: 5 } })
-    expect(t).not.toMatch(/\b0 j\b/)
-    expect(t).toMatch(/moins d'un jour/i)
+  /** Statistiques illisibles (`null`) : le message se tait, comme l'écran. */
+  it('[TC-270-06] sans statistiques, aucune ligne de remboursement', () => {
+    const t = texteFiche({ client, lignes: [], statistiques: null })
+    expect(t).not.toMatch(/Remboursement/)
+    expect(t).toContain('OUEDRAOGO Salif')
   })
 
   /**
@@ -96,18 +93,18 @@ describe('TC-270 — ce que le texte contient', () => {
         id: 'h-abc123', date: '01/10', type: 'Depot', typePlie: 'depot',
         statut: 'Validée', montant: 1000,
       }],
-      delai,
+      statistiques,
     })
     expect(t).not.toContain('ZZQ-ID-7788')
     expect(t).not.toContain('h-abc123')
   })
 
   it('[TC-270-09] le texte est du texte simple, sans balise', () => {
-    const t = texteFiche({ client, lignes: [], delai })
+    const t = texteFiche({ client, lignes: [], statistiques })
     expect(t).not.toMatch(/[<>]/)
   })
 
-  /** ⚠ Un appel sans `delai` ne doit pas jeter : l'en-tête se rend avant tout. */
+  /** ⚠ Un appel sans statistiques ne doit pas jeter : l'en-tête se rend avant tout. */
   it('[TC-270-10] un appel sans délai ni client ne jette pas', () => {
     expect(() => texteFiche({})).not.toThrow()
   })
@@ -119,7 +116,7 @@ describe('TC-270 — ce que le texte contient', () => {
    *   vide. L'écran replie déjà sur « Client » ; le message doit faire pareil.
    */
   it('[TC-270-13] un client sans nom ni prenom affiche « Client »', () => {
-    const t = texteFiche({ client: { id: 'x' }, lignes: [], delai })
+    const t = texteFiche({ client: { id: 'x' }, lignes: [], statistiques })
     expect(t).toMatch(/^Client$/m)
   })
 
@@ -143,7 +140,7 @@ describe('TC-270 — ce que le texte contient', () => {
       id: 'h2', date: '13/10', type: 'Depot', typePlie: 'depot',
       montant: 999999, statut: 'Validée', deletedAt: 1760000000000,
     }
-    const t = texteFiche({ client, lignes: [annulee, supprimee], delai })
+    const t = texteFiche({ client, lignes: [annulee, supprimee], statistiques })
     const montantAnnule = (500000).toLocaleString('fr-FR')
     const montantSupprime = (999999).toLocaleString('fr-FR')
     expect(t).toContain(montantAnnule)
@@ -172,11 +169,11 @@ describe('TC-270 — ce que le texte contient', () => {
       statut: 'Validée', createdAt: debut, validatedAt: troisJoursPlusTard,
     }
 
-    const tDepot = texteFiche({ client, lignes: [depot], delai })
+    const tDepot = texteFiche({ client, lignes: [depot], statistiques })
     expect(tDepot).toMatch(/réglé en 3j/)
     expect(tDepot).not.toMatch(/remis par la boutique/)
 
-    const tRetrait = texteFiche({ client, lignes: [retrait], delai })
+    const tRetrait = texteFiche({ client, lignes: [retrait], statistiques })
     expect(tRetrait).toMatch(/remis par la boutique en 3j/)
     expect(tRetrait).not.toMatch(/\bréglé en\b/)
   })
@@ -192,7 +189,7 @@ describe('TC-270 — ce que le texte contient', () => {
       id: `h${i}`, date: `0${i + 1}/10`, type: 'Depot', typePlie: 'depot',
       statut: 'Validée', montant: 1000 * (i + 1),
     }))
-    const t = texteFiche({ client, lignes: six, delai })
+    const t = texteFiche({ client, lignes: six, statistiques })
     expect(t).toMatch(/4 des 6 dernières opérations/i)
   })
 
@@ -220,7 +217,7 @@ describe('TC-270 — ce que le texte contient', () => {
       montant: 750000, statut: 'Validée', createdAt: debut, validatedAt: troisJoursPlusTard,
     }
 
-    const t = texteFiche({ client, lignes: [inconnue], delai })
+    const t = texteFiche({ client, lignes: [inconnue], statistiques })
     expect(t).not.toMatch(/remis par la boutique/)
     expect(t).not.toMatch(/réglé en/)
     // Rien n'est inventé, mais rien de vrai n'est perdu non plus.
@@ -258,7 +255,7 @@ describe('TC-270 — ce que le texte contient', () => {
       montant: 3000, statut: 'Annulée',
     }
 
-    const t = texteFiche({ client, lignes: [sansAccent], delai })
+    const t = texteFiche({ client, lignes: [sansAccent], statistiques })
     expect(t).not.toMatch(/— Validee/)
     // ⚠ `\s*` AVEC SON ANTISLASH. Écrite `/—s*Valid/`, cette ligne cherchait
     //   « zéro ou plusieurs lettres s » et ne pouvait donc JAMAIS matcher la
@@ -268,7 +265,7 @@ describe('TC-270 — ce que le texte contient', () => {
     expect(t).not.toMatch(/—\s*Valid/i)
 
     // Et le vrai signal, lui, part toujours.
-    const tAnnulee = texteFiche({ client, lignes: [annulee], delai })
+    const tAnnulee = texteFiche({ client, lignes: [annulee], statistiques })
     expect(tAnnulee).toMatch(/— Annulée/)
   })
 
@@ -277,7 +274,7 @@ describe('TC-270 — ce que le texte contient', () => {
       id: `h${i}`, date: `0${i + 1}/10`, type: 'Depot', typePlie: 'depot',
       statut: 'Validée', montant: 1000 * (i + 1),
     }))
-    const t = texteFiche({ client, lignes: trois, delai })
+    const t = texteFiche({ client, lignes: trois, statistiques })
     expect(t).toMatch(/3 dernières opérations/i)
     expect(t).not.toMatch(/des 3/i)
   })

@@ -1,8 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { render, screen, cleanup, act, fireEvent } from '@testing-library/react'
+import { render, screen, cleanup, act, fireEvent, within } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
-import { delaiMoyen } from '../../src/utils/delaiMoyen.js'
-import { phraseDelai } from '../../src/utils/phraseDelai.js'
 
 /**
  * TC-269 — l'historique d'un client est une PAGE, pas un panneau.
@@ -89,8 +87,8 @@ const echouerClients = (err) => act(() => { (ficheCb ?? clientsCb).onError(err) 
 
 const JOUR = 24 * 60 * 60 * 1000
 const debut = new Date('2026-10-01T08:00:00Z')
-// ⚠ `typePlie: 'depot'` PAR DÉFAUT (I-2) : `delaiMoyen` ne mesure plus que les
-//   dépôts, et ces lignes servent précisément à exercer cette mesure.
+// Une ligne d'historique de la forme que rend le serveur (`typePlie` posé par
+// `historiqueClient.js`).
 const op = (jours, typePlie = 'depot') => ({
   id: 'h' + jours, montant: 500000, type: 'Ravitaillement', statut: 'Validée',
   storeName: 'FADA', typePlie, createdAt: debut, validatedAt: new Date(debut.getTime() + jours * JOUR),
@@ -223,10 +221,9 @@ describe('TC-269 — « Charger plus » ne doit pas faire clignoter la moyenne',
 })
 
 /**
- * ⚠ RONDE DE CORRECTION 2 (R21) — « MOINS D'UN JOUR » N'ÉTAIT EXERCÉE PAR
- *   AUCUN TEST. La correction M-1 (ronde 1) ajoutait la phrase mais rien ne la
- *   déclenchait : `op(0.3)` règle un dépôt en ~7 h, une moyenne qui arrondit à
- *   `jours: 0` (`delaiMoyen`, arrondi au jour) sans être nulle.
+ * ⚠ RONDE DE CORRECTION 2 (R21) — UNE MOYENNE SOUS UN JOUR NE S'ÉCRIT PAS
+ *   « 0 j ». L'ancien calcul arrondissait au jour ; les statistiques du client
+ *   (spec 2026-12-18) disent les minutes et les heures.
  */
 describe('TC-269 — un délai mesuré sous un jour ne s’affiche jamais « 0 j »', () => {
   it('[TC-269-10] une moyenne de 42 minutes se lit en minutes', () => {
@@ -333,34 +330,33 @@ describe('TC-269 — « Envoyer » ne parle pas quand l’écran se tait', () =>
  *   délai — le chiffre qui sort réellement du CRM — qui sont vérifiés ici,
  *   décodés depuis le `href`, pas recopiés à la main dans l'assertion.
  *
- * ⚠ RONDE DE CORRECTION 1 (I-3) — L'ATTENDU VIENT DU `textContent` DU BLOC
- *   `delai-moyen` RENDU (`data-testid="delai-titre"`/`"delai-detail"`), PAS
- *   D'UNE PHRASE RECOPIÉE À LA MAIN. La version précédente écrivait `/4 j en
- *   moyenne/` et `/1 dépôt mesuré sur 2 opérations chargées/` en dur : reformuler
- *   l'écran (ou `phraseDelai.js`) demain aurait laissé ce test vert pendant
- *   que le message et l'écran divergent silencieusement — exactement le défaut
- *   que ce chantier existe pour éviter.
+ * ⚠ RONDE DE CORRECTION 1 (I-3) — LE BADGE ATTENDU VIENT DU BLOC RENDU, PAS
+ *   D'UN MOT RECOPIÉ À LA MAIN : reformuler l'écran demain ne doit pas laisser
+ *   ce test vert pendant que le message et l'écran divergent en silence.
  */
 describe('TC-269 — « Envoyer » ouvre la fiche sur WhatsApp', () => {
-  it('[TC-269-12] le lien vise wa.me et porte le nom et le même délai que le bloc affiché', () => {
+  it('[TC-269-12] le lien vise wa.me et porte le nom, le badge et la moyenne du bloc affiché', () => {
     etatHook = {
       ...etatHook,
       etat: 'pret',
       lignes: [op(4), { id: 'h9', typePlie: 'depot', createdAt: debut }],
+      statistiques: STATS,
       encore: false,
     }
     page()
     pousserClients([{ id: 'c1', nom: 'OUEDRAOGO', prenom: 'Salif', codeAgent: '6412887' }])
 
-    const { titre: titreAffiche, detail: detailAffiche } = phraseDelai(delaiMoyen(etatHook.lignes))
+    // Le badge et la moyenne lus dans le bloc rendu, pas recopiés à la main.
+    const bloc = screen.getByTestId('statistiques-client')
+    const badgeAffiche = within(bloc).getByTestId('badge-remboursement').textContent
+    expect(bloc).toHaveTextContent('Moyenne 42 min · sur 18 remboursements')
 
     const lien = screen.getByRole('link', { name: /envoyer/i })
     expect(lien.getAttribute('href')).toMatch(/^https:\/\/wa\.me\/\?text=/)
 
     const texte = decodeURIComponent(lien.getAttribute('href').replace('https://wa.me/?text=', ''))
     expect(texte).toContain('OUEDRAOGO Salif')
-    expect(texte).toContain(titreAffiche)
-    expect(texte).toContain(detailAffiche)
+    expect(texte).toContain(`Remboursement (30 j) : ${badgeAffiche} — moyenne 42 min sur 18 remboursements.`)
 
     // ⚠ `target="_blank"` SANS `rel="noopener"` laisserait la nouvelle page
     //   WhatsApp accéder à `window.opener` — faille classique de reverse
