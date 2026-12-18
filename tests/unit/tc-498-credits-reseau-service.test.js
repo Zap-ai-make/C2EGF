@@ -48,4 +48,20 @@ describe('TC-498 — l’appel du mode crédits', () => {
 
     await expect(chargerCreditsReseau({ clientId: 'f1', codes: [] })).resolves.toEqual({ credits, total: 25000 })
   })
+
+  /** Le badge de remboursement (spec 2026-12-18-statistiques-client §10.2). */
+  it('[TC-498-04] `sansBadge` part seulement quand il est vrai, et le badge revient tel quel', async () => {
+    appel.mockResolvedValue({ data: { success: true, credits: [], total: 0, badge: 'moyen' } })
+    await expect(chargerCreditsReseau({ clientId: 'f1', codes: [] })).resolves.toEqual({ credits: [], total: 0, badge: 'moyen' })
+    expect(appel).toHaveBeenLastCalledWith({ mode: 'credits', clientId: 'f1', codes: [] })
+
+    appel.mockResolvedValue({ data: { success: true, credits: [], total: 0 } })
+    const sans = await chargerCreditsReseau({ clientId: 'f1', codes: [], sansBadge: true })
+    expect(appel).toHaveBeenLastCalledWith({ mode: 'credits', clientId: 'f1', codes: [], sansBadge: true })
+    expect(sans).not.toHaveProperty('badge')
+
+    appel.mockResolvedValue({ data: { success: true, credits: [], total: 0, badge: null } })
+    await expect(chargerCreditsReseau({ clientId: 'f1', codes: [], sansBadge: false })).resolves.toEqual({ credits: [], total: 0, badge: null })
+    expect(appel).toHaveBeenLastCalledWith({ mode: 'credits', clientId: 'f1', codes: [] })
+  })
 })

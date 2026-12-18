@@ -13,11 +13,14 @@
 
 /** Variante demandée par l'URL : `?credits=aucun` ou `?credits=panne`. */
 const variante = new URLSearchParams(globalThis.location?.search ?? '').get('credits')
+/** Le badge de remboursement rendu (spec 2026-12-18) : `?badge=tresMauvais`, `bon` par défaut. */
+const badge = new URLSearchParams(globalThis.location?.search ?? '').get('badge') ?? 'bon'
 
 export async function chargerCreditsReseau() {
   if (variante === 'panne') throw new Error('Service temporairement indisponible. Réessayez.')
-  if (variante === 'aucun') return { credits: [], total: 0 }
+  if (variante === 'aucun') return { credits: [], total: 0, badge }
   return {
+    badge,
     credits: [
       { storeId: 'store-tanghin', storeName: 'C2EGF TANGHIN — MARCHÉ DE DASSASGHO', reste: 1250000, nombre: 2, ici: false },
       { storeId: 'store-ouaga', storeName: 'C2EGF OUAGA', reste: 25000, nombre: 1, ici: true },

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { chargerCreditsReseau } from '../services/creditsReseauService.js'
+import { businessDateKey } from '../utils/businessDate.js'
 import { useEnLigne } from './useEnLigne.js'
 
 /**
@@ -36,6 +37,28 @@ export function oublierCreditsReseau() {
   memoire.clear()
 }
 
+/**
+ * Le badge de remboursement de chaque client, pour la journée de la boutique
+ * (spec 2026-12-18-statistiques-client §10.2) : clientId → { badge, jour }.
+ *
+ * ⚠ UNE AUTRE MÉMOIRE QUE CELLE DES CRÉDITS, ET `oublierCreditsReseau` NE LA
+ *   VIDE PAS. Un crédit payé change à la minute ; un badge est une moyenne de
+ *   30 jours, qui ne bouge pas d'une opération à l'autre. La garder la journée
+ *   évite une lecture par client servi, et le badge reste affiché hors ligne.
+ */
+const badges = new Map()
+
+/** Vide la mémoire des badges (les tests, qui partent d'un poste neuf). */
+export function oublierBadgesRemboursement() {
+  badges.clear()
+}
+
+/** Le badge connu aujourd'hui pour ce client, ou `undefined` s'il ne l'est pas. */
+const badgeDuJour = (clientId) => {
+  const garde = clientId ? badges.get(clientId) : null
+  return garde && garde.jour === businessDateKey() ? garde.badge : undefined
+}
+
 /** La réponse gardée pour cette clé, si elle a moins d'une minute. */
 const memoireFraiche = (cle) => {
   const gardee = memoire.get(cle)
@@ -62,7 +85,7 @@ const lire = (valeur) => (valeur?.credits?.length > 0
 
 /**
  * @param {{ cle: string, clientId?: string, codes: string[] } | null} demande  `demandeDeCredits`
- * @returns {{ etat: 'rien'|'verification'|'credits'|'non-verifie', credits: object[], total: number }}
+ * @returns {{ etat: 'rien'|'verification'|'credits'|'non-verifie', credits: object[], total: number, badge: string|null }}
  */
 export function useCreditsReseau(demande) {
   const enLigne = useEnLigne()
@@ -97,7 +120,9 @@ export function useCreditsReseau(demande) {
       const { clientId, codes } = courante.current ?? {}
       lenteur = setTimeout(() => { if (!abandonne) setLente(cle) }, ATTENTE_VISIBLE_MS)
       try {
-        const valeur = await chargerCreditsReseau({ ...(clientId ? { clientId } : {}), codes })
+        const connu = badgeDuJour(clientId) !== undefined
+        const valeur = await chargerCreditsReseau({ ...(clientId ? { clientId } : {}), codes, ...(connu ? { sansBadge: true } : {}) })
+        if (clientId && Object.hasOwn(valeur, 'badge')) badges.set(clientId, { badge: valeur.badge, jour: businessDateKey() })
         const a = memoriser(cle, valeur)
         // Une réponse pour le client d'avant ne s'affiche jamais sur le suivant.
         if (!abandonne) setReponse({ cle, valeur, a })
@@ -114,7 +139,7 @@ export function useCreditsReseau(demande) {
     }
   }, [cle, enLigne])
 
-  if (!cle) return RIEN
+  if (!cle) return { ...RIEN, badge: null }
 
   // La plus récente des deux sources : la réponse de cette désignation, ou
   // celle qu'un autre formulaire du poste a obtenue depuis.
@@ -122,8 +147,10 @@ export function useCreditsReseau(demande) {
   const derniere = reponse?.cle === cle ? reponse : null
   const plusRecente = derniere && (!gardee || derniere.a >= gardee.a) ? derniere : gardee
 
-  if (plusRecente && !plusRecente.echec) return lire(plusRecente.valeur)
-  if (!enLigne) return RIEN
-  if (plusRecente?.echec) return NON_VERIFIE
-  return lente === cle ? VERIFICATION : RIEN
+  // Le badge du jour, hors ligne compris : il ne dépend pas de la réponse des crédits.
+  const badge = badgeDuJour(demande?.clientId) ?? null
+  if (plusRecente && !plusRecente.echec) return { ...lire(plusRecente.valeur), badge }
+  if (!enLigne) return { ...RIEN, badge }
+  if (plusRecente?.echec) return { ...NON_VERIFIE, badge }
+  return { ...(lente === cle ? VERIFICATION : RIEN), badge }
 }

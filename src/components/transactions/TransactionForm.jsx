@@ -415,7 +415,7 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
         </div>
 
         {/* Affichage des informations du client sélectionné */}
-        <ClientInfoDisplay client={clientDesigne || clientManuel} />
+        <ClientInfoDisplay client={clientDesigne || clientManuel} badge={creditsReseau.badge} />
         <AlerteCreditsReseau {...creditsReseau} />
 
         {/* Montant */}

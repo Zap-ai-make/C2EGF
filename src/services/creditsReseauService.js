@@ -21,15 +21,23 @@ import { functions } from '../config/firebase'
 const DELAI_MS = 8000
 
 /**
- * @param {{ clientId?: string, codes: string[] }} demande
- * @returns {Promise<{ credits: Array<{storeId: string, storeName: string, reste: number, nombre: number, ici: boolean}>, total: number }>}
+ * ⚠ LE BADGE DE REMBOURSEMENT VOYAGE DANS CET APPEL (spec
+ *   2026-12-18-statistiques-client §10.2) : aucun appel de plus. `sansBadge`
+ *   ne part que s'il est vrai — le poste connaît déjà le badge du jour, le
+ *   serveur économise une lecture. `badge` ne revient que si le serveur l'a
+ *   lu : son absence veut dire « rien de nouveau », pas « aucun badge ».
+ *
+ * @param {{ clientId?: string, codes: string[], sansBadge?: boolean }} demande
+ * @returns {Promise<{ credits: Array<{storeId: string, storeName: string, reste: number, nombre: number, ici: boolean}>, total: number, badge?: string|null }>}
  */
-export async function chargerCreditsReseau({ clientId, codes }) {
+export async function chargerCreditsReseau({ clientId, codes, sansBadge = false }) {
   const reponse = await httpsCallable(functions, 'listClientHistory', { timeout: DELAI_MS })({
     mode: 'credits',
     ...(clientId ? { clientId } : {}),
     codes,
+    ...(sansBadge === true ? { sansBadge: true } : {}),
   })
   const { credits = [], total = 0 } = reponse.data ?? {}
-  return { credits, total }
+  const avecBadge = reponse.data && Object.hasOwn(reponse.data, 'badge')
+  return { credits, total, ...(avecBadge ? { badge: reponse.data.badge } : {}) }
 }

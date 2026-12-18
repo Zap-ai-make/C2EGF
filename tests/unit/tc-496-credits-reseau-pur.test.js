@@ -133,7 +133,8 @@ describe('TC-496 — le hook useCreditsReseau', () => {
   it('[TC-496-13] hors ligne : rien, aucun appel ; le réseau revenu, l’appel part', async () => {
     enLigne = false
     const { result } = renderHook(() => useCreditsReseau(F1))
-    expect(result.current).toEqual({ etat: 'rien', credits: [], total: 0 })
+    // `badge` : le badge de remboursement du jour (spec 2026-12-18-statistiques-client), aucun ici.
+    expect(result.current).toEqual({ etat: 'rien', credits: [], total: 0, badge: null })
     await new Promise((r) => setTimeout(r, 450))
     expect(result.current.etat).toBe('rien')
     expect(chargerCreditsReseau).not.toHaveBeenCalled()

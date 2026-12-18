@@ -1,6 +1,12 @@
 import { champsAgent } from '../../utils/agentFields.js'
+import BadgeRemboursement from '../clients/BadgeRemboursement.jsx'
 
-function ClientInfoDisplay({ client }) {
+/**
+ * @param {{ client: object|null, badge?: string|null }} props  `badge` : le badge
+ *   de remboursement du client (spec 2026-12-18-statistiques-client §10.2),
+ *   arrivé avec ses crédits ; rien tant qu'il n'est pas connu.
+ */
+function ClientInfoDisplay({ client, badge = null }) {
   if (!client) {
     return null
   }
@@ -20,6 +26,11 @@ function ClientInfoDisplay({ client }) {
           </span>
         )}
       </h3>
+      {badge && (
+        <p className="mb-2">
+          <BadgeRemboursement badge={badge} prefixe />
+        </p>
+      )}
       {agent.codeAgent && (
         <p className="text-gray-700 mb-1">
           <span className="font-medium">Code agent :</span> {agent.codeAgent}
