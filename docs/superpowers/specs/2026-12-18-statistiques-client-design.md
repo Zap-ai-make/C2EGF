@@ -247,12 +247,17 @@ jamais une opération supprimée.
 
 ### 8.4 Les fiches réunies
 
+Chaque mesure porte le nom de la fiche de statistiques où elle a été comptée
+(`statsMesure.fiche`) : le `clientId` de la ligne au règlement, la fiche gardée
+pour le rattrapage. Un retrait vise donc toujours la bonne fiche.
+
 `listClientHistory` lit déjà les `anciennesFiches` d'une fiche réunie
 (`reunirFiches.mjs`). La fiche du client lit donc les statistiques de chacune
 et les additionne. Le formulaire ne lit que celles de la fiche choisie
 (§10.2). Le script de rattrapage (§11) range les lignes des anciennes fiches
-sous la fiche gardée ; `reunirFiches.mjs` fait de même pour les réunions à
-venir (il additionne puis supprime les statistiques des fiches réunies).
+sous la fiche gardée. `reunirFiches.mjs` n'est pas modifié (précision du plan,
+2026-12-18) : après une réunion à venir, l'historique d'avant la réunion reste
+sur la fiche du client, pas dans le badge du formulaire.
 
 ## 9. Les calculs
 

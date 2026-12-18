@@ -244,6 +244,24 @@
       ]
     },
     {
+      "collectionGroup": "history",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        { "fieldPath": "statsMesure.fiche", "order": "ASCENDING" },
+        { "fieldPath": "statsMesure.type", "order": "ASCENDING" },
+        { "fieldPath": "statsMesure.jour", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "history",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        { "fieldPath": "statsMesure.fiche", "order": "ASCENDING" },
+        { "fieldPath": "statsMesure.type", "order": "ASCENDING" },
+        { "fieldPath": "statsMesure.mois", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "demandesAgent",
       "queryScope": "COLLECTION_GROUP",
       "fields": [
