@@ -23,11 +23,21 @@ describe('TC-537 — durées', () => {
     expect(dureeLisible(59_999)).toBe("moins d'1 min")
     expect(dureeLisible(60_000)).toBe('1 min')
     expect(dureeLisible(2_520_000)).toBe('42 min')
-    expect(dureeLisible(2_579_999)).toBe('42 min')
+    expect(dureeLisible(2_579_999)).toBe('43 min')
     expect(dureeLisible(3_900_000)).toBe('1 h 05')
     expect(dureeLisible(7_200_000)).toBe('2 h')
     expect(dureeLisible(18_600_000)).toBe('5 h 10')
     expect(dureeLisible(273_600_000)).toBe('3 j 4 h')
     expect(dureeLisible(259_200_000)).toBe('3 j')
+  })
+
+  it('[TC-537-03] arrondie à la minute supérieure, la durée ne contredit jamais le badge', () => {
+    const MIN = 60_000
+    expect(dureeLisible(30 * MIN)).toBe('30 min') // Très bon : la borne est comprise
+    expect(dureeLisible(30 * MIN + 30_000)).toBe('31 min') // Bon
+    expect(dureeLisible(59 * MIN + 30_000)).toBe('1 h') // Bon
+    expect(dureeLisible(60 * MIN + 1)).toBe('1 h 01') // Moyen
+    expect(dureeLisible(240 * MIN + 1)).toBe('4 h 01') // Très mauvais
+    expect(dureeLisible(24 * 60 * MIN - 30_000)).toBe('1 j')
   })
 })

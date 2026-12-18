@@ -69,6 +69,15 @@ describe('TC-538 — le bloc', () => {
     expect(screen.getByTestId('statistiques-client')).toHaveTextContent('Espèces 70 % · Orange Money 30 %')
   })
 
+  it('[TC-538-10] aucun mode connu : le montant sans mode est dit seul', () => {
+    const trente = STATS.periodes['30j']
+    const sansMode = { ...STATS, periodes: { ...STATS.periodes, '30j': { ...trente, depot: { ...trente.depot, modes: { nonPrecise: 25_000 } } } } }
+    render(<StatistiquesClient statistiques={sansMode} parBoutique={BOUTIQUES} />)
+    const bloc = screen.getByTestId('statistiques-client')
+    expect(bloc).toHaveTextContent('25 000 F sans mode précisé')
+    expect(bloc).not.toHaveTextContent('Espèces')
+  })
+
   it('[TC-538-04] période sans mesure', () => {
     render(<StatistiquesClient statistiques={STATS} parBoutique={BOUTIQUES} />)
     fireEvent.click(screen.getByRole('button', { name: '7 j' }))

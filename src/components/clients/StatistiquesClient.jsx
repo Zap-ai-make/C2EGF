@@ -32,19 +32,21 @@ function Repartition({ tranches }) {
   )
 }
 
-/** « Espèces 70 % · Orange Money 30 % », en part des montants ; rien sans montant connu. */
+/**
+ * « Espèces 70 % · Orange Money 30 % », en part des montants, puis le montant
+ * sans mode à part ; seul s'il est le seul connu, rien sans aucun montant.
+ */
 function Modes({ modes }) {
   const especes = modes?.Cash ?? 0
   const orange = modes?.['Orange Money'] ?? 0
   const total = especes + orange
-  if (total <= 0) return null
+  const sansMode = modes?.nonPrecise > 0 ? `${nombre(modes.nonPrecise)} F sans mode précisé` : null
+  if (total <= 0) return sansMode && <p className="text-xs text-ink-muted tabular-nums">{sansMode}</p>
   const partEspeces = Math.round((especes / total) * 100)
   return (
     <p className="text-xs text-ink tabular-nums">
       {`${LIBELLES_MODE.Cash} ${partEspeces} % · ${LIBELLES_MODE['Orange Money']} ${100 - partEspeces} %`}
-      {modes?.nonPrecise > 0 && (
-        <span className="text-ink-muted">{` · ${nombre(modes.nonPrecise)} F sans mode précisé`}</span>
-      )}
+      {sansMode && <span className="text-ink-muted">{` · ${sansMode}`}</span>}
     </p>
   )
 }

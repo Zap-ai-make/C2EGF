@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { chargerCreditsReseau } from '../services/creditsReseauService.js'
+import { getStorageKey } from '../config/clientIsolation.js'
 import { businessDateKey } from '../utils/businessDate.js'
 import { useEnLigne } from './useEnLigne.js'
 
@@ -39,24 +40,52 @@ export function oublierCreditsReseau() {
 
 /**
  * Le badge de remboursement de chaque client, pour la journée de la boutique
- * (spec 2026-12-18-statistiques-client §10.2) : clientId → { badge, jour }.
+ * (spec 2026-12-18-statistiques-client §10.2) : `{ jour, parClient }`.
  *
  * ⚠ UNE AUTRE MÉMOIRE QUE CELLE DES CRÉDITS, ET `oublierCreditsReseau` NE LA
  *   VIDE PAS. Un crédit payé change à la minute ; un badge est une moyenne de
  *   30 jours, qui ne bouge pas d'une opération à l'autre. La garder la journée
  *   évite une lecture par client servi, et le badge reste affiché hors ligne.
+ *
+ * ⚠ GARDÉE AUSSI SUR LE POSTE. Un Android modeste tue l'appli en arrière-plan :
+ *   en mémoire seulement, le badge disparaîtrait au rechargement hors ligne, et
+ *   en ligne il serait relu. Le stockage peut manquer (navigation privée,
+ *   plein) : la mémoire de l'appli ouverte suffit alors.
  */
-const badges = new Map()
+const CLE_BADGES = getStorageKey('badges_remboursement_v1')
+let badges = null
+
+/** La mémoire du jour, relue du poste au premier besoin ou au changement de jour. */
+const badgesDuJour = () => {
+  const jour = businessDateKey()
+  if (badges?.jour === jour) return badges
+  badges = { jour, parClient: {} }
+  try {
+    const garde = JSON.parse(localStorage.getItem(CLE_BADGES) ?? 'null')
+    if (garde?.jour === jour && garde.parClient && typeof garde.parClient === 'object') badges.parClient = { ...garde.parClient }
+  } catch { /* illisible ou bloqué : la journée repart de zéro */ }
+  return badges
+}
+
+const garderBadge = (clientId, badge) => {
+  const memoireDuJour = badgesDuJour()
+  memoireDuJour.parClient[clientId] = badge
+  try {
+    localStorage.setItem(CLE_BADGES, JSON.stringify(memoireDuJour))
+  } catch { /* plein ou bloqué : gardé le temps que l'appli reste ouverte */ }
+}
 
 /** Vide la mémoire des badges (les tests, qui partent d'un poste neuf). */
 export function oublierBadgesRemboursement() {
-  badges.clear()
+  badges = null
+  try { localStorage.removeItem(CLE_BADGES) } catch { /* rien à vider */ }
 }
 
 /** Le badge connu aujourd'hui pour ce client, ou `undefined` s'il ne l'est pas. */
 const badgeDuJour = (clientId) => {
-  const garde = clientId ? badges.get(clientId) : null
-  return garde && garde.jour === businessDateKey() ? garde.badge : undefined
+  if (!clientId) return undefined
+  const { parClient } = badgesDuJour()
+  return Object.hasOwn(parClient, clientId) ? parClient[clientId] : undefined
 }
 
 /** La réponse gardée pour cette clé, si elle a moins d'une minute. */
@@ -122,7 +151,7 @@ export function useCreditsReseau(demande) {
       try {
         const connu = badgeDuJour(clientId) !== undefined
         const valeur = await chargerCreditsReseau({ ...(clientId ? { clientId } : {}), codes, ...(connu ? { sansBadge: true } : {}) })
-        if (clientId && Object.hasOwn(valeur, 'badge')) badges.set(clientId, { badge: valeur.badge, jour: businessDateKey() })
+        if (clientId && Object.hasOwn(valeur, 'badge')) garderBadge(clientId, valeur.badge)
         const a = memoriser(cle, valeur)
         // Une réponse pour le client d'avant ne s'affiche jamais sur le suivant.
         if (!abandonne) setReponse({ cle, valeur, a })
