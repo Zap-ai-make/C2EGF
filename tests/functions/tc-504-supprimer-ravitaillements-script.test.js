@@ -137,6 +137,10 @@ describe('TC-504 — l’effacement', { timeout: 120_000 }, () => {
       expect(doc.suppressionLot, chemin).toBe(lot)
       expect(doc.deletedBy, chemin).toBe('script')
     }
+    // Hors de l'écoute des livraisons dues (`replenishmentStatus == 'open'`,
+    // historyService.js) : sinon chaque poste les relirait à chaque ouverture.
+    expect((await lireDoc('clients/store-a/history/rav-a1')).replenishmentStatus).toBe('deleted')
+    expect((await lireDoc('clients/store-b/history/rav-b1')).replenishmentStatus).toBe('deleted')
     const dejaSupprime = await lireDoc('clients/store-a/history/ret-a2')
     expect(dejaSupprime.suppressionLot).toBeUndefined()
     expect(dejaSupprime.deletedAt.toDate().toISOString()).toBe('2026-12-11T08:00:00.000Z')
@@ -209,6 +213,7 @@ describe('TC-504 — l’annulation', { timeout: 120_000 }, () => {
       expect(doc.suppressionLot, id).toBeUndefined()
     }
     expect((await lireDoc('clients/store-a/history/ret-a2')).statut).toBe('Supprimée')
+    expect((await lireDoc('clients/store-a/history/rav-a1')).replenishmentStatus).toBeUndefined()
     expect(await soldes('store-a')).toEqual(SOLDES['store-a'])
   })
 

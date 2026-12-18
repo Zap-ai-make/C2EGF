@@ -354,7 +354,10 @@ async function effacer() {
       const etat = await etatLigne(t, ligne, plan)
       if (etat.sauter) return etat
       const marques = marquesCorbeille({ lot: plan.lot, faitLe })
-      t.update(etat.ravRef, marques)
+      // Le ravitaillement quitte aussi l'écoute des livraisons dues
+      // (`replenishmentStatus == 'open'`, historyService.js) : sans quoi chaque
+      // poste le relirait à chaque ouverture, pour l'écarter ensuite en mémoire.
+      t.update(etat.ravRef, { ...marques, replenishmentStatus: 'deleted' })
       for (const r of etat.actifs) t.update(r.ref, marques)
       if (plan.mode === 'corriger') t.set(etat.balanceRef, { balances: etat.soldesApres, updatedAt: faitLe }, { merge: true })
       t.set(db.collection(`clients/${ligne.storeId}/auditLogs`).doc(), {
