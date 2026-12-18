@@ -883,6 +883,61 @@ même personne ».
 
 Pour défaire un groupe : `--annuler=<dossier>`, d'abord en aperçu.
 
+## 25. Les statistiques du client : index, trois functions, front, puis le rattrapage
+
+Spec : `docs/superpowers/specs/2026-12-18-statistiques-client-design.md`. Chaque
+règlement complet d'un dépôt ou d'un retrait note sa durée dans
+`statsClients/{fiche}` ; la fiche du client (patron et boutique) affiche moyenne,
+plus court, plus long, répartition, espèces / Orange Money, rythme et boutiques ;
+le badge de remboursement apparaît aussi dans le formulaire de transaction.
+Aucune function nouvelle, aucune règle modifiée (`statsClients` reste fermé au
+navigateur par la règle finale).
+
+**Dans cet ordre :**
+
+1. **Les index** (trois de plus sur `history` en portée groupe : le rythme, et le
+   recalcul du plus court / plus long après une suppression) :
+   ```powershell
+   npx firebase deploy --only firestore:indexes --project production
+   ```
+   Si la commande propose de SUPPRIMER des index, répondre non et s'arrêter.
+   Attendre qu'ils soient « Activés ». Sans eux, les statistiques de la fiche
+   valent `null` (le bloc ne s'affiche pas) et une suppression qui touchait le
+   plus long d'un jour échoue — la caissière voit le refus et réessaie plus tard.
+2. **Les functions**, depuis cette branche une fois fusionnée dans
+   `feat/espace-patron` (elle garde le mode « crédits » et les anciennes fiches) :
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:storeTransactionCommand,functions:addTransactionPayment,functions:listClientHistory" --project production
+   ```
+   (Guillemets autour de `--only`, §1.) À partir de là, chaque règlement est
+   compté et marqué (`statsMesure`).
+3. **Le front**, puis recharger les postes.
+4. **Le rattrapage**, APRÈS l'étape 2 : `scripts/rattraperStatsClients.mjs`. Il
+   ne compte que les lignes réglées que le serveur n'a pas marquées, et se
+   relance sans double compte.
+   ```powershell
+   node scripts/rattraperStatsClients.mjs --toutes
+   ```
+   lit et dit, boutique par boutique, ce qu'il rattraperait et combien
+   d'écritures cela coûte (aucune écriture). Puis, un soir, dans un terminal
+   neuf :
+   ```powershell
+   $env:AKAYIS_ALLOW_RATTRAPAGE_STATS = "true"
+   node scripts/rattraperStatsClients.mjs --toutes --execute --allow-production
+   ```
+   `--plafond=<n>` (5 000 par défaut) borne les lignes lues par passage ; quand
+   il coupe, le script donne la commande pour reprendre (`--boutique=<id>
+   --depuis-ligne=<chemin>`). Étaler sur plusieurs nuits si le rapport annonce
+   plus de ~15 000 écritures (quota : 20 000 par jour).
+
+L'ordre est sans danger : un front arrivé avant les functions n'affiche pas le
+bloc (pas de statistiques dans la réponse) et pas de badge ; avant le
+rattrapage, les statistiques ne voient que les règlements depuis l'étape 2.
+Essai : encaisser une non terminée d'un agent, rouvrir sa fiche chez le patron.
+
+Coût : docs/rester-dans-le-quota-gratuit.md §A7.
+
 ---
 
 ## Ce qu'il n'y a PAS à déployer

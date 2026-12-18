@@ -444,6 +444,34 @@ caissière désigne un client, le formulaire de transaction demande au mode
   modification. Écartée pour son coût : une copie des crédits du réseau sur
   chaque appareil (~10 000 à 15 000 lectures par jour).
 
+### A7. Les statistiques du client (2026-12-18) — tenues au règlement
+
+Spec : `docs/superpowers/specs/2026-12-18-statistiques-client-design.md`. Les
+durées de remboursement et de retrait payé sont additionnées dans
+`statsClients/{fiche}` au moment du règlement, par jour (31) et par mois (13) ;
+rien n'est relu ligne à ligne à l'ouverture.
+
+- **Un règlement complet** (dépôt ou retrait) : **+1 lecture, +1 écriture**
+  (la fiche de statistiques, dans la même transaction). Une suppression d'une
+  ligne comptée : +1 écriture, et quelques lectures si elle tenait le plus court
+  ou le plus long de son jour ou de son mois.
+- **Une fiche client ouverte** : **4 à 7 lectures** (la fiche de statistiques,
+  puis trois à six comptes pour le rythme). L'ouverture coûte déjà ~170
+  lectures (les 84 boutiques lues, puis un compte par boutique) : à réduire à
+  part.
+- **Un client choisi au formulaire** : **+1 lecture** dans l'appel des crédits
+  (§A6), au plus une fois par client, par poste et par jour.
+- **Pour le réseau**, avec ~1 500 clients servis et ~1 000 règlements par jour
+  (estimation à remesurer) : ~2 500 lectures (5 %) et ~1 000 écritures (5 %).
+- **Le rattrapage** (`scripts/rattraperStatsClients.mjs`), une seule fois : une
+  lecture par ligne réglée des 13 derniers mois, une écriture par ligne
+  rattrapée et une par fiche, étalé sur plusieurs nuits (`--plafond`).
+- **À remesurer** après la mise en service : lectures et écritures du jour dans
+  la console, comparées à ces estimations.
+- Écartées pour leur coût : recalculer à chaque ouverture (~15 lectures par
+  client) et recopier les badges dans l'annuaire chaque nuit (~6 000 lectures
+  chaque matin).
+
 ### Ce que ça donne
 
 | Ouverture d'une session boutique | Lectures |
