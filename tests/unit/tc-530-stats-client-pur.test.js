@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { grouperParFiche, ligneARattraper, mesureRattrapee } from '../../scripts/lib/rattrapageStats.mjs'
 import {
   BORNES_MS,
   TRANCHES,
@@ -250,5 +251,43 @@ describe('TC-530 — périodes et badge', () => {
 
     const vieux = ajouterMesure(null, mesure(5 * MIN, '2026-11-10'), MAINTENANT)
     expect(resumerStats(vieux, MAINTENANT).badge).toBeNull()
+  })
+})
+
+describe('TC-530 — le rattrapage (scripts/lib/rattrapageStats.mjs)', () => {
+  const DEPUIS = new Date('2025-12-01T00:00:00Z')
+  const reglee = (extra = {}) => ({
+    type: 'Dépôt', clientId: 'f1', montant: 1000, paymentMethod: 'Cash', paidAmount: 1000, statut: 'Encaissé par Cash',
+    createdAt: ts('2026-12-18T09:00:00Z'), validatedAt: ts('2026-12-18T10:00:00Z'), ...extra,
+  })
+
+  it('[TC-530-15] ligneARattraper écarte chaque cas qui ne se rattrape pas', () => {
+    expect(ligneARattraper(reglee(), { depuis: DEPUIS })).toBe(true)
+    expect(ligneARattraper(reglee({ type: 'Retrait' }), { depuis: DEPUIS })).toBe(true)
+    expect(ligneARattraper(reglee({ type: 'Remb. siège' }), { depuis: DEPUIS })).toBe(false)
+    expect(ligneARattraper(reglee({ clientId: undefined }), { depuis: DEPUIS })).toBe(false)
+    expect(ligneARattraper(reglee({ validatedAt: undefined }), { depuis: DEPUIS })).toBe(false)
+    expect(ligneARattraper(reglee({ validatedAt: ts('2025-11-30T23:00:00Z') }), { depuis: DEPUIS })).toBe(false)
+    expect(ligneARattraper(reglee({ statsMesure: { fiche: 'f1' } }), { depuis: DEPUIS })).toBe(false)
+    expect(ligneARattraper(reglee({ reopenedFromHistoryId: 'h0' }), { depuis: DEPUIS })).toBe(false)
+    expect(ligneARattraper(reglee({ statut: 'Supprimée' }), { depuis: DEPUIS })).toBe(false)
+    expect(ligneARattraper(reglee({ statut: 'Annulée' }), { depuis: DEPUIS })).toBe(false)
+  })
+
+  it('[TC-530-16] mesureRattrapee : la durée jusqu’à validatedAt, la fiche gardée d’une réunion', () => {
+    const gardees = new Map([['ancienne', 'gardee']])
+    expect(mesureRattrapee(reglee(), gardees)).toEqual({
+      fiche: 'f1', type: 'depot', ms: 3_600_000, jour: '2026-12-18', mois: '2026-12', modes: { Cash: 1000 },
+    })
+    expect(mesureRattrapee(reglee({ clientId: 'ancienne' }), gardees).fiche).toBe('gardee')
+    expect(mesureRattrapee(reglee({ createdAt: null }), gardees)).toBeNull()
+
+    const groupes = grouperParFiche([
+      { chemin: 'a', mesure: { fiche: 'f1' } },
+      { chemin: 'b', mesure: { fiche: 'f2' } },
+      { chemin: 'c', mesure: { fiche: 'f1' } },
+    ])
+    expect([...groupes.keys()]).toEqual(['f1', 'f2'])
+    expect(groupes.get('f1').map((e) => e.chemin)).toEqual(['a', 'c'])
   })
 })
