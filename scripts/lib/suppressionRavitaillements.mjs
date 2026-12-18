@@ -72,14 +72,20 @@ export function selectionner(lignes = [], { avant = null, jour = null, montant =
  * rendu 100 000 peut perdre les 400 000 restants ; retirer d'abord les 500 000
  * la ferait refuser à tort.
  */
-export function planifierLigne({ storeId, storeName = '', ravitaillement, retours = [], soldes = {}, mode }) {
+export function planifierLigne({ storeId, storeName = '', ravitaillement, retours = [], soldes = {}, mode, avant = null }) {
   if (mode !== 'garder' && mode !== 'corriger') throw new Error('Mode des soldes : « garder » ou « corriger ».')
   const siens = retours.filter((r) => r?.type === TYPE_RETOUR && r.replenishmentId === ravitaillement.id && !r.deletedAt)
   const reseau = ravitaillement.reseau || STORE_NETWORKS[0]
 
   let soldesApres = soldes
   let refus = null
-  if (mode === 'corriger') {
+  // ⚠ Avant une date, un retour saisi APRÈS elle refuse la ligne (relecture
+  //   finale, I3) : une livraison de test a pu recevoir un vrai retour d'argent
+  //   au dealer, et `--avant` ne doit pas l'emporter en silence.
+  const tardif = avant ? siens.find((r) => (instantMs(r.createdAt) ?? 0) >= avant.getTime()) : null
+  if (tardif) {
+    refus = `un retour a été saisi le ${dateLisible(instantMs(tardif.createdAt))}, après le ${dateLisible(avant.getTime()).slice(0, 10)} : à traiter à part (--boutique, --jour)`
+  } else if (mode === 'corriger') {
     try {
       let suivants = soldes
       for (const r of siens) {
@@ -145,6 +151,20 @@ export function empreinte(donnees) {
   return createHash('sha1').update(JSON.stringify(normaliser(reste))).digest('hex')
 }
 
+/** Les champs que le script pose en mettant à la corbeille. */
+export const CHAMPS_CORBEILLE = Object.freeze(['statut', 'deletedAt', 'deletedBy', 'deletedByName', 'suppressionLot', 'updatedAt', 'replenishmentStatus'])
+
+/**
+ * L'empreinte d'un document SANS ce que la corbeille y a posé : l'annulation
+ * compare ainsi le document supprimé à sa copie d'avant, et saute la ligne si
+ * autre chose a bougé entre-temps (relecture finale, I2).
+ */
+export function empreinteHorsCorbeille(donnees) {
+  const reste = { ...(donnees ?? {}) }
+  for (const champ of CHAMPS_CORBEILLE) delete reste[champ]
+  return empreinte(reste)
+}
+
 const plier = (texte) => String(texte ?? '')
   .normalize('NFD')
   .replace(/[̀-ͯ]/g, '')
@@ -205,6 +225,9 @@ function champ(valeur) {
 
 const RESERVES = { stock: 'stock', liquidite: 'espèce' }
 
+/** Le BOM UTF-8, écrit par son code : invisible dans une source, il s'y perdrait. */
+export const BOM = String.fromCharCode(0xfeff)
+
 /** Le rapport que l'utilisateur relit avant l'effacement. */
 export function rapportCsv(lignes = []) {
   const entete = 'boutique;date;montant;reserve;expediteur;reste;retours;action'
@@ -218,5 +241,6 @@ export function rapportCsv(lignes = []) {
     l.retoursIds.length,
     l.refus ? `refusé : ${l.refus}` : 'mettre à la corbeille',
   ].map(champ).join(';'))
-  return `${[entete, ...corps].join('\n')}\n`
+  // Le BOM : sans lui, Excel ouvre les accents en charabia (comme reunionFiches.mjs).
+  return `${BOM}${[entete, ...corps].join('\n')}\n`
 }

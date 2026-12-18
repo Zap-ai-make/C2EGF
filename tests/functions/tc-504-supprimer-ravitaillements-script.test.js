@@ -17,7 +17,7 @@
 
 import { beforeAll, afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { initializeApp, getApps, deleteApp } from 'firebase-admin/app'
@@ -104,6 +104,22 @@ describe('TC-504 — le rapport', { timeout: 120_000 }, () => {
     expect(r.lire('rapport.csv').trim().split('\n')).toHaveLength(3)
     expect((await lireDoc('clients/store-a/history/rav-a1')).deletedAt).toBeUndefined()
     expect(await journaux('store-a')).toHaveLength(0)
+  })
+
+  /**
+   * Relecture finale, I3 : un vrai retour saisi après la date, sous une
+   * livraison de test, n'est pas emporté par `--avant` sans qu'on le voie.
+   */
+  it('[TC-504-15] un retour saisi après la date refuse sa ligne ; les autres passent', async () => {
+    await db.doc('clients/store-b/history/ret-b2').set({ type: 'Retour', montant: 50_000, balanceType: 'liquidite', reseau: 'Orange', replenishmentId: 'rav-b1', statut: 'Validée', createdAt: ts('2026-12-16T11:00:00Z') })
+    const r = rapport('--avant=2026-12-15', '--soldes=garder')
+    expect(r.code, r.sortie).toBe(0)
+    const parId = Object.fromEntries(r.plan().lignes.map((l) => [l.id, l]))
+    expect(parId['rav-b1'].refus).toMatch(/après le 15\/12\/2026/)
+    expect(parId['rav-a1'].refus).toBeNull()
+    effacer(r.dossier)
+    expect((await lireDoc('clients/store-b/history/rav-b1')).deletedAt).toBeUndefined()
+    expect((await lireDoc('clients/store-a/history/rav-a1')).statut).toBe('Supprimée')
   })
 
   it('[TC-504-8] sans --soldes, rien ne part', () => {
@@ -215,6 +231,69 @@ describe('TC-504 — l’annulation', { timeout: 120_000 }, () => {
     expect((await lireDoc('clients/store-a/history/ret-a2')).statut).toBe('Supprimée')
     expect((await lireDoc('clients/store-a/history/rav-a1')).replenishmentStatus).toBeUndefined()
     expect(await soldes('store-a')).toEqual(SOLDES['store-a'])
+  })
+
+  /**
+   * ⚠ RELECTURE FINALE, C1. Un effacement arrêté en route puis relancé : la
+   *   seconde copie contient la première ligne DÉJÀ supprimée. L'annulation
+   *   doit reprendre, pour chaque ligne, la copie du lancement qui l'a
+   *   effacée — sinon elle la « remet » supprimée, et en `corriger` recrédite
+   *   la réserve.
+   */
+  it('[TC-504-11] relance après un arrêt, puis annulation : tout revient, au franc près', async () => {
+    const r = rapport('--avant=2026-12-15', '--soldes=corriger')
+    expect(r.plan().lignes.every((l) => l.refus === null), r.sortie).toBe(true)
+    await db.doc('clients/store-b/networkBalances/current').set({ balances: { Orange: { stock: 0, liquidite: 100_000 } } })
+    effacer(r.dossier)
+    expect((await lireDoc('clients/store-a/history/rav-a1')).statut).toBe('Supprimée')
+    expect((await lireDoc('clients/store-b/history/rav-b1')).deletedAt).toBeUndefined()
+
+    await db.doc('clients/store-b/networkBalances/current').set({ balances: SOLDES['store-b'] })
+    effacer(r.dossier)
+    expect((await lireDoc('clients/store-b/history/rav-b1')).statut).toBe('Supprimée')
+
+    const a = annuler(r.dossier)
+    expect(a.code, a.sortie).toBe(0)
+    expect((await lireDoc('clients/store-a/history/rav-a1')).statut).toBe('Validée')
+    expect((await lireDoc('clients/store-a/history/ret-a1')).statut).toBe('Validée')
+    expect((await lireDoc('clients/store-b/history/rav-b1')).statut).toBe('Validée')
+    expect(await soldes('store-a')).toEqual(SOLDES['store-a'])
+    expect(await soldes('store-b')).toEqual(SOLDES['store-b'])
+
+    // Relancée, l'annulation ne recrédite rien.
+    annuler(r.dossier)
+    expect(await soldes('store-a')).toEqual(SOLDES['store-a'])
+  })
+
+  /** Relecture finale, I1 : le journal local perdu, la base dit encore quoi défaire. */
+  it('[TC-504-14] sans execution.ndjson, l’annulation retrouve les lignes en base', async () => {
+    const r = rapport('--avant=2026-12-15', '--soldes=garder')
+    effacer(r.dossier)
+    unlinkSync(path.join(r.dossier, 'execution.ndjson'))
+    const a = annuler(r.dossier)
+    expect(a.code, a.sortie).toBe(0)
+    expect((await lireDoc('clients/store-a/history/rav-a1')).statut).toBe('Validée')
+    expect((await lireDoc('clients/store-b/history/rav-b1')).statut).toBe('Validée')
+  })
+
+  /** Relecture finale, I2 : un document qui a bougé depuis l'effacement n'est pas écrasé. */
+  it('[TC-504-12] un ravitaillement modifié depuis l’effacement reste à la corbeille', async () => {
+    const r = rapport('--avant=2026-12-15', '--soldes=garder')
+    effacer(r.dossier)
+    await db.doc('clients/store-b/history/rav-b1').update({ remainingAmount: 0 })
+    const a = annuler(r.dossier)
+    expect(a.code, a.sortie).toBe(0)
+    expect((await lireDoc('clients/store-b/history/rav-b1')).statut).toBe('Supprimée')
+    expect((await lireDoc('clients/store-a/history/rav-a1')).statut).toBe('Validée')
+  })
+
+  it('[TC-504-13] un retour ajouté depuis l’effacement laisse la ligne à la corbeille', async () => {
+    const r = rapport('--avant=2026-12-15', '--soldes=garder')
+    effacer(r.dossier)
+    await db.doc('clients/store-b/history/ret-b9').set({ type: 'Retour', montant: 10_000, balanceType: 'liquidite', reseau: 'Orange', replenishmentId: 'rav-b1', statut: 'Validée', createdAt: ts('2026-12-18T22:00:00Z') })
+    const a = annuler(r.dossier)
+    expect(a.code, a.sortie).toBe(0)
+    expect((await lireDoc('clients/store-b/history/rav-b1')).statut).toBe('Supprimée')
   })
 
   it('[TC-504-10] corriger : la réserve reprend le montant', async () => {

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   borneUtc, selectionner, planifierLigne, marquesCorbeille, rapportCsv,
-  empreinte, resoudreBoutique, restaurerSoldes,
+  empreinte, empreinteHorsCorbeille, resoudreBoutique, restaurerSoldes,
 } from '../../scripts/lib/suppressionRavitaillements.mjs'
 
 /**
@@ -157,7 +157,10 @@ describe('TC-503 — marquesCorbeille et rapportCsv', () => {
   it('[TC-503-12] le rapport : un en-tête fixe, et la raison d’un refus', () => {
     const accepte = planifierLigne({ storeId: 'store-a', storeName: 'Boutique A', ravitaillement: rav(), retours: [retour()], soldes: soldes(900_000), mode: 'corriger' })
     const refuse = planifierLigne({ storeId: 'store-b', storeName: 'Boutique B', ravitaillement: rav({ id: 'rav-2' }), retours: [], soldes: soldes(0), mode: 'corriger' })
-    const lignes = rapportCsv([accepte, refuse]).trim().split('\n')
+    const csv = rapportCsv([accepte, refuse])
+    // Sans BOM, Excel ouvre les accents en charabia (relecture finale, M1).
+    expect(csv.charCodeAt(0)).toBe(0xfeff)
+    const lignes = csv.slice(1).trim().split('\n')
 
     expect(lignes[0]).toBe('boutique;date;montant;reserve;expediteur;reste;retours;action')
     expect(lignes[1]).toBe('Boutique A;10/12/2026 09:00;500000;stock;Patron;400000;1;mettre à la corbeille')
@@ -174,7 +177,7 @@ describe('TC-503 — marquesCorbeille et rapportCsv', () => {
       storeId: 'store-a', storeName: '+Boutique', ravitaillement: rav({ expediteur: '=HYPERLINK("x")' }),
       retours: [], soldes: soldes(900_000), mode: 'garder',
     })
-    const [, corps] = rapportCsv([ligne]).trim().split('\n')
+    const [, corps] = rapportCsv([ligne]).slice(1).trim().split('\n')
     expect(corps.startsWith("'+Boutique;")).toBe(true)
     expect(corps).toContain(`"'=HYPERLINK(""x"")"`)
   })
@@ -205,6 +208,32 @@ describe('TC-503 — ce dont le script a besoin', () => {
     const ligne = planifierLigne({ storeId: 'store-a', ravitaillement: rav(), retours: [retour()], soldes: soldes(900_000), mode: 'corriger' })
     const remis = restaurerSoldes({ soldes: ligne.soldesApres, ligne, retours: [retour()] })
     expect(remis).toEqual({ soldesApres: soldes(900_000), refus: null })
+  })
+
+  /**
+   * ⚠ Relecture finale, I3 : un ravitaillement de test a pu recevoir, après la
+   *   date choisie, un VRAI retour d'argent au dealer. `--avant` ne l'emporte
+   *   pas en silence : la ligne est refusée, à traiter à part.
+   */
+  it('[TC-503-19] avant une date : un retour saisi après elle refuse la ligne', () => {
+    const tardif = retour({ id: 'ret-tardif', createdAt: date('2026-12-16T11:00:00Z') })
+    const ligne = planifierLigne({
+      storeId: 'store-a', ravitaillement: rav(), retours: [retour(), tardif],
+      soldes: soldes(900_000), mode: 'garder', avant: borneUtc('2026-12-15'),
+    })
+    expect(ligne.refus).toMatch(/16\/12\/2026/)
+    expect(ligne.refus).toMatch(/à part/)
+
+    const sansDate = planifierLigne({ storeId: 'store-a', ravitaillement: rav(), retours: [tardif], soldes: soldes(900_000), mode: 'garder' })
+    expect(sansDate.refus).toBeNull()
+  })
+
+  /** Relecture finale, I2 : l'annulation compare sans les marques de la corbeille. */
+  it('[TC-503-20] l’empreinte hors corbeille ignore ce que le script a posé', () => {
+    const avant = rav({ replenishmentStatus: 'open' })
+    const supprime = { ...avant, statut: 'Supprimée', deletedAt: date('2026-12-18T21:00:00Z'), deletedBy: 'script', deletedByName: 'Script ravitaillements', suppressionLot: 'lot-1', replenishmentStatus: 'deleted', updatedAt: date('2026-12-18T21:00:00Z') }
+    expect(empreinteHorsCorbeille(supprime)).toBe(empreinteHorsCorbeille(avant))
+    expect(empreinteHorsCorbeille({ ...supprime, remainingAmount: 0 })).not.toBe(empreinteHorsCorbeille(avant))
   })
 
   it('[TC-503-18] restaurer refuse si un retour ne peut plus ressortir', () => {

@@ -58,8 +58,8 @@ import { resolveResetProject, PRODUCTION_PROJECT_ID } from './lib/assertResetPro
 import { echouerAvecAide } from './lib/aideIdentifiants.mjs'
 import { NdjsonWriter, readNdjson, reviveValue } from './lib/firestoreBackup.mjs'
 import {
-  TYPE_RAVITAILLEMENT, TYPE_RETOUR, borneUtc, empreinte, marquesCorbeille, planifierLigne, rapportCsv,
-  resoudreBoutique, restaurerSoldes, selectionner,
+  TYPE_RAVITAILLEMENT, TYPE_RETOUR, borneUtc, empreinte, empreinteHorsCorbeille, marquesCorbeille, planifierLigne,
+  rapportCsv, resoudreBoutique, restaurerSoldes, selectionner,
 } from './lib/suppressionRavitaillements.mjs'
 
 const VARIABLE = 'AKAYIS_ALLOW_SUPPRESSION_RAVITAILLEMENTS'
@@ -194,6 +194,15 @@ function horodatage(date = new Date()) {
 const historique = (storeId) => db.collection(`clients/${storeId}/history`)
 const refSoldes = (storeId) => db.doc(`clients/${storeId}/networkBalances/current`)
 
+/**
+ * LA MARQUE D'UN EFFACEMENT, en base, à identifiant fixe (relecture finale,
+ * I1 et C1). Écrite dans la transaction qui met la ligne à la corbeille, elle
+ * nomme la copie de CE lancement et les retours emportés : l'annulation part
+ * d'elle, pas d'un journal local qu'une réponse perdue ou un arrêt laisserait
+ * incomplet, ni d'une copie plus récente qui montrerait la ligne déjà supprimée.
+ */
+const refMarque = (lot, ligne) => db.doc(`clients/${ligne.storeId}/auditLogs/rav-${lot}-${ligne.id}`)
+
 async function lireBoutiques() {
   const snap = await db.collection('stores').get()
   return snap.docs.map((d) => ({ id: d.id, name: d.data().name || '' })).sort((a, b) => a.id.localeCompare(b.id))
@@ -228,7 +237,7 @@ async function faireRapport() {
     // des soldes que laisse la précédente.
     let soldes = (await refSoldes(storeId).get()).data()?.balances ?? {}
     for (const ravitaillement of choisis) {
-      const ligne = planifierLigne({ storeId, storeName: noms.get(storeId) || '', ravitaillement, retours, soldes, mode: optionSoldes })
+      const ligne = planifierLigne({ storeId, storeName: noms.get(storeId) || '', ravitaillement, retours, soldes, mode: optionSoldes, avant })
       if (!ligne.refus) soldes = ligne.soldesApres
       lignes.push({ ...ligne, empreinte: empreinte(parId.get(ravitaillement.id)) })
     }
@@ -295,6 +304,7 @@ async function etatLigne(lecteur, ligne, plan) {
     retours: actifs.map((d) => ({ id: d.id, ...d.data() })),
     soldes,
     mode: plan.mode,
+    avant: plan.criteres?.avant ? borneUtc(plan.criteres.avant) : null,
   })
   if (recalcul.refus) return { sauter: recalcul.refus }
   return { ravRef, actifs, balanceRef, soldesAvant: soldes, soldesApres: recalcul.soldesApres }
@@ -318,13 +328,15 @@ async function effacer() {
     return
   }
 
-  // La copie d'abord, relue avant la première écriture.
-  const copie = `copie-${horodatage()}.ndjson`
+  // La copie d'abord, relue avant la première écriture. Un nom par lancement,
+  // et jamais une ligne déjà à la corbeille : sa bonne copie est celle du
+  // lancement qui l'a effacée (relecture finale, C1).
+  const copie = `copie-${horodatage()}-${randomBytes(3).toString('hex')}.ndjson`
   const ecrivain = new NdjsonWriter(path.join(dossierRapport, copie))
   const attendus = new Set()
   for (const ligne of lignes) {
     const rav = await historique(ligne.storeId).doc(ligne.id).get()
-    if (!rav.exists) continue
+    if (!rav.exists || rav.data().deletedAt) continue
     await ecrivain.writeDoc(rav.ref.path, rav.data())
     attendus.add(rav.ref.path)
     const retours = await historique(ligne.storeId).where('replenishmentId', '==', ligne.id).get()
@@ -360,12 +372,13 @@ async function effacer() {
       t.update(etat.ravRef, { ...marques, replenishmentStatus: 'deleted' })
       for (const r of etat.actifs) t.update(r.ref, marques)
       if (plan.mode === 'corriger') t.set(etat.balanceRef, { balances: etat.soldesApres, updatedAt: faitLe }, { merge: true })
-      t.set(db.collection(`clients/${ligne.storeId}/auditLogs`).doc(), {
+      t.set(refMarque(plan.lot, ligne), {
         action: 'scriptSupprimerRavitaillement',
         transactionId: ligne.id,
         retoursIds: etat.actifs.map((r) => r.id),
         mode: plan.mode,
         lot: plan.lot,
+        copie,
         uid: 'script',
         beforeBalances: etat.soldesAvant,
         afterBalances: etat.soldesApres,
@@ -388,53 +401,78 @@ async function effacer() {
 
 // ─── 3. L'annulation ────────────────────────────────────────────────────────
 
+/**
+ * L'annulation part des MARQUES en base (`refMarque`), une lecture par ligne
+ * du plan : `execution.ndjson` n'est plus qu'un journal à lire par l'humain.
+ * Chaque ligne reprend la copie du lancement qui l'a effacée, et seulement si
+ * rien n'a bougé depuis — le document, hors ce que la corbeille y a posé, et
+ * aucun retour ajouté (relecture finale, C1, I1, I2).
+ */
 async function annuler() {
   const plan = await lirePlan(dossierAnnulation)
-  const journal = path.join(dossierAnnulation, 'execution.ndjson')
-  if (!existsSync(journal)) echouer('Rien à annuler : aucun effacement dans ce dossier.')
-  const parId = new Map()
-  for (const ligne of (await readFile(journal, 'utf8')).split('\n').filter((l) => l.trim())) {
-    const entree = JSON.parse(ligne)
-    if (entree.resultat === 'supprimé') parId.set(`${entree.storeId}/${entree.id}`, entree)
-  }
-  const entrees = [...parId.values()]
-  const copies = new Map()
-  for (const nom of new Set(entrees.map((e) => e.copie))) {
-    for (const { path: chemin, data } of await readNdjson(path.join(dossierAnnulation, nom))) copies.set(chemin, data)
-  }
   const sdk = { Timestamp, GeoPoint, db }
+  const copies = new Map()
+  const lireCopie = async (fichier) => {
+    if (!copies.has(fichier)) {
+      const chemin = path.join(dossierAnnulation, fichier)
+      const lues = existsSync(chemin) ? await readNdjson(chemin) : []
+      copies.set(fichier, new Map(lues.map((l) => [l.path, l.data])))
+    }
+    return copies.get(fichier)
+  }
+
+  const aDefaire = []
+  for (const ligne of plan.lignes.filter((l) => !l.refus)) {
+    const marque = await refMarque(plan.lot, ligne).get()
+    if (marque.exists && !marque.data().restaureLe) aDefaire.push({ ligne, marque: marque.data() })
+  }
 
   if (!execute) {
     console.log('')
-    console.log(`APERÇU — aucune écriture. ${entrees.length} ravitaillement(s) à remettre${plan.mode === 'corriger' ? ', avec leur argent dans les réserves' : ''}.`)
+    console.log(`APERÇU — aucune écriture. ${aDefaire.length} ravitaillement(s) à remettre${plan.mode === 'corriger' ? ', avec leur argent dans les réserves' : ''}.`)
     console.log('Pour annuler : ajouter --execute --allow-production.')
     return
   }
 
   let remis = 0
   let sautes = 0
-  for (const entree of entrees) {
-    const chemins = [entree.id, ...entree.retoursIds].map((id) => `clients/${entree.storeId}/history/${id}`)
+  for (const { ligne, marque } of aDefaire) {
+    const copie = await lireCopie(marque.copie)
+    const chemins = [ligne.id, ...marque.retoursIds].map((id) => `clients/${ligne.storeId}/history/${id}`)
     const faitLe = new Date()
     const resultat = await db.runTransaction(async (t) => {
+      const marqueRef = refMarque(plan.lot, ligne)
+      const marqueSnap = await t.get(marqueRef)
       const snaps = await Promise.all(chemins.map((c) => t.get(db.doc(c))))
-      if (snaps.some((s) => !s.exists || s.data().suppressionLot !== plan.lot)) return { sauter: 'a changé depuis l’effacement' }
-      if (chemins.some((c) => !copies.has(c))) return { sauter: 'absent de la copie' }
-      const balanceRef = refSoldes(entree.storeId)
+      const retoursSnap = await t.get(historique(ligne.storeId).where('replenishmentId', '==', ligne.id))
+      const balanceRef = refSoldes(ligne.storeId)
       const soldes = (await t.get(balanceRef)).data()?.balances ?? {}
+
+      if (!marqueSnap.exists || marqueSnap.data().restaureLe) return { sauter: 'déjà remis' }
+      if (chemins.some((c) => !copie.has(c))) return { sauter: 'absent de la copie' }
+      const avantEffacement = chemins.map((c) => reviveValue(copie.get(c), sdk))
+      if (avantEffacement[0].deletedAt) return { sauter: 'la copie le montre déjà supprimé' }
+      if (snaps.some((s) => !s.exists || s.data().suppressionLot !== plan.lot)) return { sauter: 'a changé depuis l’effacement' }
+      if (snaps.some((s, i) => empreinteHorsCorbeille(s.data()) !== empreinteHorsCorbeille(avantEffacement[i]))) {
+        return { sauter: 'a changé depuis l’effacement' }
+      }
+      if (retoursSnap.docs.some((d) => d.data().type === TYPE_RETOUR && !d.data().deletedAt)) {
+        return { sauter: 'un retour a été ajouté depuis l’effacement' }
+      }
+
       let soldesApres = soldes
       if (plan.mode === 'corriger') {
-        const [rav, ...retours] = chemins.map((c) => copies.get(c))
-        const remise = restaurerSoldes({ soldes, ligne: rav, retours })
+        const remise = restaurerSoldes({ soldes, ligne: avantEffacement[0], retours: avantEffacement.slice(1) })
         if (remise.refus) return { sauter: remise.refus }
         soldesApres = remise.soldesApres
       }
-      for (const c of chemins) t.set(db.doc(c), reviveValue(copies.get(c), sdk))
+      chemins.forEach((c, i) => t.set(db.doc(c), avantEffacement[i]))
       if (plan.mode === 'corriger') t.set(balanceRef, { balances: soldesApres, updatedAt: faitLe }, { merge: true })
-      t.set(db.collection(`clients/${entree.storeId}/auditLogs`).doc(), {
+      t.update(marqueRef, { restaureLe: faitLe })
+      t.set(db.collection(`clients/${ligne.storeId}/auditLogs`).doc(), {
         action: 'scriptRestaurerRavitaillement',
-        transactionId: entree.id,
-        retoursIds: entree.retoursIds,
+        transactionId: ligne.id,
+        retoursIds: marque.retoursIds,
         mode: plan.mode,
         lot: plan.lot,
         uid: 'script',
@@ -446,8 +484,8 @@ async function annuler() {
     })
     if (resultat.sauter) sautes += 1
     else remis += 1
-    await appendFile(path.join(dossierAnnulation, 'annulation.ndjson'), `${JSON.stringify({ id: entree.id, storeId: entree.storeId, resultat: resultat.sauter ? 'sauté' : 'remis', raison: resultat.sauter, faitLe: faitLe.toISOString() })}\n`)
-    console.log(`  ${entree.storeId}  ${entree.id}  ${resultat.sauter ? `sauté : ${resultat.sauter}` : 'remis'}`)
+    await appendFile(path.join(dossierAnnulation, 'annulation.ndjson'), `${JSON.stringify({ id: ligne.id, storeId: ligne.storeId, resultat: resultat.sauter ? 'sauté' : 'remis', raison: resultat.sauter, faitLe: faitLe.toISOString() })}\n`)
+    console.log(`  ${ligne.storeName || ligne.storeId}  ${ligne.id}  ${resultat.sauter ? `sauté : ${resultat.sauter}` : 'remis'}`)
   }
   console.log('')
   console.log(`${remis} remis, ${sautes} sauté(s).`)
