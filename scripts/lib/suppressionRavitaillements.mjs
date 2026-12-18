@@ -129,9 +129,16 @@ function dateLisible(ms) {
   return `${deux(d.getUTCDate())}/${deux(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${deux(d.getUTCHours())}:${deux(d.getUTCMinutes())}`
 }
 
-/** Un champ de CSV : entre guillemets seulement s'il contient un séparateur. */
+/**
+ * Un champ de CSV : entre guillemets seulement s'il contient un séparateur.
+ *
+ * ⚠ L'expéditeur est tapé au comptoir, et le rapport s'ouvre dans Excel : un
+ *   texte qui commence par = + - @ (ou une tabulation) y deviendrait une
+ *   formule. Une apostrophe en tête le garde en texte.
+ */
 function champ(valeur) {
-  const texte = String(valeur ?? '')
+  const brut = String(valeur ?? '')
+  const texte = /^[=+\-@\t\r]/.test(brut) ? `'${brut}` : brut
   return /[;"\n\r]/.test(texte) ? `"${texte.replace(/"/g, '""')}"` : texte
 }
 

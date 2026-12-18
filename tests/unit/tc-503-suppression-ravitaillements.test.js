@@ -162,4 +162,19 @@ describe('TC-503 — marquesCorbeille et rapportCsv', () => {
     expect(lignes[1]).toBe('Boutique A;10/12/2026 09:00;500000;stock;Patron;400000;1;mettre à la corbeille')
     expect(lignes[2]).toMatch(/^Boutique B;.*;refusé : .*insuffisant/i)
   })
+
+  /**
+   * ⚠ L'expéditeur est tapé au comptoir, et le rapport s'ouvre dans Excel.
+   *   Un nom qui commence par « = » y deviendrait une formule (revue de
+   *   sécurité du commit 78aa99b) : il doit rester du texte.
+   */
+  it('[TC-503-13] un champ qui ressemble à une formule reste du texte', () => {
+    const ligne = planifierLigne({
+      storeId: 'store-a', storeName: '+Boutique', ravitaillement: rav({ expediteur: '=HYPERLINK("x")' }),
+      retours: [], soldes: soldes(900_000), mode: 'garder',
+    })
+    const [, corps] = rapportCsv([ligne]).trim().split('\n')
+    expect(corps.startsWith("'+Boutique;")).toBe(true)
+    expect(corps).toContain(`"'=HYPERLINK(""x"")"`)
+  })
 })
