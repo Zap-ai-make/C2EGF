@@ -122,6 +122,8 @@ Ces règles viennent du durcissement du produit. Elles ne dépendent pas de l'ex
 
 **Scripts admin.** Ce sont des outils destructifs. Aucun `--execute` sans demande explicite et sans sauvegarde vérifiée. `resetDataToZero`, `deleteExistingAccounts` et `restoreFromBackup` ne s'exécutent jamais à l'initiative d'un agent.
 
+**Supprimer des ravitaillements** (réservé au propriétaire) : `scripts/supprimerRavitaillements.mjs`, mode d'emploi `docs/supprimer-des-ravitaillements.md`. Rapport d'abord, `--soldes=garder|corriger` obligatoire ; jamais d'`--execute` sans la demande de l'utilisateur.
+
 ---
 
 ## Règles de production
