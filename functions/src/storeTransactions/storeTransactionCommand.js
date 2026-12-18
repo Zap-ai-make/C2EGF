@@ -66,7 +66,7 @@ import { buildSettlementAuditBase } from '../settlements/settlementShared.js'
 import { dealerDe, flotteDe, numerosSaisis } from '../boutiques/numeros.js'
 import { memePosition, positionDe, positionSaisie } from '../boutiques/position.js'
 import { causeReseau, signalerDemandeFermee } from '../oxygen/signal.js'
-import { avecMesure, preparerReglement } from '../clients/statsClientTransaction.js'
+import { avecMesure, preparerReglement, preparerRetrait } from '../clients/statsClientTransaction.js'
 
 const SETTLEMENT_FIELDS = [
   'originalAmount', 'paidAmount', 'refundedAmount', 'remainingAmount',
@@ -933,6 +933,9 @@ async function executerCommande(request, { db, FieldValue, logWriter = write, si
       refuserSiTransfertArgent(old)
       if (SETTLEMENT_FIELDS.some(field => Object.hasOwn(old, field))) fail('SETTLED_DRAFT_IMMUTABLE', 'Une transaction ayant engagé un règlement ne peut pas être supprimée.')
       const nextBalances = reverseInitialTransactionImpact(balances, old)
+      // Une non terminée rouverte porte la mesure de son premier règlement.
+      const stats = await preparerRetrait(t, db, old, { chemin: ref.path, maintenant: faitLe ?? new Date() })
+      stats.ecrire(t)
       t.delete(ref)
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
       t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, uid, before: sansTraceDeLaDemande(old), beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
@@ -987,7 +990,11 @@ async function executerCommande(request, { db, FieldValue, logWriter = write, si
       // trace du désaccord. On refuse plutôt que de mentir au gérant.
       if (UNCANCELLABLE_TYPES.includes(history.type)) fail('STORE_TRANSACTION_INVALID', `Une ligne « ${history.type} » ne s'annule pas depuis l'historique.`)
       const nextBalances = reverseHistoryTransactionImpact(balances, history)
-      t.update(ref, { statut: 'Annulée', cancelledAt: now, cancelledBy: uid, updatedAt: now })
+      // L'opération n'a pas eu lieu : elle sort des statistiques du client, et
+      // perd sa marque pour qu'un second retrait ne la retire pas deux fois.
+      const stats = await preparerRetrait(t, db, history, { chemin: ref.path, maintenant: faitLe ?? new Date() })
+      t.update(ref, { statut: 'Annulée', cancelledAt: now, cancelledBy: uid, updatedAt: now, ...(history.statsMesure ? { statsMesure: FieldValue.delete() } : {}) })
+      stats.ecrire(t)
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
       t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, historyId, uid, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
       return { cancelled: true }
@@ -1018,6 +1025,8 @@ async function executerCommande(request, { db, FieldValue, logWriter = write, si
       // laisserait croire à deux gestes distincts, dont un seul aurait échoué.
       refuserSiIntouchable(history, 'annulée')
       const nextBalances = reverseHistoryTransactionImpact(balances, history)
+      // Même règle qu'`cancelHistory` : hors des statistiques, et sans marque.
+      const stats = await preparerRetrait(t, db, history, { chemin: ref.path, maintenant: faitLe ?? new Date() })
       t.update(ref, {
         statut: DELETED_STATUS,
         origin: 'history',
@@ -1026,7 +1035,9 @@ async function executerCommande(request, { db, FieldValue, logWriter = write, si
         deletedBy: uid,
         deletedByName: profile.name || '',
         updatedAt: now,
+        ...(history.statsMesure ? { statsMesure: FieldValue.delete() } : {}),
       })
+      stats.ecrire(t)
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
       t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, historyId, uid, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
       return { trashed: true, historyId }
@@ -1048,12 +1059,14 @@ async function executerCommande(request, { db, FieldValue, logWriter = write, si
       // n'apparaissent que si des tranches ont réellement été engagées.
       if (SETTLEMENT_FIELDS.some(field => Object.hasOwn(old, field))) fail('SETTLED_DRAFT_IMMUTABLE', 'Une transaction ayant engagé un règlement ne peut pas être supprimée.')
       const nextBalances = reverseInitialTransactionImpact(balances, old)
+      const stats = await preparerRetrait(t, db, old, { chemin: ref.path, maintenant: faitLe ?? new Date() })
+      stats.ecrire(t)
       // Le brouillon DÉMÉNAGE dans `history`. C'est ce qui donne au gérant une
       // corbeille unique, triée par date, sans se demander dans quel onglet la
       // ligne a été supprimée — et côté code, l'abonnement temps réel et la
       // pagination de l'historique resservent tels quels.
       t.set(corbeilleRef, {
-        ...old,
+        ...avecMesure(old, null),
         statut: DELETED_STATUS,
         origin: 'draft',
         deletedAt: faitLe ?? now,
