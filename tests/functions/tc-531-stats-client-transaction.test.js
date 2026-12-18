@@ -114,6 +114,22 @@ describe('TC-531 — retrait', () => {
     expect(fiche.mois['2026-12'].depot).toMatchObject({ n: 1, sommeMs: 20 * MIN })
   })
 
+  it('[TC-531-08] une non terminée rouverte qui porte sa mesure reste comptée au recalcul', async () => {
+    const rouverte = mesure(10 * MIN)
+    const moyenne = mesure(40 * MIN)
+    const longue = mesure(5 * H)
+    await db.doc('statsClients/f1').set([rouverte, moyenne, longue].reduce((s, m) => ajouterMesure(s, m, FIN), null))
+    // Rouverte par un ancien poste (`reopenHistory`) : sa marque est dans les non terminées.
+    await db.doc('clients/store-a/drafts/d1').set({ ...depot(), statsMesure: rouverte, reopenedFromHistoryId: 'h0' })
+    await db.doc('clients/store-a/history/h1').set({ ...depot(), statsMesure: moyenne })
+    await db.doc('clients/store-b/history/h2').set({ ...depot(), statsMesure: longue })
+
+    await retirer({ ...depot(), statsMesure: longue }, 'clients/store-b/history/h2')
+
+    const fiche = (await statsDe()).data()
+    expect(fiche.jours['2026-12-18'].depot).toMatchObject({ n: 2, sommeMs: 50 * MIN, minMs: 10 * MIN, maxMs: 40 * MIN })
+  })
+
   it('[TC-531-05] une ligne sans marque : rien n’est lu, rien n’est écrit', async () => {
     const avant = ajouterMesure(null, mesure(20 * MIN), FIN)
     await db.doc('statsClients/f1').set(avant)

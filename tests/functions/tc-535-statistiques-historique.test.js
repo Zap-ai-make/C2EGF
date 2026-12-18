@@ -97,6 +97,20 @@ describe('TC-535 — les statistiques de la fiche', () => {
     expect(rythme['12m']).toEqual({ operations: 5, parSemaine: 3.5 })
   })
 
+  it('[TC-535-11] une fiche réunie part de la plus vieille date connue : la SIM venue d’une ancienne fiche', async () => {
+    // Les anciennes fiches sont supprimées avec leur createdAt ; leurs SIM, déplacées
+    // dans la gardée, gardent leur date d'ajout (« 18/12/2026 »).
+    const ajoutee = new Date(Date.now() - 140 * JOUR).toLocaleDateString('fr-FR', { timeZone: 'UTC' })
+    await db.doc('globalClients/gardee').set({
+      nom: 'TRAORE', prenom: 'Moussa', createdAt: ilYa(20 * JOUR), anciennesFiches: ['ancienne'],
+      sims: [{ id: 's1', codeAgent: '111', dateAjout: ajoutee }],
+    })
+    await Promise.all(Array.from({ length: 20 }, (_, i) => db.doc(`clients/store-a/history/v${i}`).set(operation('ancienne', (35 + i * 4) * JOUR))))
+    const { rythme } = (await historique('gardee')).statistiques
+    // 20 opérations sur ~140 jours (20 semaines), pas 0 sur les 20 jours de la fiche gardée.
+    expect(rythme['12m']).toEqual({ operations: 20, parSemaine: 1 })
+  })
+
   it('[TC-535-06] statistiques illisibles : la réponse garde ses lignes', async () => {
     await db.doc('clients/store-a/history/h1').set(operation('f1', JOUR))
     const panne = new Proxy(db, {

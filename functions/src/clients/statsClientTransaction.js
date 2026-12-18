@@ -66,18 +66,21 @@ async function retirerAvecRecalcul(db, stats, mesure, maintenant, exclure) {
   let resultat = apres
   for (const cible of aRecalculer) {
     const champ = cible.portee === 'jours' ? 'jour' : 'mois'
-    let snap
+    // Les non terminées aussi : rouverte par un ancien poste (`reopenHistory`),
+    // une ligne garde sa mesure dans `drafts` et reste comptée.
+    const lignesDe = (groupe) => db.collectionGroup(groupe)
+      .where('statsMesure.fiche', '==', mesure.fiche)
+      .where('statsMesure.type', '==', cible.type)
+      .where(`statsMesure.${champ}`, '==', cible.cle)
+      .get()
+    let snaps
     try {
-      snap = await db.collectionGroup('history')
-        .where('statsMesure.fiche', '==', mesure.fiche)
-        .where('statsMesure.type', '==', cible.type)
-        .where(`statsMesure.${champ}`, '==', cible.cle)
-        .get()
+      snaps = await Promise.all([lignesDe('history'), lignesDe('drafts')])
     } catch (erreur) {
       console.error('[statsClient] plus court / plus long non recalculés', erreur)
       continue
     }
-    const mesures = snap.docs
+    const mesures = snaps.flatMap((snap) => snap.docs)
       .filter((d) => d.ref.path !== exclure)
       .map((d) => d.data().statsMesure)
     resultat = poserCompartiment(resultat, cible, compartimentDe(mesures))

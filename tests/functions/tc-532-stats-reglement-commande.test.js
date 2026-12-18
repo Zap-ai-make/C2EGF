@@ -137,6 +137,27 @@ describe('TC-532 — une correction ne compte pas deux fois', () => {
     expect((await stats()).exists).toBe(false)
   })
 
+  it('[TC-532-10] corrigée par correctHistory (la route du front actuel), une ligne réglée avant la mise en service ne compte pas', async () => {
+    const ilYa = (jours) => Timestamp.fromMillis(Date.now() - jours * 24 * 60 * MIN)
+    await db.doc(`clients/${A.store}/history/ancienne`).set({
+      ...transaction({ statut: 'Encaissé par Cash' }),
+      storeId: A.store,
+      paymentMethod: 'Cash',
+      settlementAmount: 100_000,
+      originalAmount: 100_000,
+      paidAmount: 100_000,
+      refundedAmount: 0,
+      remainingAmount: 0,
+      settlementStatus: 'settled',
+      date: '15/12/2026',
+      createdAt: ilYa(3),
+      validatedAt: ilYa(3),
+    })
+    const { historyId } = await commande(A, { action: 'correctHistory', historyId: 'ancienne', updates: { montant: 90_000 } })
+    expect((await ligne(A, historyId)).statsMesure).toBeUndefined()
+    expect((await stats()).exists).toBe(false)
+  })
+
   it('[TC-532-08] une correction qui change le type retire la mesure', async () => {
     const id = await noter(A)
     const { historyId } = await commande(A, { action: 'validateDraft', draftId: id, paymentMethod: 'Cash' })

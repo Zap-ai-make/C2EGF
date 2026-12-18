@@ -25,6 +25,7 @@ import { construireHistoriqueClient, enMillisecondes } from './historiqueClient.
 import { listerCreditsReseau, validerDemandeCredits } from './creditsReseau.js'
 import { validerClientId } from './validerClientId.js'
 import { COLLECTION_STATS, additionnerStats, resumerStats } from './statsClient.js'
+import { simsDe } from './simsFiche.js'
 
 /** La taille d'une page. Le panneau charge la suite à la demande. */
 export const PAGE = 50
@@ -165,6 +166,28 @@ const PERIODES_RYTHME = Object.freeze({ '7j': 7, '30j': 30, '12m': 365 })
 /** Les lignes qui n'ont pas eu lieu, écrites par `storeTransactionCommand`. */
 const STATUTS_RETIRES = Object.freeze(['Supprimée', 'Annulée'])
 
+/** « 18/12/2026 », la date d'ajout d'une SIM, en millisecondes ; 0 si illisible. */
+const dateAjoutEnMs = (dateAjout) => {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(dateAjout ?? '').trim())
+  return m ? Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1])) : 0
+}
+
+/**
+ * Le plus tôt connu où la personne a travaillé avec le réseau : la création de
+ * la fiche, ou 0 (pas de borne) si elle n'est pas datée.
+ *
+ * ⚠ UNE FICHE RÉUNIE EST PLUS VIEILLE QUE SA FICHE GARDÉE. Les anciennes
+ *   fiches sont supprimées avec leur `createdAt` ; leurs SIM, déplacées dans la
+ *   gardée, gardent leur date d'ajout. Sans elles, le rythme sur douze mois
+ *   ignorerait les opérations faites avant la création de la gardée.
+ */
+function debutDeLaFiche(fiche, reunie) {
+  const creeLe = enMillisecondes(fiche?.createdAt)
+  if (!reunie || !creeLe) return creeLe
+  const ajouts = simsDe(fiche).map((sim) => dateAjoutEnMs(sim.dateAjout)).filter((t) => t > 0)
+  return Math.min(creeLe, ...ajouts)
+}
+
 /**
  * Les statistiques de la fiche (spec 2026-12-18-statistiques-client §9, §10.1).
  *
@@ -184,7 +207,7 @@ async function lireStatistiques(db, { ids, duClient, fiche, maintenant = new Dat
   const documents = await db.getAll(...ids.map((id) => db.collection(COLLECTION_STATS).doc(id)))
   const stats = additionnerStats(documents.map((d) => (d.exists ? d.data() : null)))
 
-  const creeLe = enMillisecondes(fiche?.createdAt)
+  const creeLe = debutDeLaFiche(fiche, ids.length > 1)
   const rythme = {}
   await Promise.all(Object.entries(PERIODES_RYTHME).map(async ([periode, jours]) => {
     const debut = Math.max(maintenant.getTime() - jours * JOUR_MS, creeLe)

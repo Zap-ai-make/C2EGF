@@ -180,7 +180,8 @@ describe('TC-257 — une requête, un index', () => {
         { fieldPath: 'createdAt', order: 'DESCENDING' },
       ]),
       // Le plus court et le plus long recalculés après un retrait, par jour puis
-      // par mois (statsClientTransaction.js, `retirerAvecRecalcul`) — TC-531-04.
+      // par mois, sur history ET drafts (statsClientTransaction.js,
+      // `retirerAvecRecalcul`) — TC-531-04, TC-531-08.
       JSON.stringify([
         { fieldPath: 'statsMesure.fiche', order: 'ASCENDING' },
         { fieldPath: 'statsMesure.type', order: 'ASCENDING' },
@@ -198,5 +199,20 @@ describe('TC-257 — une requête, un index', () => {
       .map((i) => `${i.collectionGroup}: ${i.fields.map((f) => f.fieldPath).join(' + ')}`)
 
     expect(surplus).toEqual([])
+  })
+
+  // Une non terminée rouverte par un ancien poste garde sa mesure dans `drafts` :
+  // le recalcul la cherche là aussi (statsClientTransaction.js) — TC-531-08.
+  it('[TC-257-06] le recalcul du plus court / plus long a ses index sur history ET drafts', () => {
+    const groupes = (portee) => index.indexes
+      .filter((i) => i.queryScope === 'COLLECTION_GROUP' && JSON.stringify(i.fields) === JSON.stringify([
+        { fieldPath: 'statsMesure.fiche', order: 'ASCENDING' },
+        { fieldPath: 'statsMesure.type', order: 'ASCENDING' },
+        { fieldPath: `statsMesure.${portee}`, order: 'ASCENDING' },
+      ]))
+      .map((i) => i.collectionGroup)
+      .sort()
+    expect(groupes('jour')).toEqual(['drafts', 'history'])
+    expect(groupes('mois')).toEqual(['drafts', 'history'])
   })
 })
