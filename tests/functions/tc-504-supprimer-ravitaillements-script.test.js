@@ -107,19 +107,18 @@ describe('TC-504 — le rapport', { timeout: 120_000 }, () => {
   })
 
   /**
-   * Relecture finale, I3 : un vrai retour saisi après la date, sous une
-   * livraison de test, n'est pas emporté par `--avant` sans qu'on le voie.
+   * Les retours restent (décision du 2026-12-18) : un retour saisi après la
+   * date ne retient plus sa livraison, et il ne bouge pas.
    */
-  it('[TC-504-15] un retour saisi après la date refuse sa ligne ; les autres passent', async () => {
+  it('[TC-504-15] un retour saisi après la date reste ; sa livraison part', async () => {
     await db.doc('clients/store-b/history/ret-b2').set({ type: 'Retour', montant: 50_000, balanceType: 'liquidite', reseau: 'Orange', replenishmentId: 'rav-b1', statut: 'Validée', createdAt: ts('2026-12-16T11:00:00Z') })
     const r = rapport('--avant=2026-12-15', '--soldes=garder')
     expect(r.code, r.sortie).toBe(0)
-    const parId = Object.fromEntries(r.plan().lignes.map((l) => [l.id, l]))
-    expect(parId['rav-b1'].refus).toMatch(/après le 15\/12\/2026/)
-    expect(parId['rav-a1'].refus).toBeNull()
+    expect(r.plan().lignes.every((l) => l.refus === null)).toBe(true)
     effacer(r.dossier)
-    expect((await lireDoc('clients/store-b/history/rav-b1')).deletedAt).toBeUndefined()
-    expect((await lireDoc('clients/store-a/history/rav-a1')).statut).toBe('Supprimée')
+    expect((await lireDoc('clients/store-b/history/rav-b1')).statut).toBe('Supprimée')
+    expect((await lireDoc('clients/store-b/history/ret-b2')).statut).toBe('Validée')
+    expect((await lireDoc('clients/store-b/history/ret-b2')).deletedAt).toBeUndefined()
   })
 
   it('[TC-504-8] sans --soldes, rien ne part', () => {
@@ -141,13 +140,19 @@ describe('TC-504 — le rapport', { timeout: 120_000 }, () => {
 })
 
 describe('TC-504 — l’effacement', { timeout: 120_000 }, () => {
-  it('[TC-504-2] garder : corbeille pour les lignes et leurs retours actifs, soldes intacts', async () => {
+  it('[TC-504-2] garder : seuls les ravitaillements vont à la corbeille ; retours et soldes intacts', async () => {
     const r = rapport('--avant=2026-12-15', '--soldes=garder')
     const e = effacer(r.dossier)
     expect(e.code, e.sortie).toBe(0)
     const { lot } = r.plan()
 
-    for (const chemin of ['clients/store-a/history/rav-a1', 'clients/store-a/history/ret-a1', 'clients/store-b/history/rav-b1']) {
+    // « Pas de retour, supprime juste le tableau des ravitaillements » (2026-12-18).
+    const retour = await lireDoc('clients/store-a/history/ret-a1')
+    expect(retour.statut).toBe('Validée')
+    expect(retour.deletedAt).toBeUndefined()
+    expect(retour.suppressionLot).toBeUndefined()
+
+    for (const chemin of ['clients/store-a/history/rav-a1', 'clients/store-b/history/rav-b1']) {
       const doc = await lireDoc(chemin)
       expect(doc.statut, chemin).toBe('Supprimée')
       expect(doc.suppressionLot, chemin).toBe(lot)
@@ -165,7 +170,7 @@ describe('TC-504 — l’effacement', { timeout: 120_000 }, () => {
     expect(await soldes('store-a')).toEqual(SOLDES['store-a'])
     expect(await soldes('store-b')).toEqual(SOLDES['store-b'])
     const [journal] = await journaux('store-a')
-    expect(journal).toMatchObject({ action: 'scriptSupprimerRavitaillement', transactionId: 'rav-a1', retoursIds: ['ret-a1'], mode: 'garder', lot })
+    expect(journal).toMatchObject({ action: 'scriptSupprimerRavitaillement', transactionId: 'rav-a1', mode: 'garder', lot })
     expect(await journaux('store-b')).toHaveLength(1)
   })
 
@@ -180,7 +185,9 @@ describe('TC-504 — l’effacement', { timeout: 120_000 }, () => {
 
   it('[TC-504-4] une ligne qui a bougé depuis le rapport est sautée, les autres passent', async () => {
     const r = rapport('--avant=2026-12-15', '--soldes=garder')
+    // Un retour rendu entre-temps, comme le serveur l'écrit : la livraison bouge.
     await db.doc('clients/store-b/history/ret-b1').set({ type: 'Retour', montant: 10_000, balanceType: 'liquidite', reseau: 'Orange', replenishmentId: 'rav-b1', statut: 'Validée', createdAt: ts('2026-12-18T20:00:00Z') })
+    await db.doc('clients/store-b/history/rav-b1').update({ returnedAmount: 10_000, remainingAmount: 290_000 })
     const e = effacer(r.dossier)
     expect(e.code, e.sortie).toBe(0)
     expect((await lireDoc('clients/store-b/history/rav-b1')).deletedAt).toBeUndefined()
@@ -287,14 +294,6 @@ describe('TC-504 — l’annulation', { timeout: 120_000 }, () => {
     expect((await lireDoc('clients/store-a/history/rav-a1')).statut).toBe('Validée')
   })
 
-  it('[TC-504-13] un retour ajouté depuis l’effacement laisse la ligne à la corbeille', async () => {
-    const r = rapport('--avant=2026-12-15', '--soldes=garder')
-    effacer(r.dossier)
-    await db.doc('clients/store-b/history/ret-b9').set({ type: 'Retour', montant: 10_000, balanceType: 'liquidite', reseau: 'Orange', replenishmentId: 'rav-b1', statut: 'Validée', createdAt: ts('2026-12-18T22:00:00Z') })
-    const a = annuler(r.dossier)
-    expect(a.code, a.sortie).toBe(0)
-    expect((await lireDoc('clients/store-b/history/rav-b1')).statut).toBe('Supprimée')
-  })
 
   it('[TC-504-10] corriger : la réserve reprend le montant', async () => {
     const r = rapport('--boutique=store-a', '--jour=2026-12-16', '--soldes=corriger')

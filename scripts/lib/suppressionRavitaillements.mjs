@@ -12,10 +12,14 @@
  *     été saisis il y a des jours ; les réserves ont été remises justes depuis
  *     (choix A de l'utilisateur, 2026-12-17). Retirer leur argent après coup
  *     fausserait des soldes devenus vrais.
- *   · `corriger` : une erreur récente. Le ravitaillement ressort de la réserve
- *     qu'il avait remplie, et chacun de ses retours ENCORE ACTIFS rend ce qu'il
- *     avait vidé. Les mêmes fonctions que le serveur, donc le même refus quand
- *     une réserve passerait sous zéro.
+ *   · `corriger` : une erreur récente. Le montant du ravitaillement ressort de
+ *     la réserve qu'il avait remplie. La même fonction que le serveur, donc le
+ *     même refus quand une réserve passerait sous zéro.
+ *
+ * LES RETOURS RESTENT (décision de l'utilisateur, 2026-12-18 : « pas de
+ * retour, supprime juste le tableau des ravitaillements »). Seul le
+ * ravitaillement part à la corbeille ; ses retours ne bougent pas, et en
+ * `corriger` leur argent n'est pas compté.
  */
 
 import { createHash } from 'node:crypto'
@@ -65,33 +69,19 @@ export function selectionner(lignes = [], { avant = null, jour = null, montant =
 }
 
 /**
- * Ce qu'on fera d'un ravitaillement, et les soldes qui en sortent.
- *
- * En `corriger`, les retours sont rendus AVANT que le ravitaillement ressorte :
- * c'est le net qui compte. Une réserve à 450 000 qui a reçu 500 000 et en a
- * rendu 100 000 peut perdre les 400 000 restants ; retirer d'abord les 500 000
- * la ferait refuser à tort.
+ * Ce qu'on fera d'un ravitaillement, et les soldes qui en sortent. Les retours
+ * actifs ne sont listés que pour le rapport : ils restent tels quels.
  */
-export function planifierLigne({ storeId, storeName = '', ravitaillement, retours = [], soldes = {}, mode, avant = null }) {
+export function planifierLigne({ storeId, storeName = '', ravitaillement, retours = [], soldes = {}, mode }) {
   if (mode !== 'garder' && mode !== 'corriger') throw new Error('Mode des soldes : « garder » ou « corriger ».')
   const siens = retours.filter((r) => r?.type === TYPE_RETOUR && r.replenishmentId === ravitaillement.id && !r.deletedAt)
   const reseau = ravitaillement.reseau || STORE_NETWORKS[0]
 
   let soldesApres = soldes
   let refus = null
-  // ⚠ Avant une date, un retour saisi APRÈS elle refuse la ligne (relecture
-  //   finale, I3) : une livraison de test a pu recevoir un vrai retour d'argent
-  //   au dealer, et `--avant` ne doit pas l'emporter en silence.
-  const tardif = avant ? siens.find((r) => (instantMs(r.createdAt) ?? 0) >= avant.getTime()) : null
-  if (tardif) {
-    refus = `un retour a été saisi le ${dateLisible(instantMs(tardif.createdAt))}, après le ${dateLisible(avant.getTime()).slice(0, 10)} : à traiter à part (--boutique, --jour)`
-  } else if (mode === 'corriger') {
+  if (mode === 'corriger') {
     try {
-      let suivants = soldes
-      for (const r of siens) {
-        suivants = applyReplenishmentImpact(suivants, r.reseau || STORE_NETWORKS[0], r.balanceType, Number(r.montant))
-      }
-      soldesApres = applyReplenishmentReturnImpact(suivants, reseau, ravitaillement.balanceType, Number(ravitaillement.montant))
+      soldesApres = applyReplenishmentReturnImpact(soldes, reseau, ravitaillement.balanceType, Number(ravitaillement.montant))
     } catch (error) {
       refus = error.message
       soldesApres = soldes
@@ -115,19 +105,10 @@ export function planifierLigne({ storeId, storeName = '', ravitaillement, retour
   }
 }
 
-/**
- * L'annulation d'un `corriger` : l'inverse exact. Le ravitaillement rentre
- * d'abord, puis ses retours ressortent — l'ordre qui compte le net, comme à
- * l'aller. Refusée si une réserve passerait sous zéro : l'argent rendu par un
- * retour a pu être dépensé depuis.
- */
-export function restaurerSoldes({ soldes = {}, ligne, retours = [] }) {
+/** L'annulation d'un `corriger` : le montant du ravitaillement rentre dans sa réserve. */
+export function restaurerSoldes({ soldes = {}, ligne }) {
   try {
-    let suivants = applyReplenishmentImpact(soldes, ligne.reseau || STORE_NETWORKS[0], ligne.balanceType, Number(ligne.montant))
-    for (const r of retours) {
-      suivants = applyReplenishmentReturnImpact(suivants, r.reseau || STORE_NETWORKS[0], r.balanceType, Number(r.montant))
-    }
-    return { soldesApres: suivants, refus: null }
+    return { soldesApres: applyReplenishmentImpact(soldes, ligne.reseau || STORE_NETWORKS[0], ligne.balanceType, Number(ligne.montant)), refus: null }
   } catch (error) {
     return { soldesApres: soldes, refus: error.message }
   }

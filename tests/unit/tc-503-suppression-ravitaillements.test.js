@@ -107,22 +107,26 @@ describe('TC-503 — planifierLigne', () => {
     expect(ligne.refus).toBeNull()
   })
 
-  it('[TC-503-7] corriger : le ravitaillement ressort, ses retours actifs reviennent', () => {
+  /**
+   * Décision de l'utilisateur (2026-12-18) : « pas de retour, supprime juste
+   * le tableau des ravitaillements ». Les retours restent ; seul le montant du
+   * ravitaillement ressort en `corriger`.
+   */
+  it('[TC-503-7] corriger : seul le ravitaillement ressort ; ses retours restent ce qu’ils sont', () => {
     const ligne = planifierLigne({
       ...base,
       retours: [retour(), retour({ id: 'ret-supprime', deletedAt: date('2026-12-11T00:00:00Z') })],
       soldes: soldes(900_000),
       mode: 'corriger',
     })
-    // 900 000 − 500 000 + 100 000 ; le retour supprimé n'est pas recrédité.
-    expect(ligne.soldesApres).toEqual(soldes(500_000))
+    expect(ligne.soldesApres).toEqual(soldes(400_000))
     expect(ligne.refus).toBeNull()
   })
 
-  it('[TC-503-8] corriger compte le net : les retours rendus d’abord, puis le ravitaillement', () => {
+  it('[TC-503-8] corriger ne compte pas les retours pour juger la réserve', () => {
     const ligne = planifierLigne({ ...base, retours: [retour()], soldes: soldes(450_000), mode: 'corriger' })
-    expect(ligne.soldesApres).toEqual(soldes(50_000))
-    expect(ligne.refus).toBeNull()
+    expect(ligne.refus).toMatch(/insuffisant/i)
+    expect(ligne.soldesApres).toEqual(soldes(450_000))
   })
 
   it('[TC-503-9] corriger refuse une réserve qui passerait sous zéro', () => {
@@ -204,28 +208,20 @@ describe('TC-503 — ce dont le script a besoin', () => {
   })
 
   /** L'annulation d'un `corriger` : l'inverse, dans l'ordre qui compte le net. */
-  it('[TC-503-17] restaurer remet le ravitaillement puis reprend ses retours', () => {
+  it('[TC-503-17] restaurer remet le montant du ravitaillement, et rien d’autre', () => {
     const ligne = planifierLigne({ storeId: 'store-a', ravitaillement: rav(), retours: [retour()], soldes: soldes(900_000), mode: 'corriger' })
-    const remis = restaurerSoldes({ soldes: ligne.soldesApres, ligne, retours: [retour()] })
-    expect(remis).toEqual({ soldesApres: soldes(900_000), refus: null })
+    expect(restaurerSoldes({ soldes: ligne.soldesApres, ligne })).toEqual({ soldesApres: soldes(900_000), refus: null })
   })
 
   /**
-   * ⚠ Relecture finale, I3 : un ravitaillement de test a pu recevoir, après la
-   *   date choisie, un VRAI retour d'argent au dealer. `--avant` ne l'emporte
-   *   pas en silence : la ligne est refusée, à traiter à part.
+   * Les retours ne partent plus avec leur livraison (décision du 2026-12-18) :
+   * un retour saisi après la date ne risque plus rien, la ligne passe.
    */
-  it('[TC-503-19] avant une date : un retour saisi après elle refuse la ligne', () => {
+  it('[TC-503-19] un retour saisi après la date ne bloque plus la ligne', () => {
     const tardif = retour({ id: 'ret-tardif', createdAt: date('2026-12-16T11:00:00Z') })
-    const ligne = planifierLigne({
-      storeId: 'store-a', ravitaillement: rav(), retours: [retour(), tardif],
-      soldes: soldes(900_000), mode: 'garder', avant: borneUtc('2026-12-15'),
-    })
-    expect(ligne.refus).toMatch(/16\/12\/2026/)
-    expect(ligne.refus).toMatch(/à part/)
-
-    const sansDate = planifierLigne({ storeId: 'store-a', ravitaillement: rav(), retours: [tardif], soldes: soldes(900_000), mode: 'garder' })
-    expect(sansDate.refus).toBeNull()
+    const ligne = planifierLigne({ storeId: 'store-a', ravitaillement: rav(), retours: [retour(), tardif], soldes: soldes(900_000), mode: 'garder' })
+    expect(ligne.refus).toBeNull()
+    expect(ligne.retoursIds).toEqual(['ret-1', 'ret-tardif'])
   })
 
   /** Relecture finale, I2 : l'annulation compare sans les marques de la corbeille. */
@@ -236,10 +232,9 @@ describe('TC-503 — ce dont le script a besoin', () => {
     expect(empreinteHorsCorbeille({ ...supprime, remainingAmount: 0 })).not.toBe(empreinteHorsCorbeille(avant))
   })
 
-  it('[TC-503-18] restaurer refuse si un retour ne peut plus ressortir', () => {
-    const ligne = planifierLigne({ storeId: 'store-a', ravitaillement: rav({ montant: 100_000 }), retours: [retour({ montant: 300_000, balanceType: 'liquidite' })], soldes: soldes(900_000, 0), mode: 'corriger' })
-    // La liquidité reçue au retour a été dépensée depuis.
-    const remis = restaurerSoldes({ soldes: soldes(900_000, 0), ligne, retours: [retour({ montant: 300_000, balanceType: 'liquidite' })] })
-    expect(remis.refus).toMatch(/insuffisant/i)
+  it('[TC-503-18] restaurer en espèce remet l’espèce', () => {
+    const ligne = planifierLigne({ storeId: 'store-a', ravitaillement: rav({ balanceType: 'liquidite', montant: 100_000 }), retours: [], soldes: soldes(0, 300_000), mode: 'corriger' })
+    expect(ligne.soldesApres).toEqual(soldes(0, 200_000))
+    expect(restaurerSoldes({ soldes: ligne.soldesApres, ligne }).soldesApres).toEqual(soldes(0, 300_000))
   })
 })

@@ -1,7 +1,10 @@
 /**
- * supprimerRavitaillements.mjs — mettre à la corbeille des ravitaillements et
- * leurs retours (spec docs/superpowers/specs/2026-12-17-supprimer-ravitaillements-design.md,
+ * supprimerRavitaillements.mjs — mettre des ravitaillements à la corbeille
+ * (spec docs/superpowers/specs/2026-12-17-supprimer-ravitaillements-design.md,
  * mode d'emploi docs/supprimer-des-ravitaillements.md).
+ *
+ * LES RETOURS NE BOUGENT PAS (décision de l'utilisateur, 2026-12-18 : « pas
+ * de retour, supprime juste le tableau des ravitaillements »).
  *
  * RAPPORT PAR DÉFAUT. Sans `--rapport=<dossier> --execute`, ce script ne
  * touche à rien : il lit et écrit un tableur à relire.
@@ -18,9 +21,9 @@
  * ──────────────────────────────────────────────────
  *   · garder   : les réserves ne bougent pas (les anciens : elles ont été
  *                remises justes depuis) ;
- *   · corriger : une erreur récente. Le ravitaillement ressort de sa réserve,
- *                ses retours actifs y rendent ce qu'ils avaient vidé. Une
- *                réserve qui passerait sous zéro refuse la ligne.
+ *   · corriger : une erreur récente, sur demande. Le montant du ravitaillement
+ *                ressort de sa réserve ; une réserve qui passerait sous zéro
+ *                refuse la ligne.
  *
  * LES TROIS TEMPS
  * ───────────────
@@ -197,7 +200,7 @@ const refSoldes = (storeId) => db.doc(`clients/${storeId}/networkBalances/curren
 /**
  * LA MARQUE D'UN EFFACEMENT, en base, à identifiant fixe (relecture finale,
  * I1 et C1). Écrite dans la transaction qui met la ligne à la corbeille, elle
- * nomme la copie de CE lancement et les retours emportés : l'annulation part
+ * nomme la copie de CE lancement : l'annulation part
  * d'elle, pas d'un journal local qu'une réponse perdue ou un arrêt laisserait
  * incomplet, ni d'une copie plus récente qui montrerait la ligne déjà supprimée.
  */
@@ -237,7 +240,7 @@ async function faireRapport() {
     // des soldes que laisse la précédente.
     let soldes = (await refSoldes(storeId).get()).data()?.balances ?? {}
     for (const ravitaillement of choisis) {
-      const ligne = planifierLigne({ storeId, storeName: noms.get(storeId) || '', ravitaillement, retours, soldes, mode: optionSoldes, avant })
+      const ligne = planifierLigne({ storeId, storeName: noms.get(storeId) || '', ravitaillement, retours, soldes, mode: optionSoldes })
       if (!ligne.refus) soldes = ligne.soldesApres
       lignes.push({ ...ligne, empreinte: empreinte(parId.get(ravitaillement.id)) })
     }
@@ -288,12 +291,9 @@ async function etatLigne(lecteur, ligne, plan) {
   if (!snap.exists) return { sauter: 'introuvable' }
   const donnees = snap.data()
   if (donnees.deletedAt) return { sauter: donnees.suppressionLot === plan.lot ? 'déjà à la corbeille (ce lot)' : 'déjà à la corbeille' }
+  // Un retour rendu entre-temps fait bouger la livraison (`remainingAmount`) :
+  // l'empreinte le voit. Les retours eux-mêmes ne sont pas touchés.
   if (empreinte(donnees) !== ligne.empreinte) return { sauter: 'a changé depuis le rapport' }
-
-  const retoursSnap = await lecteur.get(historique(ligne.storeId).where('replenishmentId', '==', ligne.id))
-  const actifs = retoursSnap.docs.filter((d) => d.data().type === TYPE_RETOUR && !d.data().deletedAt)
-  const ids = actifs.map((d) => d.id).sort()
-  if (JSON.stringify(ids) !== JSON.stringify([...ligne.retoursIds].sort())) return { sauter: 'a changé depuis le rapport (retours)' }
 
   const balanceRef = refSoldes(ligne.storeId)
   const soldes = (await lecteur.get(balanceRef)).data()?.balances ?? {}
@@ -301,13 +301,11 @@ async function etatLigne(lecteur, ligne, plan) {
     storeId: ligne.storeId,
     storeName: ligne.storeName,
     ravitaillement: { id: ligne.id, ...donnees },
-    retours: actifs.map((d) => ({ id: d.id, ...d.data() })),
     soldes,
     mode: plan.mode,
-    avant: plan.criteres?.avant ? borneUtc(plan.criteres.avant) : null,
   })
   if (recalcul.refus) return { sauter: recalcul.refus }
-  return { ravRef, actifs, balanceRef, soldesAvant: soldes, soldesApres: recalcul.soldesApres }
+  return { ravRef, balanceRef, soldesAvant: soldes, soldesApres: recalcul.soldesApres }
 }
 
 const lecteurDirect = { get: (cible) => cible.get() }
@@ -339,11 +337,6 @@ async function effacer() {
     if (!rav.exists || rav.data().deletedAt) continue
     await ecrivain.writeDoc(rav.ref.path, rav.data())
     attendus.add(rav.ref.path)
-    const retours = await historique(ligne.storeId).where('replenishmentId', '==', ligne.id).get()
-    for (const r of retours.docs) {
-      await ecrivain.writeDoc(r.ref.path, r.data())
-      attendus.add(r.ref.path)
-    }
   }
   for (const storeId of new Set(lignes.map((l) => l.storeId))) {
     const s = await refSoldes(storeId).get()
@@ -370,12 +363,10 @@ async function effacer() {
       // (`replenishmentStatus == 'open'`, historyService.js) : sans quoi chaque
       // poste le relirait à chaque ouverture, pour l'écarter ensuite en mémoire.
       t.update(etat.ravRef, { ...marques, replenishmentStatus: 'deleted' })
-      for (const r of etat.actifs) t.update(r.ref, marques)
       if (plan.mode === 'corriger') t.set(etat.balanceRef, { balances: etat.soldesApres, updatedAt: faitLe }, { merge: true })
       t.set(refMarque(plan.lot, ligne), {
         action: 'scriptSupprimerRavitaillement',
         transactionId: ligne.id,
-        retoursIds: etat.actifs.map((r) => r.id),
         mode: plan.mode,
         lot: plan.lot,
         copie,
@@ -384,11 +375,11 @@ async function effacer() {
         afterBalances: etat.soldesApres,
         createdAt: faitLe,
       })
-      return { retoursIds: etat.actifs.map((r) => r.id) }
+      return {}
     })
     const entree = resultat.sauter
       ? { id: ligne.id, storeId: ligne.storeId, resultat: 'sauté', raison: resultat.sauter }
-      : { id: ligne.id, storeId: ligne.storeId, resultat: 'supprimé', retoursIds: resultat.retoursIds }
+      : { id: ligne.id, storeId: ligne.storeId, resultat: 'supprimé' }
     if (resultat.sauter) sautes += 1
     else supprimes += 1
     await appendFile(path.join(dossierRapport, 'execution.ndjson'), `${JSON.stringify({ ...entree, copie, mode: plan.mode, lot: plan.lot, faitLe: faitLe.toISOString() })}\n`)
@@ -438,41 +429,38 @@ async function annuler() {
   let sautes = 0
   for (const { ligne, marque } of aDefaire) {
     const copie = await lireCopie(marque.copie)
-    const chemins = [ligne.id, ...marque.retoursIds].map((id) => `clients/${ligne.storeId}/history/${id}`)
+    const chemin = `clients/${ligne.storeId}/history/${ligne.id}`
     const faitLe = new Date()
     const resultat = await db.runTransaction(async (t) => {
       const marqueRef = refMarque(plan.lot, ligne)
       const marqueSnap = await t.get(marqueRef)
-      const snaps = await Promise.all(chemins.map((c) => t.get(db.doc(c))))
-      const retoursSnap = await t.get(historique(ligne.storeId).where('replenishmentId', '==', ligne.id))
+      const snap = await t.get(db.doc(chemin))
       const balanceRef = refSoldes(ligne.storeId)
       const soldes = (await t.get(balanceRef)).data()?.balances ?? {}
 
       if (!marqueSnap.exists || marqueSnap.data().restaureLe) return { sauter: 'déjà remis' }
-      if (chemins.some((c) => !copie.has(c))) return { sauter: 'absent de la copie' }
-      const avantEffacement = chemins.map((c) => reviveValue(copie.get(c), sdk))
-      if (avantEffacement[0].deletedAt) return { sauter: 'la copie le montre déjà supprimé' }
-      if (snaps.some((s) => !s.exists || s.data().suppressionLot !== plan.lot)) return { sauter: 'a changé depuis l’effacement' }
-      if (snaps.some((s, i) => empreinteHorsCorbeille(s.data()) !== empreinteHorsCorbeille(avantEffacement[i]))) {
+      if (!copie.has(chemin)) return { sauter: 'absent de la copie' }
+      const avantEffacement = reviveValue(copie.get(chemin), sdk)
+      if (avantEffacement.deletedAt) return { sauter: 'la copie le montre déjà supprimé' }
+      if (!snap.exists || snap.data().suppressionLot !== plan.lot) return { sauter: 'a changé depuis l’effacement' }
+      // Un retour rendu sur la livraison supprimée (un poste hors ligne) fait
+      // bouger son reste dû : l'empreinte le voit, et la ligne n'est pas écrasée.
+      if (empreinteHorsCorbeille(snap.data()) !== empreinteHorsCorbeille(avantEffacement)) {
         return { sauter: 'a changé depuis l’effacement' }
-      }
-      if (retoursSnap.docs.some((d) => d.data().type === TYPE_RETOUR && !d.data().deletedAt)) {
-        return { sauter: 'un retour a été ajouté depuis l’effacement' }
       }
 
       let soldesApres = soldes
       if (plan.mode === 'corriger') {
-        const remise = restaurerSoldes({ soldes, ligne: avantEffacement[0], retours: avantEffacement.slice(1) })
+        const remise = restaurerSoldes({ soldes, ligne: avantEffacement })
         if (remise.refus) return { sauter: remise.refus }
         soldesApres = remise.soldesApres
       }
-      chemins.forEach((c, i) => t.set(db.doc(c), avantEffacement[i]))
+      t.set(db.doc(chemin), avantEffacement)
       if (plan.mode === 'corriger') t.set(balanceRef, { balances: soldesApres, updatedAt: faitLe }, { merge: true })
       t.update(marqueRef, { restaureLe: faitLe })
       t.set(db.collection(`clients/${ligne.storeId}/auditLogs`).doc(), {
         action: 'scriptRestaurerRavitaillement',
         transactionId: ligne.id,
-        retoursIds: marque.retoursIds,
         mode: plan.mode,
         lot: plan.lot,
         uid: 'script',

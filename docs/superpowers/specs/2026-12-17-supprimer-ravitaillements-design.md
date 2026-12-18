@@ -19,6 +19,14 @@ ne peut supprimer un ravitaillement : le serveur le refuse
   à une fenêtre de l'exécuter, elle doit le **retrouver aussitôt**.
 - Il a validé le fonctionnement proposé : rapport d'abord, effacement des
   seules lignes du rapport, `--soldes` obligatoire, corbeille, annulation.
+- **2026-12-18 : « ne touche pas aux soldes, pas de retour, supprime juste le
+  tableau des ravitaillements ».** Les retours ne vont plus à la corbeille avec
+  leur livraison : ils restent tels quels. En `corriger` (gardé pour une erreur
+  récente, sur demande), seul le montant du ravitaillement ressort de sa
+  réserve. Le refus des lignes dont un retour est postérieur à la date tombe :
+  il protégeait un retour qu'on ne touche plus. Ce qui suit est à lire avec
+  cette décision : là où le texte dit « et ses retours », c'est le
+  ravitaillement seul.
 
 ## Approches considérées
 

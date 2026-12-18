@@ -6,9 +6,13 @@
 
 Personne ne peut supprimer un ravitaillement depuis l'application : le serveur
 le refuse, au gérant comme à la caissière. Ce script le fait, **pour le
-propriétaire seul** (décision du 2026-12-17). Il met le ravitaillement et ses
-retours à la **corbeille** : ils disparaissent de la liste des ravitaillements,
-des « restes à rendre » et de l'historique, et on peut les remettre.
+propriétaire seul** (décision du 2026-12-17). Il met le ravitaillement à la
+**corbeille** : il disparaît de la liste des ravitaillements, des « restes à
+rendre » et de l'historique, et on peut le remettre.
+
+**Les retours ne bougent pas** (décision du 2026-12-18 : « pas de retour,
+supprime juste le tableau des ravitaillements ») : ils restent dans
+l'historique, tels quels.
 
 ## Pour une fenêtre à qui l'utilisateur le demande
 
@@ -24,7 +28,7 @@ des « restes à rendre » et de l'historique, et on peut les remettre.
 | Cas | Option | Ce qui arrive aux réserves |
 |-----|--------|----------------------------|
 | Des anciens ravitaillements, saisis il y a des jours (la phase de test) | `--soldes=garder` | Rien ne bouge : les réserves ont été remises justes depuis. |
-| Une erreur récente (« le ravitaillement de 500 000 de Kossodo, ce matin ») | `--soldes=corriger` | Le montant ressort de la réserve qu'il avait remplie ; ses retours actifs y rendent ce qu'ils avaient vidé. |
+| Une erreur récente (« le ravitaillement de 500 000 de Kossodo, ce matin ») | `--soldes=corriger` | Le montant du ravitaillement ressort de la réserve qu'il avait remplie (ses retours ne comptent pas). À n'employer que si l'utilisateur le demande. |
 
 En `corriger`, si une réserve devait passer sous zéro, la ligne est **refusée**
 (le rapport le dit dans la colonne « action ») : l'argent a déjà été employé,
@@ -62,11 +66,6 @@ Les dates sont à 0 h, heure de Ouagadougou : `--avant=2026-12-15` prend tout
 ce qui a été saisi jusqu'au 14 décembre à 23 h 59. `--jour` prend les 24 heures
 du jour donné.
 
-Avec `--avant`, un ravitaillement dont un **retour a été saisi après la date**
-est **refusé** (« à traiter à part ») : ce retour peut être un vrai retour
-d'argent au dealer. Le montrer à l'utilisateur ; s'il confirme, le supprimer
-ensuite seul, avec `--boutique` et `--jour`.
-
 ## Ce que fait l'effacement
 
 - Il ne traite **que les lignes du rapport**, jamais une nouvelle recherche.
@@ -76,19 +75,18 @@ ensuite seul, avec `--boutique` et `--jour`.
   les documents et les soldes) et la relit.
 - Puis une transaction par ravitaillement : la corbeille de l'application
   (`statut: 'Supprimée'`, `deletedAt`, `deletedBy: 'script'`, un numéro de lot),
-  pour lui et ses retours encore actifs ; `replenishmentStatus: 'deleted'`, pour
-  qu'il quitte l'écoute des livraisons dues ; les soldes en `corriger` ; une
+  pour le ravitaillement seul ; `replenishmentStatus: 'deleted'`, pour qu'il
+  quitte l'écoute des livraisons dues ; les soldes en `corriger` ; une
   **marque** `clients/{boutique}/auditLogs/rav-<lot>-<id>`
-  (`scriptSupprimerRavitaillement`, soldes avant et après, retours emportés, et
-  le nom de la copie de CE lancement).
+  (`scriptSupprimerRavitaillement`, soldes avant et après, et le nom de la
+  copie de CE lancement).
 - `execution.ndjson` dit, ligne par ligne, ce qui a été fait ou sauté. C'est un
   journal pour l'humain : l'annulation, elle, part des marques en base.
 
-L'annulation remet chaque document tel qu'il était dans la copie du lancement
-qui l'a effacé, **seulement si rien n'a bougé depuis** (le document, hors les
-marques de la corbeille, et aucun retour ajouté) ; sinon la ligne est sautée et
-le dit. En `corriger`, elle rend l'argent aux réserves (refusée si un retour ne
-peut plus ressortir). Relancée, elle ne refait rien.
+L'annulation remet chaque ravitaillement tel qu'il était dans la copie du
+lancement qui l'a effacé, **seulement si rien n'a bougé depuis** (le document,
+hors les marques de la corbeille) ; sinon la ligne est sautée et le dit. En
+`corriger`, elle rend son montant à la réserve. Relancée, elle ne refait rien.
 
 ## Ce que lisent les écrans (vérifié le 2026-12-18)
 
