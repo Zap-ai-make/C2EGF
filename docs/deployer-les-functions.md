@@ -902,8 +902,9 @@ navigateur par la règle finale).
    ```
    Si la commande propose de SUPPRIMER des index, répondre non et s'arrêter.
    Attendre qu'ils soient « Activés ». Sans eux, les statistiques de la fiche
-   valent `null` (le bloc ne s'affiche pas) et une suppression qui touchait le
-   plus long d'un jour échoue — la caissière voit le refus et réessaie plus tard.
+   valent `null` (le bloc ne s'affiche pas), et une suppression qui touchait le
+   plus court ou le plus long d'un jour laisse ce plus court / plus long périmé
+   (la suppression, elle, passe ; l'erreur est dans les journaux des functions).
 2. **Les functions**, depuis cette branche une fois fusionnée dans
    `feat/espace-patron` (elle garde le mode « crédits » et les anciennes fiches) :
    ```powershell

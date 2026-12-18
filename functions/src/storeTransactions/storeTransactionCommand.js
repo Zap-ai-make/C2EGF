@@ -1187,8 +1187,9 @@ async function executerCommande(request, { db, FieldValue, logWriter = write, si
         validatedAt: faitLe ?? now,
       })
       // La ligne d'origine porte encore sa mesure à cette lecture : elle est
-      // écartée du recalcul si la correction change le type.
-      const stats = await preparerReglement(t, db, ligne, faitLe ?? new Date(), { exclure: ref.path })
+      // écartée du recalcul si la correction change le type. Corrigée vers un
+      // autre agent, sa mesure part chez lui.
+      const stats = await preparerReglement(t, db, ligne, faitLe ?? new Date(), { exclure: ref.path, clientAvant: history.clientId })
       t.set(nouvelleRef, { ...avecMesure(ligne, stats.mesureLigne), ...recu })
       stats.ecrire(t)
       t.delete(ref)

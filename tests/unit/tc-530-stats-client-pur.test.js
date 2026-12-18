@@ -124,6 +124,25 @@ describe('TC-530 — la mesure d’une ligne', () => {
     expect(effetReglement({ ...ligne, type: 'Remb. siège' }, fin))
       .toEqual({ ajout: null, retrait: null, mesureLigne: null })
   })
+
+  it('[TC-530-17] une correction qui change l’agent déplace la mesure, sans la remesurer', () => {
+    const fin = new Date('2026-12-18T10:42:00Z')
+    const ancienne = mesure(600_000, '2026-12-10')
+    const ligne = { type: 'Dépôt', clientId: 'f2', createdAt: ts('2026-12-10T10:00:00Z'), statsMesure: ancienne }
+    const deplacee = { ...ancienne, fiche: 'f2' }
+
+    expect(effetReglement(ligne, fin, { clientAvant: 'f1' }))
+      .toEqual({ ajout: deplacee, retrait: ancienne, mesureLigne: deplacee })
+    // Rangée par le rattrapage sous la fiche gardée d'une réunion : corrigée vers cette fiche, elle y est déjà.
+    expect(effetReglement({ ...ligne, clientId: 'f1' }, fin, { clientAvant: 'ancienne' }))
+      .toEqual({ ajout: null, retrait: null, mesureLigne: ancienne })
+    // Vers un agent illisible : la mesure part, rien n'arrive.
+    expect(effetReglement({ ...ligne, clientId: '' }, fin, { clientAvant: 'f1' }))
+      .toEqual({ ajout: null, retrait: ancienne, mesureLigne: null })
+    // Sans agent d'avant (une validation), la marque reste où elle est.
+    expect(effetReglement(ligne, fin))
+      .toEqual({ ajout: null, retrait: null, mesureLigne: ancienne })
+  })
 })
 
 describe('TC-530 — les compartiments', () => {

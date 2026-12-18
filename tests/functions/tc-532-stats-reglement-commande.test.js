@@ -146,4 +146,16 @@ describe('TC-532 — une correction ne compte pas deux fois', () => {
     expect((await ligne(A, corrigee.historyId)).statsMesure).toBeUndefined()
     expect((await stats()).exists).toBe(false)
   })
+
+  it('[TC-532-09] une correction qui change l’agent déplace la mesure vers le bon agent', async () => {
+    const id = await noter(A)
+    const { historyId } = await commande(A, { action: 'validateDraft', draftId: id, paymentMethod: 'Cash' })
+    const origine = (await ligne(A, historyId)).statsMesure
+
+    const corrigee = await commande(A, { action: 'correctHistory', historyId, updates: { clientId: 'client-2', client: { nom: 'Sawadogo', prenom: 'Issa' } } })
+    expect((await ligne(A, corrigee.historyId)).statsMesure).toEqual({ ...origine, fiche: 'client-2' })
+    expect((await stats()).exists).toBe(false)
+    const bonAgent = (await db.doc('statsClients/client-2').get()).data()
+    expect(bonAgent.jours[origine.jour].depot).toMatchObject({ n: 1, sommeMs: origine.ms })
+  })
 })

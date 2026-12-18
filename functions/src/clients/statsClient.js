@@ -84,6 +84,9 @@ function modesDe(ligne) {
   return modes
 }
 
+/** Un identifiant de fiche utilisable comme nom de document. */
+const ficheLisible = (fiche) => typeof fiche === 'string' && fiche.length > 0 && !fiche.includes('/')
+
 /**
  * La mesure d'une ligne réglée en entier, ou `null` si elle ne se mesure pas.
  *
@@ -97,7 +100,7 @@ export function mesureDeLigne(ligne, fin) {
   if (!TYPES.includes(type)) return null
 
   const fiche = ligne.clientId
-  if (typeof fiche !== 'string' || fiche.length === 0 || fiche.includes('/')) return null
+  if (!ficheLisible(fiche)) return null
 
   const debut = enMillisecondes(ligne.createdAt)
   const ms = (fin instanceof Date ? fin.getTime() : NaN) - debut
@@ -122,15 +125,25 @@ export function mesureDeLigne(ligne, fin) {
  *   sa première mesure — sauf si la correction a changé son type : la mesure
  *   d'un dépôt ne dit rien d'un retrait, elle est retirée.
  *
+ * ⚠ CORRIGÉE VERS UN AUTRE AGENT (`clientAvant` différent) : la même mesure
+ *   change de fiche. La laisser chez l'ancien agent lui donnerait pendant
+ *   30 jours le remboursement d'un autre. Rangée par le rattrapage sous la
+ *   fiche gardée d'une réunion, elle ne bouge pas si elle y est déjà.
+ *
  * ⚠ ROUVERTE SANS MESURE : réglée avant la mise en service. Son vrai temps
  *   de remboursement est parti avec la ligne d'origine ; on ne l'invente pas.
+ *
+ * @param {{clientAvant?: string}} [options]  l'agent de la ligne avant une correction
  */
-export function effetReglement(ligne, fin) {
+export function effetReglement(ligne, fin, { clientAvant } = {}) {
   const marque = ligne?.statsMesure
   if (marque) {
-    return plierType(ligne.type) === marque.type
-      ? { ajout: null, retrait: null, mesureLigne: marque }
-      : { ajout: null, retrait: marque, mesureLigne: null }
+    if (plierType(ligne.type) !== marque.type) return { ajout: null, retrait: marque, mesureLigne: null }
+    const memeAgent = clientAvant === undefined || ligne.clientId === clientAvant || ligne.clientId === marque.fiche
+    if (memeAgent) return { ajout: null, retrait: null, mesureLigne: marque }
+    if (!ficheLisible(ligne.clientId)) return { ajout: null, retrait: marque, mesureLigne: null }
+    const deplacee = { ...marque, fiche: ligne.clientId }
+    return { ajout: deplacee, retrait: marque, mesureLigne: deplacee }
   }
   if (ligne?.reopenedFromHistoryId) return { ajout: null, retrait: null, mesureLigne: null }
 

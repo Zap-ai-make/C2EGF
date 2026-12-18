@@ -90,6 +90,30 @@ describe('TC-531 — retrait', () => {
     expect(fiche.mois['2026-12'].depot).toMatchObject({ n: 1, minMs: 20 * MIN, maxMs: 20 * MIN })
   })
 
+  it('[TC-531-07] une panne du recalcul ne bloque pas le retrait : le plus court et le plus long restent périmés', async () => {
+    const courte = mesure(20 * MIN)
+    const longue = mesure(3 * H)
+    await db.doc('statsClients/f1').set([courte, longue].reduce((s, m) => ajouterMesure(s, m, FIN), null))
+    // Un index absent ou pas encore « Activé » : la requête est refusée (FAILED_PRECONDITION).
+    const requeteEnPanne = { where: () => requeteEnPanne, get: () => Promise.reject(Object.assign(new Error('The query requires an index.'), { code: 9 })) }
+    const enPanne = new Proxy(db, {
+      get: (cible, cle) => {
+        if (cle === 'collectionGroup') return () => requeteEnPanne
+        const valeur = Reflect.get(cible, cle)
+        return typeof valeur === 'function' ? valeur.bind(cible) : valeur
+      },
+    })
+
+    await db.runTransaction(async (t) => {
+      const p = await preparerRetrait(t, enPanne, { ...depot(), statsMesure: longue }, { chemin: 'clients/store-b/history/h2', maintenant: FIN })
+      p.ecrire(t)
+    })
+
+    const fiche = (await statsDe()).data()
+    expect(fiche.jours['2026-12-18'].depot).toMatchObject({ n: 1, sommeMs: 20 * MIN, minMs: 20 * MIN, maxMs: 3 * H })
+    expect(fiche.mois['2026-12'].depot).toMatchObject({ n: 1, sommeMs: 20 * MIN })
+  })
+
   it('[TC-531-05] une ligne sans marque : rien n’est lu, rien n’est écrit', async () => {
     const avant = ajouterMesure(null, mesure(20 * MIN), FIN)
     await db.doc('statsClients/f1').set(avant)

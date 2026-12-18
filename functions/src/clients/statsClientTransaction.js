@@ -51,16 +51,32 @@ function ecrireStats(t, ref, stats, quand) {
  * ⚠ `exclure` EST LA LIGNE QUI PART. Elle porte encore sa mesure au moment de
  *   la lecture — ses écritures viennent après : sans l'écarter, le recalcul la
  *   compterait encore.
+ *
+ * ⚠ HORS DE LA TRANSACTION, ET UNE PANNE N'ARRÊTE RIEN. Un index absent ou pas
+ *   encore « Activé » refuse la requête (FAILED_PRECONDITION, sans nouvel
+ *   essai) : dans la transaction, il ferait échouer l'annulation ou la
+ *   corbeille elle-même, et la file hors connexion l'abandonnerait. Le compte,
+ *   la somme et les tranches sont déjà justes ; seuls le plus court et le plus
+ *   long restent périmés jusqu'à la purge de leur case. La fiche de
+ *   statistiques, lue dans la transaction, met déjà en file tout autre
+ *   règlement du même agent : la requête voit ce qu'il a validé.
  */
-async function retirerAvecRecalcul(t, db, stats, mesure, maintenant, exclure) {
+async function retirerAvecRecalcul(db, stats, mesure, maintenant, exclure) {
   const { stats: apres, aRecalculer } = retirerMesure(stats, mesure, maintenant)
   let resultat = apres
   for (const cible of aRecalculer) {
     const champ = cible.portee === 'jours' ? 'jour' : 'mois'
-    const snap = await t.get(db.collectionGroup('history')
-      .where('statsMesure.fiche', '==', mesure.fiche)
-      .where('statsMesure.type', '==', cible.type)
-      .where(`statsMesure.${champ}`, '==', cible.cle))
+    let snap
+    try {
+      snap = await db.collectionGroup('history')
+        .where('statsMesure.fiche', '==', mesure.fiche)
+        .where('statsMesure.type', '==', cible.type)
+        .where(`statsMesure.${champ}`, '==', cible.cle)
+        .get()
+    } catch (erreur) {
+      console.error('[statsClient] plus court / plus long non recalculés', erreur)
+      continue
+    }
     const mesures = snap.docs
       .filter((d) => d.ref.path !== exclure)
       .map((d) => d.data().statsMesure)
@@ -74,24 +90,33 @@ async function retirerAvecRecalcul(t, db, stats, mesure, maintenant, exclure) {
  *
  * @param {object} ligne  la ligne telle qu'elle part dans l'historique
  * @param {Date} fin      l'instant du règlement (jamais une sentinelle)
- * @param {{exclure?: string|null}} [options]  le chemin d'une ligne d'historique
- *   qui disparaît dans la même transaction (la correction d'une validée)
+ * @param {{exclure?: string|null, clientAvant?: string}} [options]
+ *   `exclure` : le chemin d'une ligne d'historique qui disparaît dans la même
+ *   transaction (la correction d'une validée) ; `clientAvant` : son agent
+ *   avant la correction
  * @returns {Promise<{mesureLigne: object|null, ecrire: (t: object) => void}>}
  */
-export async function preparerReglement(t, db, ligne, fin, { exclure = null } = {}) {
-  const effet = effetReglement(ligne, fin)
-  const touchee = effet.ajout ?? effet.retrait
-  if (!touchee) return { mesureLigne: effet.mesureLigne, ecrire: RIEN }
+export async function preparerReglement(t, db, ligne, fin, { exclure = null, clientAvant } = {}) {
+  const effet = effetReglement(ligne, fin, { clientAvant })
+  if (!effet.ajout && !effet.retrait) return { mesureLigne: effet.mesureLigne, ecrire: RIEN }
 
-  const ref = refStats(db, touchee.fiche)
-  const snap = await t.get(ref)
-  let stats = snap.exists ? snap.data() : null
+  // Deux fiches quand la correction change l'agent : celle qui perd la mesure,
+  // celle qui la reçoit — toutes deux lues avant la première écriture.
+  const ecritures = []
   if (effet.retrait) {
-    if (!snap.exists) return { mesureLigne: effet.mesureLigne, ecrire: RIEN }
-    stats = await retirerAvecRecalcul(t, db, stats, effet.retrait, fin, exclure)
+    const ref = refStats(db, effet.retrait.fiche)
+    const snap = await t.get(ref)
+    if (snap.exists) ecritures.push([ref, await retirerAvecRecalcul(db, snap.data(), effet.retrait, fin, exclure)])
   }
-  if (effet.ajout) stats = ajouterMesure(stats, effet.ajout, fin)
-  return { mesureLigne: effet.mesureLigne, ecrire: (tx) => ecrireStats(tx, ref, stats, fin) }
+  if (effet.ajout) {
+    const ref = refStats(db, effet.ajout.fiche)
+    const snap = await t.get(ref)
+    ecritures.push([ref, ajouterMesure(snap.exists ? snap.data() : null, effet.ajout, fin)])
+  }
+  return {
+    mesureLigne: effet.mesureLigne,
+    ecrire: (tx) => { for (const [ref, stats] of ecritures) ecrireStats(tx, ref, stats, fin) },
+  }
 }
 
 /**
@@ -110,6 +135,6 @@ export async function preparerRetrait(t, db, ligne, { chemin, maintenant }) {
   const snap = await t.get(ref)
   // Une fiche absente n'a rien à perdre : la supprimer coûterait une écriture.
   if (!snap.exists) return { ecrire: RIEN }
-  const stats = await retirerAvecRecalcul(t, db, snap.data(), mesure, maintenant, chemin)
+  const stats = await retirerAvecRecalcul(db, snap.data(), mesure, maintenant, chemin)
   return { ecrire: (tx) => ecrireStats(tx, ref, stats, maintenant) }
 }
