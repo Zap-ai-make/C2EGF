@@ -136,4 +136,27 @@ describe('TC-536 — l’exécution', { timeout: 120_000 }, () => {
     expect((await lire('clients/store-a/history/h1')).data().statsMesure).toBeTruthy()
     expect((await lire('clients/store-a/history/h2')).data().statsMesure).toBeTruthy()
   })
+
+  it('[TC-536-08] --toutes coupé par le plafond reprend à sa boutique et à sa ligne, sans relire les autres', async () => {
+    const premier = lancer('--toutes', '--plafond=2', '--execute')
+    expect(premier.status, premier.stderr).toBe(0)
+    const reprise = premier.stdout.match(/Pour reprendre : node scripts\/rattraperStatsClients\.mjs (.+) --execute/)
+    expect(reprise?.[1], premier.stdout).toMatch(/^--toutes --depuis-boutique=store-a --depuis-ligne=clients\/store-a\/history\/\S+$/)
+
+    const second = lancer(...reprise[1].split(' '), '--execute')
+    expect(second.status, second.stderr).toBe(0)
+    expect(second.stdout).toContain('store-a : 4 lues')
+    expect(second.stdout).toContain('store-b : 1 lues, 1 à rattraper')
+    expect(second.stdout).not.toContain('Pour reprendre')
+    expect((await lire('statsClients/gardee')).exists).toBe(true)
+  })
+
+  it('[TC-536-09] --depuis-boutique : avec --toutes seulement, et une boutique qui existe', () => {
+    const seule = lancer('--boutique=store-a', '--depuis-boutique=store-a')
+    expect(seule.status).toBe(1)
+    expect(seule.stderr).toContain('--depuis-boutique ne va qu’avec --toutes')
+    const inconnue = lancer('--toutes', '--depuis-boutique=store-z')
+    expect(inconnue.status).toBe(1)
+    expect(inconnue.stderr).toContain('store-z')
+  })
 })

@@ -23,10 +23,13 @@
  *
  * LE QUOTA GRATUIT
  * ────────────────
- * Une lecture par ligne lue, une écriture par ligne rattrapée et une par
- * fiche. `--plafond` borne les lignes lues par passage (5 000 par défaut, sous
- * les 50 000 lectures du jour) ; le script dit comment reprendre. Une boutique
- * par nuit si besoin.
+ * Une lecture par ligne lue ; à l'exécution, une lecture de plus par ligne
+ * rattrapée (relue dans sa transaction), une écriture par ligne rattrapée et
+ * une par fiche et par lot de 400. `--plafond` borne les lignes lues par
+ * passage (5 000 par défaut : au plus ~10 000 lectures et ~5 000 écritures,
+ * sous les 50 000 lectures et 20 000 écritures du jour). Coupé, le script
+ * donne la commande qui reprend à la boutique et à la ligne où il s'est
+ * arrêté. Un passage par nuit.
  *
  * CE QU'IL ÉCRIT, ET CE QU'IL NE TOUCHE PAS
  * ─────────────────────────────────────────
@@ -45,6 +48,7 @@
  *   node scripts/rattraperStatsClients.mjs --toutes                         le rapport
  *   node scripts/rattraperStatsClients.mjs --boutique=<id> [--plafond=5000]
  *   node scripts/rattraperStatsClients.mjs --boutique=<id> --depuis-ligne=<chemin>   reprendre
+ *   node scripts/rattraperStatsClients.mjs --toutes --depuis-boutique=<id> [--depuis-ligne=<chemin>]   reprendre
  *   node scripts/rattraperStatsClients.mjs --toutes --execute --allow-production
  */
 
@@ -73,6 +77,9 @@ const toutes = argv.includes('--toutes')
 const optionBoutique = option('boutique')
 const optionPlafond = option('plafond')
 const depuisLigne = option('depuis-ligne')
+const depuisBoutique = option('depuis-boutique')
+/** La boutique où le passage reprend : celle demandée, ou celle où `--toutes` s'était arrêté. */
+const boutiqueDeDepart = optionBoutique ?? depuisBoutique
 
 const echouer = (message) => {
   console.error('')
@@ -83,9 +90,10 @@ const echouer = (message) => {
 // ─── Les options, avant toute connexion ─────────────────────────────────────
 
 if (Boolean(optionBoutique) === toutes) echouer('Choisir les boutiques : --boutique=<id> ou --toutes.')
-if (depuisLigne && !optionBoutique) echouer('--depuis-ligne ne va qu’avec --boutique=<id>.')
-if (depuisLigne && !depuisLigne.startsWith(`clients/${optionBoutique}/history/`)) {
-  echouer(`--depuis-ligne doit être une ligne de cette boutique : clients/${optionBoutique}/history/<id>.`)
+if (depuisBoutique && !toutes) echouer('--depuis-boutique ne va qu’avec --toutes.')
+if (depuisLigne && !boutiqueDeDepart) echouer('--depuis-ligne va avec --boutique=<id>, ou avec --toutes --depuis-boutique=<id>.')
+if (depuisLigne && !depuisLigne.startsWith(`clients/${boutiqueDeDepart}/history/`)) {
+  echouer(`--depuis-ligne doit être une ligne de cette boutique : clients/${boutiqueDeDepart}/history/<id>.`)
 }
 const plafond = optionPlafond === null ? PLAFOND_PAR_DEFAUT : Number(optionPlafond)
 if (!Number.isSafeInteger(plafond) || plafond <= 0) echouer(`Plafond invalide : « ${optionPlafond} » (un nombre de lignes).`)
@@ -246,9 +254,17 @@ async function rattraperFiche(fiche, entrees, ficheGardee) {
 // ─── Le passage ─────────────────────────────────────────────────────────────
 
 const ficheGardee = await lireFichesGardees()
-const boutiques = toutes
+let boutiques = toutes
   ? (await db.collection('stores').get()).docs.map((d) => d.id).sort()
   : [optionBoutique]
+// ⚠ REPRENDRE `--toutes` À LA BOUTIQUE OÙ IL S'EST ARRÊTÉ. Repartir de la
+//   première relirait — et repaierait — les boutiques déjà faites.
+if (depuisBoutique) {
+  if (!boutiques.includes(depuisBoutique)) echouer(`--depuis-boutique : la boutique « ${depuisBoutique} » n'existe pas.`)
+  boutiques = boutiques.slice(boutiques.indexOf(depuisBoutique))
+}
+/** Les options qui reprennent à `storeId` : la même portée que ce passage. */
+const reprendreA = (storeId) => (toutes ? `--toutes --depuis-boutique=${storeId}` : `--boutique=${storeId}`)
 
 let budget = plafond
 let totalLues = 0
@@ -259,10 +275,10 @@ let rattrapees = 0
 
 for (const storeId of boutiques) {
   if (budget <= 0) {
-    reprise = `--boutique=${storeId}`
+    reprise = reprendreA(storeId)
     break
   }
-  const { lues, entrees, dernier, coupe } = await lireBoutique(storeId, budget, ficheGardee, storeId === optionBoutique ? depuisLigne : null)
+  const { lues, entrees, dernier, coupe } = await lireBoutique(storeId, budget, ficheGardee, storeId === boutiqueDeDepart ? depuisLigne : null)
   const groupes = grouperParFiche(entrees)
   console.log(`${storeId} : ${lues} lues, ${entrees.length} à rattraper, ${groupes.size} fiche(s)`)
   budget -= lues
@@ -274,7 +290,7 @@ for (const storeId of boutiques) {
     for (const [fiche, lot] of groupes) rattrapees += await rattraperFiche(fiche, lot, ficheGardee)
   }
   if (coupe && dernier) {
-    reprise = `--boutique=${storeId} --depuis-ligne=${dernier}`
+    reprise = `${reprendreA(storeId)} --depuis-ligne=${dernier}`
     break
   }
 }
@@ -286,5 +302,4 @@ else if (totalEntrees > 0) console.log('Pour écrire : ajouter --execute (et --a
 if (reprise) {
   console.log('')
   console.log(`Plafond atteint. Pour reprendre : node scripts/rattraperStatsClients.mjs ${reprise}${execute ? ' --execute' : ''}`)
-  if (toutes) console.log('Puis les boutiques suivantes, une par une, ou --toutes une fois celles-ci finies.')
 }

@@ -895,8 +895,9 @@ navigateur par la règle finale).
 
 **Dans cet ordre :**
 
-1. **Les index** (trois de plus sur `history` en portée groupe : le rythme, et le
-   recalcul du plus court / plus long après une suppression) :
+1. **Les index** (cinq de plus en portée groupe : le rythme sur `history`, et
+   le recalcul du plus court / plus long après une suppression, sur `history`
+   et `drafts`) :
    ```powershell
    npx firebase deploy --only firestore:indexes --project production
    ```
@@ -927,15 +928,23 @@ navigateur par la règle finale).
    $env:AKAYIS_ALLOW_RATTRAPAGE_STATS = "true"
    node scripts/rattraperStatsClients.mjs --toutes --execute --allow-production
    ```
-   `--plafond=<n>` (5 000 par défaut) borne les lignes lues par passage ; quand
-   il coupe, le script donne la commande pour reprendre (`--boutique=<id>
-   --depuis-ligne=<chemin>`). Étaler sur plusieurs nuits si le rapport annonce
-   plus de ~15 000 écritures (quota : 20 000 par jour).
+   `--plafond=<n>` (5 000 par défaut) borne les lignes lues par passage, le
+   rapport compris : un passage exécuté coûte au plus ~10 000 lectures et
+   ~5 000 écritures (quota du jour : 50 000 lectures, 20 000 écritures). Quand
+   il coupe, le script donne la commande qui reprend à la boutique et à la
+   ligne où il s'est arrêté (`--toutes --depuis-boutique=<id>
+   --depuis-ligne=<chemin>`) : la relancer le soir suivant, un passage par
+   nuit, jusqu'à ce qu'il ne coupe plus.
 
 L'ordre est sans danger : un front arrivé avant les functions n'affiche pas le
 bloc (pas de statistiques dans la réponse) et pas de badge ; avant le
 rattrapage, les statistiques ne voient que les règlements depuis l'étape 2.
 Essai : encaisser une non terminée d'un agent, rouvrir sa fiche chez le patron.
+L'émulateur n'applique pas les index : c'est cet essai qui les prouve. Le bloc
+des statistiques s'affiche → les index du rythme sont actifs. Dans les jours
+qui suivent, chercher dans les journaux des functions « plus court / plus long
+non recalculés » : présent, un index du recalcul manque (la suppression, elle,
+est passée).
 
 Coût : docs/rester-dans-le-quota-gratuit.md §A7.
 

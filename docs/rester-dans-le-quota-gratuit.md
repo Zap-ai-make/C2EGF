@@ -452,20 +452,27 @@ durées de remboursement et de retrait payé sont additionnées dans
 rien n'est relu ligne à ligne à l'ouverture.
 
 - **Un règlement complet** (dépôt ou retrait) : **+1 lecture, +1 écriture**
-  (la fiche de statistiques, dans la même transaction). Une suppression d'une
-  ligne comptée : +1 écriture, et quelques lectures si elle tenait le plus court
-  ou le plus long de son jour ou de son mois.
-- **Une fiche client ouverte** : **4 à 7 lectures** (la fiche de statistiques,
-  puis trois à six comptes pour le rythme). L'ouverture coûte déjà ~170
-  lectures (les 84 boutiques lues, puis un compte par boutique) : à réduire à
-  part.
+  (la fiche de statistiques, dans la même transaction). Une correction qui
+  change l'agent : +2 lectures, +2 écritures (la mesure change de fiche).
+- **Une suppression d'une ligne comptée** : **+1 lecture, +1 écriture**. Si
+  elle tenait le plus court ou le plus long de son jour ou de son mois, deux
+  requêtes de plus par case (`history` et `drafts`) : une lecture par ligne
+  trouvée, une au moins chacune.
+- **Une fiche client ouverte** : **au moins 7 lectures** : la fiche de
+  statistiques (une de plus par ancienne fiche réunie), puis six comptes pour
+  le rythme (deux par période). Un compte coûte une lecture par tranche de
+  1 000 opérations comptées : un agent très actif paie quelques lectures de
+  plus sur 12 mois. L'ouverture coûte déjà ~170 lectures (les 84 boutiques
+  lues, puis un compte par boutique) : à réduire à part.
 - **Un client choisi au formulaire** : **+1 lecture** dans l'appel des crédits
   (§A6), au plus une fois par client, par poste et par jour.
 - **Pour le réseau**, avec ~1 500 clients servis et ~1 000 règlements par jour
   (estimation à remesurer) : ~2 500 lectures (5 %) et ~1 000 écritures (5 %).
 - **Le rattrapage** (`scripts/rattraperStatsClients.mjs`), une seule fois : une
-  lecture par ligne réglée des 13 derniers mois, une écriture par ligne
-  rattrapée et une par fiche, étalé sur plusieurs nuits (`--plafond`).
+  lecture par ligne réglée des 13 derniers mois, une de plus par ligne
+  rattrapée (relue dans sa transaction), une écriture par ligne rattrapée et
+  une par fiche et par lot de 400. Un passage à `--plafond=5000` (le défaut)
+  coûte au plus ~10 000 lectures et ~5 000 écritures : un passage par nuit.
 - **À remesurer** après la mise en service : lectures et écritures du jour dans
   la console, comparées à ces estimations.
 - Écartées pour leur coût : recalculer à chaque ouverture (~15 lectures par
