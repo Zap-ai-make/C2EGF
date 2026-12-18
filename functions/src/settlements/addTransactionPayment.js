@@ -37,6 +37,7 @@ import {
   cleanSettlementAgentCode,
 } from './settlementShared.js'
 import { calculerTranche, ecrireTranche, historyRefDe } from './tranche.js'
+import { preparerReglement } from '../clients/statsClientTransaction.js'
 import { STORE_PAYMENT_METHODS } from '../config/storeProfile.js'
 import { instantDeLaCaisse } from '../instantDeLaCaisse.js'
 
@@ -149,6 +150,12 @@ export async function addTransactionPaymentHandler(request, { db, FieldValue, lo
         throw new DealerRequestError('IDEMPOTENCY_CONFLICT', 'Ce numéro de transaction est déjà pris par une autre ligne.')
       }
 
+      // Les statistiques du client (spec 2026-12-18-statistiques-client) : lues
+      // ici, avant la première écriture, et seulement quand la ligne part.
+      const stats = calcul.fullySettled
+        ? await preparerReglement(t, db, { ...draft, reglements: calcul.reglements, paymentMethod, paidAmount: calcul.paidAmount }, faitLe ?? new Date())
+        : null
+
       const auditBase = buildSettlementAuditBase({
         agentCode,
         settlementId,
@@ -169,7 +176,9 @@ export async function addTransactionPaymentHandler(request, { db, FieldValue, lo
       const ecrit = ecrireTranche(t, {
         db, storeId, draftId, draft, calcul, paymentMethod, settlementId, auditBase, faitLe,
         now: FieldValue.serverTimestamp(),
+        ...(stats ? { statsMesure: stats.mesureLigne } : {}),
       })
+      stats?.ecrire(t)
       return { idempotent: false, ...ecrit }
     })
   } catch (err) {

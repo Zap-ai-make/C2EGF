@@ -26,6 +26,7 @@ import {
   accumulerCodesParReseau,
   libelleCodesAgent,
 } from './settlementShared.js'
+import { avecMesure } from '../clients/statsClientTransaction.js'
 
 /**
  * Les tranches gardées sur la ligne, pour l'historique de l'agent (§11.4).
@@ -152,9 +153,12 @@ export function calculerTranche({ draft, amount, paymentMethod, agentCode = null
  * @param {object} p.auditBase  `buildSettlementAuditBase(...)` : qui, quoi, l'état d'avant
  * @param {Date|null} p.faitLe  l'instant de la caisse quand le geste est parti en retard
  * @param {unknown} p.now       `FieldValue.serverTimestamp()`
+ * @param {object|null} [p.statsMesure]  la mesure posée sur la ligne qui part
+ *   (`preparerReglement`, spec 2026-12-18-statistiques-client) ; absente, la
+ *   ligne est écrite comme avant
  * @returns {{fullySettled: boolean, historyId?: string}}
  */
-export function ecrireTranche(t, { db, storeId, draftId, draft, calcul, paymentMethod, settlementId, auditBase, faitLe, now }) {
+export function ecrireTranche(t, { db, storeId, draftId, draft, calcul, paymentMethod, settlementId, auditBase, faitLe, now, statsMesure }) {
   const draftRef      = db.doc(`clients/${storeId}/drafts/${draftId}`)
   const settlementRef = db.doc(`clients/${storeId}/drafts/${draftId}/settlements/${settlementId}`)
   const balanceRef    = db.doc(`clients/${storeId}/networkBalances/current`)
@@ -197,7 +201,7 @@ export function ecrireTranche(t, { db, storeId, draftId, draft, calcul, paymentM
       draftSettlementsPath: `clients/${storeId}/drafts/${draftId}`,
     }
 
-    t.set(historyRef, {
+    const ligne = {
       ...draft,
       originalAmount:      calcul.originalAmount,
       paidAmount:          newPaid,
@@ -223,7 +227,8 @@ export function ecrireTranche(t, { db, storeId, draftId, draft, calcul, paymentM
       validatedAt:         faitLe ?? now,
       ...(faitLe ? { recuLe: now } : {}),
       updatedAt:           now,
-    })
+    }
+    t.set(historyRef, statsMesure === undefined ? ligne : avecMesure(ligne, statsMesure))
     t.delete(draftRef)
 
     // Copie du settlement sous history pour audit durable

@@ -562,6 +562,11 @@ async function accepterRemboursement(t, { db, storeId, uid, profile, demande, de
   if (calcul.fullySettled && (await t.get(historyRefDe(db, storeId, draftId))).exists) {
     fail('IDEMPOTENCY_CONFLICT', 'Ce numéro de transaction est déjà pris par une autre ligne.')
   }
+  // Les statistiques du client, comme `addTransactionPayment` : lues avant la
+  // première écriture, seulement quand la ligne part.
+  const stats = calcul.fullySettled
+    ? await preparerReglement(t, db, { ...draft, reglements: calcul.reglements, paymentMethod: demande.mode, paidAmount: calcul.paidAmount }, new Date())
+    : null
 
   // L'identifiant de la tranche se tire de la demande : le rejeu ne la double pas.
   const settlementId = `pmt_${draftId}_demande_${demandeId}`
@@ -581,7 +586,8 @@ async function accepterRemboursement(t, { db, storeId, uid, profile, demande, de
     refundedAmount: calcul.refundedAmount,
     remainingAmount: calcul.remainingAmount,
   })
-  const ecrit = ecrireTranche(t, { db, storeId, draftId, draft, calcul, paymentMethod: demande.mode, settlementId, auditBase, faitLe: null, now })
+  const ecrit = ecrireTranche(t, { db, storeId, draftId, draft, calcul, paymentMethod: demande.mode, settlementId, auditBase, faitLe: null, now, ...(stats ? { statsMesure: stats.mesureLigne } : {}) })
+  stats?.ecrire(t)
   t.update(demandeRef, { etat: ETATS_DEMANDE.VALIDEE, operationId: draftId, ...fermeture })
   t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), {
     action: 'acceptAgentRequest', nature: NATURES_DEMANDE.REMBOURSEMENT, transactionId: draftId, demandeId, uid,
