@@ -247,6 +247,15 @@
       "collectionGroup": "history",
       "queryScope": "COLLECTION_GROUP",
       "fields": [
+        { "fieldPath": "clientId", "order": "ASCENDING" },
+        { "fieldPath": "statut", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "history",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
         { "fieldPath": "statsMesure.fiche", "order": "ASCENDING" },
         { "fieldPath": "statsMesure.type", "order": "ASCENDING" },
         { "fieldPath": "statsMesure.jour", "order": "ASCENDING" }

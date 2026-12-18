@@ -172,6 +172,25 @@ describe('TC-257 — une requête, un index', () => {
         { fieldPath: 'statut', order: 'ASCENDING' },
         { fieldPath: 'createdAt', order: 'ASCENDING' },
       ]),
+      // Le rythme du client : les lignes supprimées et annulées de la période,
+      // retirées du compte (listClientHistory.js, `lireStatistiques`) — TC-535-04.
+      JSON.stringify([
+        { fieldPath: 'clientId', order: 'ASCENDING' },
+        { fieldPath: 'statut', order: 'ASCENDING' },
+        { fieldPath: 'createdAt', order: 'DESCENDING' },
+      ]),
+      // Le plus court et le plus long recalculés après un retrait, par jour puis
+      // par mois (statsClientTransaction.js, `retirerAvecRecalcul`) — TC-531-04.
+      JSON.stringify([
+        { fieldPath: 'statsMesure.fiche', order: 'ASCENDING' },
+        { fieldPath: 'statsMesure.type', order: 'ASCENDING' },
+        { fieldPath: 'statsMesure.jour', order: 'ASCENDING' },
+      ]),
+      JSON.stringify([
+        { fieldPath: 'statsMesure.fiche', order: 'ASCENDING' },
+        { fieldPath: 'statsMesure.type', order: 'ASCENDING' },
+        { fieldPath: 'statsMesure.mois', order: 'ASCENDING' },
+      ]),
     ]
     const surplus = index.indexes
       .filter((i) => ['history', 'drafts'].includes(i.collectionGroup) && i.queryScope === 'COLLECTION_GROUP')

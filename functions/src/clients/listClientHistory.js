@@ -21,9 +21,10 @@ import {
   validateAuthUid,
   validateInputPayload,
 } from '../dealerRequests/shared.js'
-import { construireHistoriqueClient } from './historiqueClient.js'
+import { construireHistoriqueClient, enMillisecondes } from './historiqueClient.js'
 import { listerCreditsReseau, validerDemandeCredits } from './creditsReseau.js'
 import { validerClientId } from './validerClientId.js'
+import { COLLECTION_STATS, additionnerStats, resumerStats } from './statsClient.js'
 
 /** La taille d'une page. Le panneau charge la suite à la demande. */
 export const PAGE = 50
@@ -156,6 +157,67 @@ async function compterParBoutique(db, duClient, boutiques) {
     .sort((a, b) => b.operations - a.operations || a.storeName.localeCompare(b.storeName, 'fr'))
 }
 
+const JOUR_MS = 24 * 3_600_000
+
+/** Les périodes du rythme, en jours. */
+const PERIODES_RYTHME = Object.freeze({ '7j': 7, '30j': 30, '12m': 365 })
+
+/** Les lignes qui n'ont pas eu lieu, écrites par `storeTransactionCommand`. */
+const STATUTS_RETIRES = Object.freeze(['Supprimée', 'Annulée'])
+
+/**
+ * Les statistiques de la fiche (spec 2026-12-18-statistiques-client §9, §10.1).
+ *
+ * ⚠ UNE LECTURE PAR FICHE, PAS UNE PAR OPÉRATION. Les durées sont tenues au
+ *   règlement dans `statsClients` ; seul le rythme se compte ici, par
+ *   agrégation (une lecture par millier de lignes).
+ *
+ * ⚠ LE RYTHME COMPTE TOUT, PUIS RETIRE LES LIGNES QUI N'ONT PAS EU LIEU.
+ *   Firestore refuse `not-in` à côté du `in` d'une fiche réunie ; deux comptes
+ *   et une soustraction marchent dans les deux cas.
+ *
+ * ⚠ UNE FICHE RÉCENTE N'EST PAS DIVISÉE PAR 52. La période part au plus tôt
+ *   de la création de la fiche : un agent arrivé il y a deux semaines lirait
+ *   sinon « 0,2 opération par semaine » sur douze mois.
+ */
+async function lireStatistiques(db, { ids, duClient, fiche, maintenant = new Date() }) {
+  const documents = await db.getAll(...ids.map((id) => db.collection(COLLECTION_STATS).doc(id)))
+  const stats = additionnerStats(documents.map((d) => (d.exists ? d.data() : null)))
+
+  const creeLe = enMillisecondes(fiche?.createdAt)
+  const rythme = {}
+  await Promise.all(Object.entries(PERIODES_RYTHME).map(async ([periode, jours]) => {
+    const debut = Math.max(maintenant.getTime() - jours * JOUR_MS, creeLe)
+    const base = duClient(db.collectionGroup('history')).where('createdAt', '>=', new Date(debut))
+    const [tout, retirees] = await Promise.all([
+      base.aggregate({ n: AggregateField.count() }).get(),
+      base.where('statut', 'in', STATUTS_RETIRES).aggregate({ n: AggregateField.count() }).get(),
+    ])
+    const operations = Math.max(0, (tout.data().n ?? 0) - (retirees.data().n ?? 0))
+    const semaines = Math.max(1, (maintenant.getTime() - debut) / JOUR_MS / 7)
+    rythme[periode] = { operations, parSemaine: Math.round((operations / semaines) * 10) / 10 }
+  }))
+
+  return { ...resumerStats(stats, maintenant), rythme }
+}
+
+/**
+ * Le badge du client choisi à la caisse : une lecture, dans l'appel des
+ * crédits qui part déjà (spec §10.2).
+ *
+ * ⚠ UN BADGE ILLISIBLE NE COÛTE PAS L'ALERTE DES CRÉDITS. Il est rendu
+ *   absent (`undefined`), et le poste garde celui qu'il connaissait.
+ */
+async function lireBadge(db, clientId) {
+  try {
+    const snap = await db.collection(COLLECTION_STATS).doc(clientId).get()
+    return resumerStats(snap.exists ? snap.data() : null, new Date()).badge
+  } catch (erreur) {
+    console.error('[listClientHistory] badge indisponible', erreur)
+    return undefined
+  }
+}
+
 export async function listClientHistoryHandler(request, { db, Filter, taillePage = PAGE }) {
   const actorUid = validateAuthUid(request.auth?.uid)
   const data = request.data ?? {}
@@ -164,7 +226,7 @@ export async function listClientHistoryHandler(request, { db, Filter, taillePage
   //   pas dans une function à part, parce que le quota CPU de la région compte
   //   chaque function (docs/deployer-les-functions.md).
   const credits = data.mode !== undefined
-  validateInputPayload(data, credits ? ['mode', 'clientId', 'codes'] : ['clientId', 'curseur'])
+  validateInputPayload(data, credits ? ['mode', 'clientId', 'codes', 'sansBadge'] : ['clientId', 'curseur'])
   const demandeCredits = credits ? validerDemandeCredits(data) : null
   const clientId = credits ? null : validerClientId(data.clientId)
   // La fiche est relue (ses `anciennesFiches`) : « a/b » serait un chemin de
@@ -178,15 +240,18 @@ export async function listClientHistoryHandler(request, { db, Filter, taillePage
   if (profile.role !== 'system_manager') await exigerBoutiqueActive(db, profile.storeId)
 
   if (credits) {
-    return {
-      success: true,
-      ...(await listerCreditsReseau(db, Filter, { ...demandeCredits, storeIdAppelant: profile.storeId ?? null })),
-    }
+    // Le poste qui connaît déjà le badge du jour le dit : une lecture de moins.
+    const [resultat, badge] = await Promise.all([
+      listerCreditsReseau(db, Filter, { ...demandeCredits, storeIdAppelant: profile.storeId ?? null }),
+      demandeCredits.clientId && data.sansBadge !== true ? lireBadge(db, demandeCredits.clientId) : undefined,
+    ])
+    return { success: true, ...resultat, ...(badge !== undefined ? { badge } : {}) }
   }
 
   // Une fiche réunie lit aussi les opérations de ses anciennes fiches. Une
   // lecture de plus ; sans `anciennesFiches`, les requêtes d'avant, à l'identique.
-  const ids = fichesDeLHistorique(clientId, (await db.doc(`globalClients/${clientId}`).get()).data())
+  const fiche = (await db.doc(`globalClients/${clientId}`).get()).data()
+  const ids = fichesDeLHistorique(clientId, fiche)
   const duClient = (requete) => (ids.length === 1
     ? requete.where('clientId', '==', clientId)
     : requete.where('clientId', 'in', ids))
@@ -258,20 +323,42 @@ export async function listClientHistoryHandler(request, { db, Filter, taillePage
   //   tomber avec les comptes ferait afficher « 0 à encaisser · 0 à payer » en
   //   pied d'un encart dont chaque ligne montre son reste.
   let totaux = null
+  let statistiques = null
   if (premierePage) {
     const boutiques = storesSnap.docs.map((d) => ({ storeId: d.id, storeName: d.data()?.name ?? d.id }))
-    try {
-      const [globaux, parBoutique] = await Promise.all([
-        calculerTotaux(db, duClient),
-        compterParBoutique(db, duClient, boutiques),
-      ])
-      totaux = { ...globaux, ...attente, parBoutique }
-    } catch (erreur) {
-      console.error('[listClientHistory] agregats indisponibles', erreur)
-      // `operations: null` dit « je ne sais pas », là où 0 dirait « aucune ».
-      totaux = { operations: null, nonDatees: 0, parBoutique: [], ...attente }
+    const lireTotaux = async () => {
+      try {
+        const [globaux, parBoutique] = await Promise.all([
+          calculerTotaux(db, duClient),
+          compterParBoutique(db, duClient, boutiques),
+        ])
+        return { ...globaux, ...attente, parBoutique }
+      } catch (erreur) {
+        console.error('[listClientHistory] agregats indisponibles', erreur)
+        // `operations: null` dit « je ne sais pas », là où 0 dirait « aucune ».
+        return { operations: null, nonDatees: 0, parBoutique: [], ...attente }
+      }
     }
+    // Même règle que les totaux : des statistiques illisibles n'emportent ni
+    // les lignes ni les totaux, elles valent `null` et l'écran les tait.
+    const lireStats = async () => {
+      try {
+        return await lireStatistiques(db, { ids, duClient, fiche })
+      } catch (erreur) {
+        console.error('[listClientHistory] statistiques indisponibles', erreur)
+        return null
+      }
+    }
+    ;[totaux, statistiques] = await Promise.all([lireTotaux(), lireStats()])
   }
 
-  return { success: true, enCours, lignes, totaux, curseurSuivant, encore }
+  return {
+    success: true,
+    enCours,
+    lignes,
+    totaux,
+    curseurSuivant,
+    encore,
+    ...(premierePage ? { statistiques } : {}),
+  }
 }
