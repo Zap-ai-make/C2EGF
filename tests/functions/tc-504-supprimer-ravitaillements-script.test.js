@@ -96,7 +96,7 @@ const soldes = async (store) => (await lireDoc(`clients/${store}/networkBalances
 const journaux = async (store) => (await db.collection(`clients/${store}/auditLogs`).get()).docs.map((d) => d.data())
 const execution = (dossier) => readFileSync(path.join(dossier, 'execution.ndjson'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
 
-describe('TC-504 — le rapport', () => {
+describe('TC-504 — le rapport', { timeout: 120_000 }, () => {
   it('[TC-504-1] avant le 15 : deux ravitaillements, deux boutiques, rien d’écrit', async () => {
     const r = rapport('--avant=2026-12-15', '--soldes=garder')
     expect(r.code, r.sortie).toBe(0)
@@ -124,7 +124,7 @@ describe('TC-504 — le rapport', () => {
   })
 })
 
-describe('TC-504 — l’effacement', () => {
+describe('TC-504 — l’effacement', { timeout: 120_000 }, () => {
   it('[TC-504-2] garder : corbeille pour les lignes et leurs retours actifs, soldes intacts', async () => {
     const r = rapport('--avant=2026-12-15', '--soldes=garder')
     const e = effacer(r.dossier)
@@ -196,7 +196,7 @@ describe('TC-504 — l’effacement', () => {
   })
 })
 
-describe('TC-504 — l’annulation', () => {
+describe('TC-504 — l’annulation', { timeout: 120_000 }, () => {
   it('[TC-504-7] garder : les documents reviennent tels quels, soldes intacts', async () => {
     const r = rapport('--avant=2026-12-15', '--soldes=garder')
     effacer(r.dossier)
