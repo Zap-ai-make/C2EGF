@@ -289,6 +289,22 @@
       ]
     },
     {
+      "collectionGroup": "history",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "statsMesure.type", "order": "ASCENDING" },
+        { "fieldPath": "statsMesure.jour", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "history",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "statsMesure.type", "order": "ASCENDING" },
+        { "fieldPath": "statsMesure.mois", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "demandesAgent",
       "queryScope": "COLLECTION_GROUP",
       "fields": [
