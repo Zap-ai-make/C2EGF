@@ -493,6 +493,10 @@ d'argent : aucune lecture de plus qu'eux.
 - **Le chiffre d'affaires du patron** : « Banque » est un type hors CA de plus,
   soit 3 agrégations de plus par calcul (21 au lieu de 18), chacune une lecture
   par tranche de 1 000 lignes.
+- **Les totaux du réseau du patron** (`requetesTotaux()`, lus par
+  `TotauxReseau.jsx`) partagent cette liste de types : 27 agrégations au lieu
+  de 24 par groupe, soit 54 au lieu de 48 par ouverture (`history` puis
+  `drafts`) — 6 lectures de plus.
 - Aucun index, aucune règle, aucun déclencheur nouveaux.
 
 ### Ce que ça donne

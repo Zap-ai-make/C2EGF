@@ -51,6 +51,7 @@ la résolution **stricte** (qui lève) est réservée à la génération de règ
 | `regional.timezone` | fuseau horaire d'affichage des dates | Front |
 | `oxygen` | liaison à l'app agent Oxygen : activée ou non, `distributeurId`, nom annoncé, `remboursement` (l'agent rembourse son crédit depuis l'app, contrat demande-operation v10 §11) | Front + **Functions** (`oxygenProfile.js`) |
 | `moneyTransfer.enabled` | transferts d'argent (Western Union, Ria, MoneyGram, autres) proposés ou non ; chaque boutique coche ensuite l'option dans son Profil (`stores/{id}.transfertsArgent`) | Front + **Functions** (`MONEY_TRANSFER_ENABLED`) |
+| `bankOperations.enabled` | onglet « Banque » du formulaire de transaction (dépôt et retrait en banque, en un ou deux temps) proposé ou non ; aucune option par boutique | Front + **Functions** (`BANK_OPERATIONS_ENABLED`) |
 
 > `collaborations.enabled` est **indépendant du nombre de réseaux** : une boutique sollicite une
 > consœur parce qu'elle est à court de **stock**, pas parce qu'il lui manque une SIM. Un client
