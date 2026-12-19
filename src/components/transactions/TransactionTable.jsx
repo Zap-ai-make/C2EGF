@@ -1293,7 +1293,11 @@ const TransactionTable = memo(function TransactionTable() {
               onValider={(montant) => handleTrancheTransfert(activeDropdown, montant)}
             />
           ) : currentActionType === 'encaisserBanque' ? (
+            // ⚠ LA CLÉ DE LA LIGNE : passer d'un « Encaisser » à l'autre ne ferme
+            //   pas le menu ; sans elle, le montant pré-rempli resterait celui
+            //   de la ligne d'avant (relecture finale, I-1).
             <EncaissementBanqueMenu
+              key={activeDropdown}
               ligne={pendingTransactions.find(tx => tx.id === activeDropdown)}
               onValider={(montant) => handleEncaissementBanque(activeDropdown, montant)}
             />

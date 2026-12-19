@@ -87,6 +87,21 @@ describe('TC-548 — la ligne en attente', () => {
     expect(contextValue.addPaymentTranche).not.toHaveBeenCalled()
   })
 
+  it('[TC-548-10] passer d’un « Encaisser » à l’autre : le montant suit la ligne ouverte', async () => {
+    const R = { ...D, id: 'R', operation: 'retrait', montant: 1000000, montantTraite: 0, resteATraiter: 1000000, tranches: [], date: '19/12/2026 10:31' }
+    contextValue = { ...contextValue, pendingTransactions: [D, R] }
+    render(<TransactionTable />)
+    const lignes = screen.getAllByText('Banque').map((element) => element.closest('tr')).filter(Boolean)
+    fireEvent.click(within(lignes[0]).getByRole('button', { name: 'Encaisser' }))
+    expect(montant()).toHaveValue(300000)
+    // Directement sur l'autre ligne, sans fermer le menu.
+    fireEvent.click(within(lignes[1]).getByRole('button', { name: 'Encaisser' }))
+    expect(within(screen.getByTestId('menu-reglement')).getByText(/Reste : 1\s000\s000 FCFA/)).toBeInTheDocument()
+    expect(montant()).toHaveValue(1000000)
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmer l’encaissement' }))
+    await waitFor(() => expect(contextValue.encaisserBanque).toHaveBeenCalledWith('R', 1000000))
+  })
+
   it('[TC-548-03] après un encaissement : « Encaissé » et « Reste », plus de « Modifier »', () => {
     render(<TransactionTable />)
     const ligne = rangee('Banque')
