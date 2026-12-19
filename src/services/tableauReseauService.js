@@ -39,21 +39,35 @@ async function agreger({ chemin, filtres, somme }) {
  */
 export async function chiffresBoutique(storeId, periode, { banque }) {
   const requetes = requetesBoutique(storeId, periode, { banque })
-  const reponses = await Promise.all(requetes.map(agreger))
-  return combinerBoutique(new Map(requetes.map((r, i) => [r.cle, reponses[i]])), { banque })
+  // ⚠ `history` ENTIÈREMENT LU AVANT `drafts`, comme `totauxReseau` : un
+  //   « Encaisser » qui déplace la ligne entre les deux lectures la fait
+  //   manquer, jamais compter deux fois (relecture finale, I-2).
+  const deHistory = requetes.filter((r) => r.chemin.endsWith('/history'))
+  const deDrafts = requetes.filter((r) => !r.chemin.endsWith('/history'))
+  const resultats = new Map()
+  for (const groupe of [deHistory, deDrafts]) {
+    const reponses = await Promise.all(groupe.map(agreger))
+    groupe.forEach((r, i) => resultats.set(r.cle, reponses[i]))
+  }
+  return combinerBoutique(resultats, { banque })
 }
 
 /**
  * Lit les boutiques, `simultanees` à la fois, et rend chacune dès qu'elle est lue.
  *
+ * ⚠ UNE LECTURE ABANDONNÉE S'ARRÊTE (relecture finale, I-1). Le patron change
+ *   de période ou quitte l'onglet : `estVivant()` devient faux, et aucune
+ *   boutique n'est plus entamée — sinon chaque abandon paierait toute la file,
+ *   et deux lectures se chevaucheraient au-delà de huit boutiques en vol.
+ *
  * @param {string[]} storeIds
  * @param {{type: 'jour'|'mois', cle: string}} periode
- * @param {{banque: boolean, simultanees?: number, surBoutique: (storeId: string, chiffres: object) => void}} options
+ * @param {{banque: boolean, simultanees?: number, estVivant?: () => boolean, surBoutique: (storeId: string, chiffres: object) => void}} options
  */
-export async function chiffresReseau(storeIds, periode, { banque, simultanees = 8, surBoutique }) {
+export async function chiffresReseau(storeIds, periode, { banque, simultanees = 8, estVivant = () => true, surBoutique }) {
   const file = [...storeIds]
   const ouvrier = async () => {
-    while (file.length > 0) {
+    while (file.length > 0 && estVivant()) {
       const storeId = file.shift()
       const chiffres = await chiffresBoutique(storeId, periode, { banque }).catch(() => ({ ok: false }))
       surBoutique(storeId, chiffres)

@@ -4,7 +4,7 @@ import { ChevronRight, RefreshCw } from 'lucide-react'
 import { chiffresReseau } from '../../services/tableauReseauService.js'
 import { classerBoutiques, detailPassages, resumerReseau } from '../../utils/tableauReseau.js'
 import { ecrireMemoire, lireMemoire } from '../../utils/memoireTableauReseau.js'
-import { businessDateKey, businessTimeParts } from '../../utils/businessDate.js'
+import { BUSINESS_TIME_ZONE, businessDateKey, businessTimeParts } from '../../utils/businessDate.js'
 import { dureeLisible } from '../../utils/dureeLisible.js'
 import { BANQUE_ACTIVE } from '../../utils/banque.js'
 import BadgeRemboursement from '../clients/BadgeRemboursement.jsx'
@@ -26,9 +26,17 @@ import BadgeRemboursement from '../clients/BadgeRemboursement.jsx'
 const enLigne = () => typeof navigator === 'undefined' || navigator.onLine !== false
 const sansAccent = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
-const heureDe = (instant) => {
-  const { hour, minute } = businessTimeParts(new Date(instant))
-  return `${hour} h ${String(minute).padStart(2, '0')}`
+const JOUR_COURT = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: BUSINESS_TIME_ZONE })
+
+/**
+ * « à 14 h 20 » pour une lecture du jour ; « le 11 déc. à 16 h 31 » sinon : un
+ * mois lu il y a une semaine ne doit pas passer pour frais (relecture finale, I-3).
+ */
+const quandDe = (instant) => {
+  const date = new Date(instant)
+  const { hour, minute } = businessTimeParts(date)
+  const heure = `à ${hour} h ${String(minute).padStart(2, '0')}`
+  return businessDateKey(date) === businessDateKey() ? heure : `le ${JOUR_COURT.format(date)} ${heure}`
 }
 
 const COLONNES = 'grid grid-cols-[minmax(0,1fr)_9rem] items-start gap-3'
@@ -81,6 +89,7 @@ function BoutiquesReseau({ boutiques, filtre = '', periode, libellePeriode }) {
   const [horsLigne, setHorsLigne] = useState(() => !enLigne())
   const [lecture, setLecture] = useState(() => ({ cle: null, luLe: null, chiffres: {} }))
   const [essai, setEssai] = useState(0)
+  const [enLecture, setEnLecture] = useState(false)
   const toutRelire = useRef(false)
   const ids = useMemo(() => boutiques.map((b) => b.id), [boutiques])
   const cleIds = ids.join('|')
@@ -99,25 +108,43 @@ function BoutiquesReseau({ boutiques, filtre = '', periode, libellePeriode }) {
     let vivant = true
     const forcer = toutRelire.current
     toutRelire.current = false
-    const memoire = forcer ? null : lireMemoire(periode.cle)
+    const memoire = lireMemoire(periode.cle)
     const connus = memoire?.chiffres ?? {}
-    setLecture({ cle: periode.cle, luLe: memoire?.luLe ?? null, chiffres: connus })
-    const aLire = ids.filter((id) => !connus[id])
-    if (horsLigne || aLire.length === 0) return () => { vivant = false }
+    const debut = Date.now()
+    setLecture({ cle: periode.cle, luLe: memoire?.luLe ?? null, chiffres: forcer ? {} : connus })
+    const aLire = forcer ? ids : ids.filter((id) => !connus[id])
+    if (horsLigne || aLire.length === 0) {
+      setEnLecture(false)
+      return () => { vivant = false }
+    }
 
+    // ⚠ LA MÉMOIRE SE COMPLÈTE BOUTIQUE PAR BOUTIQUE : une lecture abandonnée
+    //   (autre période, onglet quitté) garde ce qu'elle a déjà payé. Une
+    //   boutique illisible ne remplace jamais ses chiffres connus, et l'heure de
+    //   lecture n'avance que si TOUT a été relu (relecture finale, I-1 et I-4).
     const lus = { ...connus }
+    const luLeEnCours = memoire?.luLe ?? debut
+    let echec = false
+    setEnLecture(true)
     chiffresReseau(aLire, periode, {
       banque,
+      estVivant: () => vivant,
       surBoutique: (id, chiffres) => {
         if (!vivant) return
-        lus[id] = chiffres
+        if (chiffres?.ok) {
+          lus[id] = chiffres
+          ecrireMemoire(periode.cle, { luLe: luLeEnCours, chiffres: lus }, businessDateKey())
+        } else {
+          echec = true
+        }
         setLecture((avant) => (avant.cle === periode.cle ? { ...avant, chiffres: { ...avant.chiffres, [id]: chiffres } } : avant))
       },
     }).then(() => {
       if (!vivant) return
-      const luLe = forcer || !memoire ? Date.now() : memoire.luLe
-      setLecture((avant) => (avant.cle === periode.cle ? { ...avant, luLe } : avant))
+      const luLe = !memoire || (forcer && !echec) ? debut : memoire.luLe
       ecrireMemoire(periode.cle, { luLe, chiffres: lus }, businessDateKey())
+      setLecture((avant) => (avant.cle === periode.cle ? { ...avant, luLe } : avant))
+      setEnLecture(false)
     }, () => {})
     return () => { vivant = false }
     // `periode` est désignée par sa clé et son type ; `ids` par `cleIds`.
@@ -143,7 +170,7 @@ function BoutiquesReseau({ boutiques, filtre = '', periode, libellePeriode }) {
   else if (resume.complet) chiffresDuReseau = { ok: true, paiement: resume.paiement, banque: resume.banque }
 
   const choix = [['nom', 'Nom'], ['paiement', 'Paiement'], ...(banque ? [['banque', 'Banque']] : [])]
-  const enTete = actuelle.luLe ? `${libellePeriode} · à ${heureDe(actuelle.luLe)}` : libellePeriode
+  const enTete = actuelle.luLe ? `${libellePeriode} · ${quandDe(actuelle.luLe)}` : libellePeriode
 
   return (
     <section aria-label="Boutiques du réseau" className="overflow-hidden rounded-xl border border-line bg-surface">
@@ -155,7 +182,7 @@ function BoutiquesReseau({ boutiques, filtre = '', periode, libellePeriode }) {
         <button
           type="button"
           onClick={() => { toutRelire.current = true; setEssai((n) => n + 1) }}
-          disabled={horsLigne}
+          disabled={horsLigne || enLecture}
           className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-brand-500 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-brand-400"
         >
           <RefreshCw aria-hidden="true" className="h-4 w-4" />

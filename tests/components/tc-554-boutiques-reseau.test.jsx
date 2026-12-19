@@ -8,7 +8,7 @@
  *   ni « — » : le patron lirait une boutique qui n'a rien fait.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, within, renderHook, act } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within, renderHook, act, cleanup } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 
 vi.mock('../../src/services/tableauReseauService.js', () => ({ chiffresReseau: vi.fn() }))
@@ -202,6 +202,58 @@ describe('TC-554 — la mémoire et le quota', () => {
     expect(within(ligne('BOBO')).getAllByText('…').length).toBeGreaterThan(0)
     act(() => { appels[1].surBoutique('bobo', lu(600_000, 'tresBon', 2, 2)) })
     expect(within(ligne('BOBO')).getByText('10 min')).toBeInTheDocument()
+  })
+})
+
+describe('TC-554 — relecture finale', () => {
+  it('[TC-554-14] (I-1) une lecture abandonnée s’arrête, et garde ce qu’elle a déjà payé', async () => {
+    const appels = []
+    chiffresReseau.mockImplementation((ids, periode, options) => new Promise(() => appels.push({ ids, options })))
+    const premier = afficher()
+    await waitFor(() => expect(appels).toHaveLength(1))
+    expect(appels[0].options.estVivant()).toBe(true)
+    act(() => { appels[0].options.surBoutique('bobo', DONNEES.bobo) })
+    premier.unmount()
+    expect(appels[0].options.estVivant()).toBe(false)
+    // Revenir : bobo vient de la mémoire, seules les deux autres sont lues.
+    afficher()
+    expect(within(ligne('BOBO')).getByText('45 min')).toBeInTheDocument()
+    await waitFor(() => expect(appels).toHaveLength(2))
+    expect(appels[1].ids).toEqual(['kaya', 'niaogho'])
+  })
+
+  it('[TC-554-15] (I-1) « Actualiser » attend la fin de la lecture en cours', async () => {
+    chiffresReseau.mockReturnValue(new Promise(() => {}))
+    afficher()
+    const bouton = screen.getByRole('button', { name: 'Actualiser' })
+    expect(bouton).toBeDisabled()
+    fireEvent.click(bouton)
+    expect(chiffresReseau).toHaveBeenCalledTimes(1)
+  })
+
+  it('[TC-554-16] (I-4) un « Actualiser » qui échoue garde la mémoire et son heure', async () => {
+    const neufHeures = new Date('2026-12-19T09:05:00Z').getTime()
+    ecrireMemoire(businessDateKey(), { luLe: neufHeures, chiffres: DONNEES }, businessDateKey())
+    repondre({ bobo: { ok: false }, kaya: { ok: false }, niaogho: { ok: false } })
+    afficher()
+    expect(chiffresReseau).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Actualiser' }))
+    await waitFor(() => expect(within(ligne('BOBO')).getByText('Indisponible')).toBeInTheDocument())
+    expect(screen.getByText(/^Aujourd'hui · à \d{1,2} h 05$/)).toBeInTheDocument()
+    // La mémoire n'a rien perdu : revenir montre les chiffres du matin.
+    cleanup()
+    afficher()
+    expect(within(ligne('BOBO')).getByText('45 min')).toBeInTheDocument()
+    expect(screen.getByText(/^Aujourd'hui · à \d{1,2} h 05$/)).toBeInTheDocument()
+  })
+
+  it('[TC-554-17] (I-3) un mois lu un autre jour dit la date de sa lecture', () => {
+    const mois = { type: 'mois', cle: derniersMois()[0].cle }
+    const ilYaHuitJours = Date.now() - 8 * 24 * 3_600_000
+    ecrireMemoire(mois.cle, { luLe: ilYaHuitJours, chiffres: DONNEES }, businessDateKey())
+    afficher({ periode: mois, libellePeriode: 'Décembre 2026' })
+    expect(screen.getByText(/^Décembre 2026 · le \d{1,2} \S+ à \d{1,2} h \d{2}$/)).toBeInTheDocument()
+    expect(chiffresReseau).not.toHaveBeenCalled()
   })
 })
 

@@ -86,6 +86,33 @@ describe('TC-553 — le réseau', () => {
     for (const id of ['s1', 's2', 's4']) expect(arrivees.get(id).ok).toBe(true)
   })
 
+  it('[TC-553-05] (relecture I-1) une lecture abandonnée n’entame plus de boutique', async () => {
+    const enAttente = []
+    getAggregateFromServer.mockImplementation((q) => new Promise((resoudre) => enAttente.push({ q, resoudre })))
+    let vivant = true
+    const ids = Array.from({ length: 20 }, (_, i) => `s${i}`)
+    const fin = chiffresReseau(ids, MOIS, { banque: false, estVivant: () => vivant, surBoutique: () => { vivant = false } })
+    await new Promise((r) => setTimeout(r, 0))
+    // Huit boutiques parties ; la première revient, la lecture est abandonnée.
+    for (const e of [...enAttente]) e.resoudre(reponse(0, 0))
+    await fin
+    const boutiquesLues = new Set(getAggregateFromServer.mock.calls.map(([q]) => q.base.chemin.split('/')[1]))
+    expect(boutiquesLues.size).toBe(8)
+  })
+
+  it('[TC-553-06] (relecture I-2) `drafts` ne part qu’après les réponses de `history`', async () => {
+    const enAttente = []
+    getAggregateFromServer.mockImplementation((q) => new Promise((resoudre) => enAttente.push({ q, resoudre })))
+    const fin = chiffresBoutique('s1', MOIS, { banque: true })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(enAttente.map((e) => e.q.base.chemin)).toEqual(['clients/s1/history', 'clients/s1/history'])
+    for (const e of [...enAttente]) e.resoudre(reponse(1, 1))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(enAttente.map((e) => e.q.base.chemin)).toEqual(['clients/s1/history', 'clients/s1/history', 'clients/s1/drafts'])
+    enAttente[2].resoudre(reponse(1, 0))
+    expect((await fin).banque).toEqual({ passages: 2, depots: 1, retraits: 1 })
+  })
+
   it('[TC-553-04] sans la banque, une seule agrégation par boutique', async () => {
     getAggregateFromServer.mockResolvedValue(reponse(0, 0))
     await chiffresReseau(['s1', 's2'], MOIS, { banque: false, surBoutique: () => {} })
