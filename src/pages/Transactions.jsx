@@ -7,6 +7,7 @@ import { useToast } from '../hooks/useToast'
 import Toast from '../components/Toast'
 import TransactionForm from '../components/transactions/TransactionForm'
 import TransfertArgentForm from '../components/transactions/TransfertArgentForm.jsx'
+import BanqueForm from '../components/transactions/BanqueForm.jsx'
 import RavitaillementPanel from '../components/transactions/RavitaillementPanel'
 import TransactionTable from '../components/transactions/TransactionTable'
 import DealerTransferForm from '../components/transactions/DealerTransferForm'
@@ -20,6 +21,7 @@ import { COLLABORATIONS_ENABLED } from '../constants/collaborationConstants'
 import { STORE_TRANSACTION_VISIBILITY } from '../constants/storeWorkspace.js'
 import { useIncomingCollaborationsCount } from '../hooks/useIncomingCollaborationsCount'
 import { TRANSFERT_ARGENT_ACTIF, estTransfertArgent } from '../utils/transfertArgent.js'
+import { BANQUE_ACTIVE, estBanque } from '../utils/banque.js'
 
 /**
  * Transactions — les modes visibles du profil, et c'est l'URL qui décide.
@@ -117,10 +119,17 @@ function Transactions() {
 
   // En modification, une ligne ne change pas de famille : son onglet est imposé.
   const transfertEnModif = estTransfertArgent(editingTransaction)
-  const ongletsVisibles = (TRANSFERT_ARGENT_ACTIF && activeStore?.transfertsArgent === true) || transfertEnModif
+  const banqueEnModif = estBanque(editingTransaction)
+  // La banque, toutes les boutiques y vont : son onglet ne dépend que du profil.
+  const onglets = [
+    ['agent', 'Agent'],
+    ...((TRANSFERT_ARGENT_ACTIF && activeStore?.transfertsArgent === true) || transfertEnModif ? [['transfert', 'Western Union · Ria · MoneyGram']] : []),
+    ...(BANQUE_ACTIVE || banqueEnModif ? [['banque', 'Banque']] : []),
+  ]
+  const ongletsVisibles = onglets.length > 1
   const ongletAffiche = editingTransaction
-    ? (transfertEnModif ? 'transfert' : 'agent')
-    : (ongletsVisibles ? onglet : 'agent')
+    ? (transfertEnModif ? 'transfert' : banqueEnModif ? 'banque' : 'agent')
+    : (onglets.some(([cle]) => cle === onglet) ? onglet : 'agent')
   const ongletClass = (actif) =>
     `rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50 ${
       actif ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
@@ -265,7 +274,7 @@ function Transactions() {
       >
         {ongletsVisibles && (
           <div role="tablist" aria-label="Client de l’opération" className="mb-4 inline-flex gap-1 rounded-lg bg-brand-50 p-1">
-            {[['agent', 'Agent'], ['transfert', 'Western Union · Ria · MoneyGram']].map(([cle, libelle]) => (
+            {onglets.map(([cle, libelle]) => (
               <button
                 key={cle}
                 type="button"
@@ -283,6 +292,12 @@ function Transactions() {
         <ErrorBoundary>
           {ongletAffiche === 'transfert' ? (
             <TransfertArgentForm
+              onComplete={fermerFormulaire}
+              onCancel={fermerFormulaire}
+              annoncer={showToast}
+            />
+          ) : ongletAffiche === 'banque' ? (
+            <BanqueForm
               onComplete={fermerFormulaire}
               onCancel={fermerFormulaire}
               annoncer={showToast}

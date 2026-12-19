@@ -75,17 +75,19 @@ beforeEach(() => {
 })
 
 describe('TC-412 — les onglets', () => {
-  it('[TC-412-01] sans l’option, ou drapeau éteint : pas d’onglets, le formulaire d’agent', () => {
+  // Depuis l'onglet « Banque » (spec 2026-12-19), la rangée d'onglets est
+  // toujours là : c'est l'onglet des transferts qui disparaît sans l'option.
+  it('[TC-412-01] sans l’option, ou drapeau éteint : pas d’onglet des transferts, le formulaire d’agent', () => {
     boutique = { ...boutique, transfertsArgent: false }
     ouvrirPage()
-    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(screen.queryByRole('tab', { name: ONGLET_TRANSFERT })).toBeNull()
     expect(screen.getByTestId('formulaire-agent')).toBeInTheDocument()
   })
 
-  it('[TC-412-01b] drapeau de profil éteint : pas d’onglets même avec l’option', () => {
+  it('[TC-412-01b] drapeau de profil éteint : pas d’onglet des transferts même avec l’option', () => {
     actifProfil = false
     ouvrirPage()
-    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(screen.queryByRole('tab', { name: ONGLET_TRANSFERT })).toBeNull()
   })
 
   it('[TC-412-02] avec l’option : « Agent » d’abord, puis le formulaire du transfert, sans recherche d’agent', () => {

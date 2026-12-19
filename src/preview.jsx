@@ -52,6 +52,7 @@ import PatronTableauDeBord from './pages/admin/PatronTableauDeBord.jsx'
 import PatronJourneeBoutique from './pages/admin/PatronJourneeBoutique.jsx'
 import StatistiquesClient from './components/clients/StatistiquesClient.jsx'
 import BadgeRemboursement from './components/clients/BadgeRemboursement.jsx'
+import BanqueForm from './components/transactions/BanqueForm.jsx'
 import { CarteAConfirmer } from './components/assistant/CarteAConfirmer.jsx'
 import { preparerOperation } from './lib/ia/preparations.js'
 import PanneauAssistant from './components/assistant/PanneauAssistant.jsx'
@@ -370,6 +371,34 @@ function PosteSaisie() {
                 </div>
               </TransactionsContext.Provider>
             </ClientsContext.Provider>
+          </NetworkConfigProvider>
+        </AuthContext.Provider>
+      </ThemeProvider>
+    </MemoryRouter>
+  )
+}
+
+/**
+ * L'onglet « Banque » dans sa fenêtre (spec 2026-12-19-banque-formulaire).
+ * `?espace=banque`. Le VRAI formulaire, à comparer à la maquette validée à
+ * 1 440 et 390 px ; la rangée d'onglets au-dessus est celle de la page
+ * Transactions, inchangée.
+ */
+function PosteBanque() {
+  return (
+    <MemoryRouter>
+      <ThemeProvider>
+        <AuthContext.Provider value={{ activeStore: { id: 'store-ouaga', name: 'C2EGF OUAGA' }, userProfile: { role: 'store_admin', storeId: 'store-ouaga', name: 'Gérant OUAGA' } }}>
+          <NetworkConfigProvider>
+            <TransactionsContext.Provider
+              value={{ ajouterBanque: async () => {}, modifierBanque: async () => {}, clearEditTransaction: () => {}, editingTransaction: null }}
+            >
+              <div className="min-h-screen bg-canvas">
+                <Dialog open onClose={() => {}} title="Enregistrer une transaction" largeur="max-w-xl" spacious testId="transaction-dialog">
+                  <BanqueForm onComplete={() => {}} onCancel={() => {}} />
+                </Dialog>
+              </div>
+            </TransactionsContext.Provider>
           </NetworkConfigProvider>
         </AuthContext.Provider>
       </ThemeProvider>
@@ -844,6 +873,7 @@ createRoot(document.getElementById('preview')).render(
           : espace === 'historique' ? <PosteHistorique />
             : espace === 'gerant' ? <PosteGerant />
               : espace === 'statistiques' ? <PosteStatistiques />
-                : <Preview />}
+                : espace === 'banque' ? <PosteBanque />
+                  : <Preview />}
   </StrictMode>,
 )
