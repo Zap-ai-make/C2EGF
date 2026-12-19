@@ -13,6 +13,7 @@ import {
   SAISIE,
   SIM,
   TRANSFERT_ARGENT,
+  BANQUE,
 } from '../services/fileEnvoi.js'
 import { getClientName } from '../utils/helpers.js'
 
@@ -54,6 +55,19 @@ function decrireTransfert({ commande = {}, avant = {} }) {
   return 'Opération inconnue'
 }
 
+/** Les quatre commandes de la banque. `avant` dit la nature de la ligne visée. */
+function decrireBanque({ commande = {}, avant = {} }) {
+  const nature = (operation) => (operation === 'retrait' ? 'Retrait en banque' : 'Dépôt en banque')
+  if (commande.action === 'addBankOperation') {
+    const transaction = commande.transaction ?? {}
+    return `${nature(transaction.operation)} de ${fcfa(transaction.montant)}`
+  }
+  if (commande.action === 'settleBankOperation') return `Encaissement en banque de ${fcfa(commande.amount)}`
+  if (commande.action === 'updateBankOperation') return `Correction : ${nature(avant.operation)} de ${fcfa({ ...avant, ...commande.updates }.montant)}`
+  if (commande.action === 'trashBankOperation') return `Annulation : ${nature(avant.operation)} de ${fcfa(avant.montant)}`
+  return 'Opération inconnue'
+}
+
 const fcfa = (montant) => `${(Number(montant) || 0).toLocaleString('fr-FR')} FCFA`
 
 /** Une opération de la file, dans les mots de la caissière. */
@@ -86,6 +100,7 @@ export function decrireOperation({ type, charge = {} }) {
   }
   if (type === REMB_SIEGE) return decrireRembSiege(charge)
   if (type === TRANSFERT_ARGENT) return decrireTransfert(charge)
+  if (type === BANQUE) return decrireBanque(charge)
   if (type === SIM) return decrireSim(charge)
   return 'Opération inconnue'
 }

@@ -27,6 +27,7 @@ import {
   REMBOURSEMENT,
   REMB_SIEGE,
   TRANSFERT_ARGENT,
+  BANQUE,
   RETOUR,
   SAISIE,
   SIM,
@@ -52,7 +53,7 @@ export async function executerEnvoi({ id, type, charge, creeLe }, maintenant = D
   if (type === SAISIE) {
     return runStoreTransactionCommand({ action: 'add', transaction: charge.transaction, ...reconnue })
   }
-  if (type === RAVITAILLEMENT || type === RETOUR || type === REMB_SIEGE || type === TRANSFERT_ARGENT) {
+  if (type === RAVITAILLEMENT || type === RETOUR || type === REMB_SIEGE || type === TRANSFERT_ARGENT || type === BANQUE) {
     return runStoreTransactionCommand({ ...charge.commande, ...reconnue })
   }
   if (type === MODIFICATION) {

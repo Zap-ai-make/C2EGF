@@ -19,11 +19,13 @@ import {
   REMBOURSEMENT,
   REMB_SIEGE,
   TRANSFERT_ARGENT,
+  BANQUE,
   SAISIE,
 } from '../services/fileEnvoi.js'
 import { runStoreTransactionCommand } from '../services/storeTransactionCommandService.js'
 import { estRembSiege } from '../utils/rembSiege.js'
 import { estTransfertArgent, resumeTransfert } from '../utils/transfertArgent.js'
+import { estBanque, resumeBanque } from '../utils/banque.js'
 import { NETWORK_OPTIONS } from '../utils/constants.js'
 import { appliquerFile, resumeLigne } from '../utils/envoisEnAttente.js'
 import {
@@ -599,6 +601,52 @@ export const TransactionsProvider = ({ children }) => {
     [envoyerTransfertArgent],
   )
 
+  /**
+   * Les opérations avec la banque : leurs quatre commandes partent par la file
+   * sous un seul type, comme les transferts. `avant` (ce que la ligne a laissé
+   * dans les soldes) accompagne tout geste sur une ligne : la réserve qui
+   * arrive dépend de sa nature.
+   *
+   * @returns {Promise<{ statut: string }>} « en_attente » ou « envoyee »
+   */
+  const envoyerBanque = useCallback(async (commande, { avant, id } = {}) => {
+    try {
+      setError(null)
+      if (!parLaFile) {
+        await runStoreTransactionCommand(commande)
+        return { statut: ENVOYEE }
+      }
+      const charge = { commande, reseau: NETWORK_OPTIONS[0], ...(avant ? { avant } : {}) }
+      return await (id ? soumettre(BANQUE, charge, { id }) : soumettre(BANQUE, charge))
+    } catch (error) {
+      console.error('Erreur lors de l’opération en banque:', error)
+      setError(error.message)
+      throw error
+    }
+  }, [parLaFile, soumettre])
+
+  /** `statut` : « Non Terminées » ou « Validée », les deux boutons de l'onglet. */
+  const ajouterBanque = useCallback(
+    (transaction, statut) => envoyerBanque({ action: 'addBankOperation', transaction, statut }),
+    [envoyerBanque],
+  )
+
+  const encaisserBanque = useCallback(
+    (draftId, montant) => envoyerBanque(
+      { action: 'settleBankOperation', draftId, amount: montant },
+      { avant: resumeBanque(ligneEnAttente(draftId)) },
+    ),
+    [envoyerBanque],
+  )
+
+  const modifierBanque = useCallback(
+    (draftId, updates) => envoyerBanque(
+      { action: 'updateBankOperation', draftId, updates },
+      { avant: resumeBanque(ligneEnAttente(draftId)) },
+    ),
+    [envoyerBanque],
+  )
+
   const modifierRembSiege = useCallback((draftId, updates) => {
     const ligne = lignesAfficheesRef.current.nonTerminees.find((t) => t.id === draftId)
     return envoyerRembSiege(
@@ -708,6 +756,9 @@ export const TransactionsProvider = ({ children }) => {
       else if (operation.type === TRANSFERT_ARGENT && operation.charge.commande?.action === 'trashMoneyTransfer' && operation.charge.commande.historyId) {
         marquerAnnulee(operation.charge.commande.historyId)
       }
+      else if (operation.type === BANQUE && operation.charge.commande?.action === 'trashBankOperation' && operation.charge.commande.historyId) {
+        marquerAnnulee(operation.charge.commande.historyId)
+      }
     })
   }, [apresEnvoi, remplacerCorrigee, marquerAnnulee])
 
@@ -748,6 +799,13 @@ export const TransactionsProvider = ({ children }) => {
         if (!brouillon && !parLaFile) marquerAnnulee(id)
         return issue
       }
+      // Une opération en banque de même, par `trashBankOperation` (TC-543).
+      if (estBanque(visee)) {
+        const commande = { action: 'trashBankOperation', ...(brouillon ? { draftId: id } : { historyId: id }) }
+        const issue = await envoyerBanque(commande, { avant: resumeBanque(visee), id: `${BANQUE}-annulation-${id}` })
+        if (!brouillon && !parLaFile) marquerAnnulee(id)
+        return issue
+      }
       const annuler = (cible, ligne) => soumettre(
         ANNULATION,
         { cible, cibleId: id, avant: resumeLigne(ligne) },
@@ -779,7 +837,7 @@ export const TransactionsProvider = ({ children }) => {
       setError(error.message)
       throw error
     }
-  }, [parLaFile, soumettre, marquerAnnulee, envoyerRembSiege, envoyerTransfertArgent])
+  }, [parLaFile, soumettre, marquerAnnulee, envoyerRembSiege, envoyerTransfertArgent, envoyerBanque])
 
   /**
    * Ouvre le formulaire sur une transaction validée, pour correction.
@@ -872,6 +930,10 @@ export const TransactionsProvider = ({ children }) => {
     if (estTransfertArgent(transaction) && (Number(transaction.montantTraite) || 0) > 0) {
       return { ...actions, modifier: false }
     }
+    // Et pour une opération en banque déjà encaissée en partie.
+    if (estBanque(transaction) && (Number(transaction.montantTraite) || 0) > 0) {
+      return { ...actions, modifier: false }
+    }
     return actions
   }, [])
 
@@ -900,6 +962,9 @@ export const TransactionsProvider = ({ children }) => {
     ajouterTransfertArgent,
     traiterTransfertArgent,
     modifierTransfertArgent,
+    ajouterBanque,
+    encaisserBanque,
+    modifierBanque,
     validateTransaction,
     addPaymentTranche,
     addRefundTranche,

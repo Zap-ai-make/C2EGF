@@ -47,6 +47,9 @@ export const REMB_SIEGE = 'remb_siege'
 // Les transferts d'argent : leurs quatre commandes (saisie, tranche, modification,
 // annulation) partent de même par ce seul type, la commande portée telle quelle.
 export const TRANSFERT_ARGENT = 'transfert_argent'
+// Les opérations avec la banque : leurs quatre commandes (saisie, encaissement,
+// modification, annulation) partent de même par ce seul type.
+export const BANQUE = 'banque'
 // Les SIM d'une fiche : ajouter, modifier, retirer partent par ce seul type vers
 // `commandeSim`, la commande portée telle quelle (spec 2026-12-04).
 export const SIM = 'sim'

@@ -36,6 +36,7 @@ import {
   SAISIE,
   SIM,
   TRANSFERT_ARGENT,
+  BANQUE,
 } from '../services/fileEnvoi.js'
 import { appliquerGeste, deplacerSim } from './simsFiche.js'
 import {
@@ -53,6 +54,7 @@ import {
 import { TYPE_RAVITAILLEMENT, TYPE_RETOUR } from './ravitaillement.js'
 import { TYPE_REMB_SIEGE, effetRembSiegeSurLesSoldes } from './rembSiege.js'
 import { TYPE_TRANSFERT_ARGENT, effetTransfertSurLesSoldes, sansCodeDeRetrait } from './transfertArgent.js'
+import { TYPE_BANQUE, effetBanqueSurLesSoldes } from './banque.js'
 
 const FUSEAU = 'Africa/Ouagadougou'
 const { PENDING, VALIDATED, DELETED } = FIRESTORE_CONFIG.STATUS
@@ -303,6 +305,9 @@ const EFFETS_SUR_LES_LIGNES = {
   [TRANSFERT_ARGENT](op, nonTerminees, historique) {
     EFFETS_TRANSFERT_ARGENT[op.charge?.commande?.action]?.(op, nonTerminees, historique)
   },
+  [BANQUE](op, nonTerminees, historique) {
+    EFFETS_BANQUE[op.charge?.commande?.action]?.(op, nonTerminees, historique)
+  },
 }
 
 // Ce qu'une modification de remboursement au siège peut changer : la liste
@@ -452,8 +457,81 @@ const EFFETS_TRANSFERT_ARGENT = {
   },
 }
 
+/**
+ * Ce que chaque commande de la banque fait aux deux listes, sous la forme que
+ * le serveur leur donnera. Même schéma que les transferts ; une saisie validée
+ * d'un coup va droit dans l'historique.
+ */
+const EFFETS_BANQUE = {
+  addBankOperation(op, nonTerminees, historique) {
+    if (nonTerminees.has(op.id) || historique.has(op.id)) return
+    const { transaction = {}, statut } = op.charge.commande
+    const valide = statut === VALIDATED
+    const ligne = {
+      operation: transaction.operation,
+      montant: transaction.montant,
+      id: op.id,
+      type: TYPE_BANQUE,
+      reseau: op.charge.reseau,
+      statut: valide ? VALIDATED : PENDING,
+      montantTraite: valide ? transaction.montant : 0,
+      resteATraiter: valide ? 0 : transaction.montant,
+      tranches: [],
+      date: jourFr(op.creeLe),
+      createdAt: Timestamp.fromMillis(op.creeLe),
+      envoi: etatEnvoi(op),
+    }
+    if (valide) historique.set(op.id, { ...ligne, validatedAt: Timestamp.fromMillis(op.creeLe) })
+    else nonTerminees.set(op.id, ligne)
+  },
+  settleBankOperation(op, nonTerminees, historique) {
+    if (op.etat !== EN_ATTENTE) return
+    const { draftId, amount } = op.charge.commande
+    const ligne = nonTerminees.get(draftId)
+    if (!ligne || (ligne.tranches ?? []).some((t) => t.id === op.id)) return
+    const montant = Number(amount) || 0
+    const reste = Math.max(0, (Number(ligne.resteATraiter) || 0) - montant)
+    const traitee = marquee({
+      ...ligne,
+      montantTraite: (Number(ligne.montantTraite) || 0) + montant,
+      resteATraiter: reste,
+      tranches: [...(ligne.tranches ?? []), { id: op.id, montant }],
+    }, op)
+    if (reste > 0) {
+      nonTerminees.set(draftId, traitee)
+      return
+    }
+    nonTerminees.delete(draftId)
+    historique.set(draftId, { ...traitee, statut: VALIDATED, validatedAt: Timestamp.fromMillis(op.creeLe) })
+  },
+  updateBankOperation(op, nonTerminees) {
+    if (op.etat !== EN_ATTENTE) return
+    const { draftId, updates = {} } = op.charge.commande
+    const ligne = nonTerminees.get(draftId)
+    if (!ligne || ligne.derniereCommande === op.id) return
+    // Le montant seulement : la nature ne change pas, comme au serveur.
+    const montant = Number(updates.montant ?? ligne.montant) || 0
+    nonTerminees.set(draftId, marquee({ ...ligne, montant, resteATraiter: montant }, op))
+  },
+  trashBankOperation(op, nonTerminees, historique) {
+    if (op.etat !== EN_ATTENTE) return
+    const { draftId, historyId } = op.charge.commande
+    const deletedAt = new Date(op.creeLe)
+    if (draftId) {
+      const ligne = nonTerminees.get(draftId)
+      if (!ligne || historique.has(op.id)) return
+      nonTerminees.delete(draftId)
+      historique.set(op.id, marquee({ ...ligne, id: op.id, statut: DELETED, origin: 'draft', deletedAt }, op))
+      return
+    }
+    const ligne = historique.get(historyId)
+    if (!ligne || ligne.deletedAt) return
+    historique.set(historyId, marquee({ ...ligne, statut: DELETED, origin: 'history', deletedAt }, op))
+  },
+}
+
 /** Refusées, elles se lisent encore sur leur ligne, avec leur raison. */
-const VISIBLES_REFUSEES = [SAISIE, REGLEMENT, REMBOURSEMENT, REMB_SIEGE, TRANSFERT_ARGENT]
+const VISIBLES_REFUSEES = [SAISIE, REGLEMENT, REMBOURSEMENT, REMB_SIEGE, TRANSFERT_ARGENT, BANQUE]
 
 /**
  * Les lignes du serveur, après tout ce qui attend le réseau.
@@ -578,6 +656,8 @@ function effetSurLesSoldes(soldes, op, brouillons) {
       return effetRembSiegeSurLesSoldes(soldes, charge.reseau, charge.commande, charge.avant ?? null)
     case TRANSFERT_ARGENT:
       return effetTransfertSurLesSoldes(soldes, charge.reseau, charge.commande, charge.avant ?? null)
+    case BANQUE:
+      return effetBanqueSurLesSoldes(soldes, charge.reseau, charge.commande, charge.avant ?? null)
     default:
       return null
   }
