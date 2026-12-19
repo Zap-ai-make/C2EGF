@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { totauxReseau } from '../../services/chiffreAffairesService.js'
-import { businessDateKey, millisecondsUntilNextBusinessDay } from '../../utils/businessDate.js'
+import { businessDateKey } from '../../utils/businessDate.js'
 import { derniersMois } from '../../utils/derniersMois.js'
+import { libelleDePeriode, usePeriodeReseau } from '../../hooks/usePeriodeReseau.js'
 import BarrePartagee from '../tableauDeBord/BarrePartagee.jsx'
 import { Moitie } from '../tableauDeBord/Journee.jsx'
 import { formatFrancs } from '../tableauDeBord/format.js'
@@ -15,15 +16,17 @@ import { formatFrancs } from '../tableauDeBord/format.js'
  *   « Chiffre indisponible » (une agrégation a échoué), « Total incomplet »
  *   (une réponse illisible), « Hors connexion » : afficher 0 F à leur place
  *   ferait lire au gérant que son réseau n'a pas travaillé.
- * ⚠ « AUJOURD'HUI » SUIT LA JOURNÉE D'EXPLOITATION, comme la carte qu'elle
- *   remplace (`PatronBoutiques`, ronde de correction I3) : l'écran resté
- *   ouvert à minuit passe au jour suivant ; un mois choisi n'est pas touché.
+ * ⚠ LA PÉRIODE EST CELLE DE LA PAGE (`periode`, `onPeriode`) : elle pilote aussi
+ *   la carte des boutiques (spec 2026-12-19-tableau-reseau). Sans elles, la carte
+ *   garde la sienne. Le passage de minuit vit dans `usePeriodeReseau`.
  */
 const enLigne = () => typeof navigator === 'undefined' || navigator.onLine !== false
 
-function TotauxReseau() {
+function TotauxReseau({ periode: periodeDeLaPage, onPeriode } = {}) {
   const mois = useMemo(() => derniersMois(), [])
-  const [periode, setPeriode] = useState(() => ({ type: 'jour', cle: businessDateKey() }))
+  const [periodePropre, setPeriodePropre] = usePeriodeReseau()
+  const periode = periodeDeLaPage ?? periodePropre
+  const setPeriode = onPeriode ?? setPeriodePropre
   const [totaux, setTotaux] = useState(null)
   const [horsLigne, setHorsLigne] = useState(() => !enLigne())
   const [essai, setEssai] = useState(0)
@@ -39,15 +42,6 @@ function TotauxReseau() {
   }, [])
 
   useEffect(() => {
-    const planifier = () => setTimeout(() => {
-      setPeriode((p) => (p.type === 'jour' ? { type: 'jour', cle: businessDateKey() } : p))
-      idTimeout = planifier()
-    }, millisecondsUntilNextBusinessDay(new Date()) + 25)
-    let idTimeout = planifier()
-    return () => clearTimeout(idTimeout)
-  }, [])
-
-  useEffect(() => {
     if (horsLigne) return undefined
     let vivant = true
     setTotaux(null)
@@ -57,9 +51,7 @@ function TotauxReseau() {
     return () => { vivant = false }
   }, [periode, horsLigne, essai])
 
-  const libellePeriode = periode.type === 'jour'
-    ? "Aujourd'hui"
-    : (mois.find((m) => m.cle === periode.cle)?.label ?? periode.cle)
+  const libellePeriode = libelleDePeriode(periode, mois)
 
   let corps
   if (horsLigne) {

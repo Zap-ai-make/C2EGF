@@ -1,0 +1,229 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ChevronRight, RefreshCw } from 'lucide-react'
+import { chiffresReseau } from '../../services/tableauReseauService.js'
+import { classerBoutiques, detailPassages, resumerReseau } from '../../utils/tableauReseau.js'
+import { ecrireMemoire, lireMemoire } from '../../utils/memoireTableauReseau.js'
+import { businessDateKey, businessTimeParts } from '../../utils/businessDate.js'
+import { dureeLisible } from '../../utils/dureeLisible.js'
+import { BANQUE_ACTIVE } from '../../utils/banque.js'
+import BadgeRemboursement from '../clients/BadgeRemboursement.jsx'
+
+/**
+ * La carte « Boutiques » du tableau de bord du patron : pour chaque boutique et
+ * pour tout le réseau, la moyenne des paiements de retrait et les passages à la
+ * banque, sur la période de la page (spec 2026-12-19-tableau-reseau ; maquette
+ * validée au format téléphone). Chaque boutique ouvre toujours sa journée.
+ *
+ * ⚠ AUCUN ÉTAT NE RESSEMBLE À UN ZÉRO. « … » pendant la lecture,
+ *   « Indisponible » quand elle a échoué, « Incomplet » pour le réseau qui en
+ *   dépend : « 0 » et « — » sont réservés aux vraies valeurs.
+ * ⚠ LE QUOTA : une période déjà lue vient de la mémoire du téléphone, seules les
+ *   boutiques qui y manquent sont lues ; « Actualiser » relit tout.
+ * ⚠ UNE RÉPONSE EN RETARD D'UNE AUTRE PÉRIODE est ignorée : elle n'écrit jamais
+ *   dans les lignes de la période affichée.
+ */
+const enLigne = () => typeof navigator === 'undefined' || navigator.onLine !== false
+const sansAccent = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+
+const heureDe = (instant) => {
+  const { hour, minute } = businessTimeParts(new Date(instant))
+  return `${hour} h ${String(minute).padStart(2, '0')}`
+}
+
+const COLONNES = 'grid grid-cols-[minmax(0,1fr)_9rem] items-start gap-3'
+const CHIFFRE = 'font-extrabold tabular-nums text-ink'
+
+function Paiement({ chiffres, grand = false }) {
+  const taille = grand ? 'text-xl' : 'text-lg'
+  if (chiffres.paiement.moyenneMs === null) return <span className={`${taille} font-extrabold text-ink-muted`}>—</span>
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <span className={`${taille} ${CHIFFRE}`}>{dureeLisible(chiffres.paiement.moyenneMs)}</span>
+      <BadgeRemboursement badge={chiffres.paiement.badge} />
+    </span>
+  )
+}
+
+function Banque({ banque, grand = false }) {
+  const taille = grand ? 'text-xl' : 'text-lg'
+  return (
+    <span className="flex flex-col items-end text-right">
+      <span className={`${taille} font-extrabold tabular-nums ${banque.passages ? 'text-ink' : 'text-ink-muted'}`}>{banque.passages}</span>
+      {banque.passages > 0 && <span className="text-xs text-ink-muted">{detailPassages(banque.depots, banque.retraits)}</span>}
+    </span>
+  )
+}
+
+/** Les deux colonnes d'une ligne, selon son état. */
+function Chiffres({ chiffres, banque, grand = false, illisible = 'Indisponible' }) {
+  // Des `span` seulement : la ligne d'une boutique vit dans un lien.
+  if (chiffres === undefined || chiffres === 'lecture') {
+    return (
+      <span className={COLONNES}>
+        <span className="text-lg font-extrabold text-ink-muted">…</span>
+        {banque && <span className="text-right text-lg font-extrabold text-ink-muted">…</span>}
+      </span>
+    )
+  }
+  if (!chiffres.ok) return <span className="block text-sm font-semibold text-ink-muted">{illisible}</span>
+  return (
+    <span className={COLONNES}>
+      <Paiement chiffres={chiffres} grand={grand} />
+      {banque && chiffres.banque && <Banque banque={chiffres.banque} grand={grand} />}
+    </span>
+  )
+}
+
+function BoutiquesReseau({ boutiques, filtre = '', periode, libellePeriode }) {
+  const banque = BANQUE_ACTIVE
+  const [tri, setTri] = useState('nom')
+  const [horsLigne, setHorsLigne] = useState(() => !enLigne())
+  const [lecture, setLecture] = useState(() => ({ cle: null, luLe: null, chiffres: {} }))
+  const [essai, setEssai] = useState(0)
+  const toutRelire = useRef(false)
+  const ids = useMemo(() => boutiques.map((b) => b.id), [boutiques])
+  const cleIds = ids.join('|')
+
+  useEffect(() => {
+    const suivre = () => setHorsLigne(!enLigne())
+    window.addEventListener('online', suivre)
+    window.addEventListener('offline', suivre)
+    return () => {
+      window.removeEventListener('online', suivre)
+      window.removeEventListener('offline', suivre)
+    }
+  }, [])
+
+  useEffect(() => {
+    let vivant = true
+    const forcer = toutRelire.current
+    toutRelire.current = false
+    const memoire = forcer ? null : lireMemoire(periode.cle)
+    const connus = memoire?.chiffres ?? {}
+    setLecture({ cle: periode.cle, luLe: memoire?.luLe ?? null, chiffres: connus })
+    const aLire = ids.filter((id) => !connus[id])
+    if (horsLigne || aLire.length === 0) return () => { vivant = false }
+
+    const lus = { ...connus }
+    chiffresReseau(aLire, periode, {
+      banque,
+      surBoutique: (id, chiffres) => {
+        if (!vivant) return
+        lus[id] = chiffres
+        setLecture((avant) => (avant.cle === periode.cle ? { ...avant, chiffres: { ...avant.chiffres, [id]: chiffres } } : avant))
+      },
+    }).then(() => {
+      if (!vivant) return
+      const luLe = forcer || !memoire ? Date.now() : memoire.luLe
+      setLecture((avant) => (avant.cle === periode.cle ? { ...avant, luLe } : avant))
+      ecrireMemoire(periode.cle, { luLe, chiffres: lus }, businessDateKey())
+    }, () => {})
+    return () => { vivant = false }
+    // `periode` est désignée par sa clé et son type ; `ids` par `cleIds`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [periode.type, periode.cle, cleIds, horsLigne, essai, banque])
+
+  const actuelle = lecture.cle === periode.cle ? lecture : { luLe: null, chiffres: {} }
+  const sansRien = horsLigne && Object.keys(actuelle.chiffres).length === 0
+  const triEffectif = !banque && tri === 'banque' ? 'nom' : tri
+
+  const lignes = useMemo(() => {
+    const motif = sansAccent(filtre.trim())
+    const visibles = boutiques
+      .filter((b) => sansAccent(b.nom).includes(motif))
+      .map((b) => ({ ...b, chiffres: actuelle.chiffres[b.id] ?? null }))
+    return classerBoutiques(visibles, triEffectif)
+  }, [boutiques, filtre, actuelle.chiffres, triEffectif])
+
+  const resume = resumerReseau(ids.map((id) => actuelle.chiffres[id] ?? null), { banque })
+  // Entier, en lecture, ou incomplet — jamais une moyenne de quelques boutiques.
+  let chiffresDuReseau = 'lecture'
+  if (resume.paiement === null) chiffresDuReseau = { ok: false }
+  else if (resume.complet) chiffresDuReseau = { ok: true, paiement: resume.paiement, banque: resume.banque }
+
+  const choix = [['nom', 'Nom'], ['paiement', 'Paiement'], ...(banque ? [['banque', 'Banque']] : [])]
+  const enTete = actuelle.luLe ? `${libellePeriode} · à ${heureDe(actuelle.luLe)}` : libellePeriode
+
+  return (
+    <section aria-label="Boutiques du réseau" className="overflow-hidden rounded-xl border border-line bg-surface">
+      <div className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-2.5">
+        <div className="min-w-0">
+          <h3 className="text-base font-extrabold text-ink">Boutiques</h3>
+          <p className="text-xs text-ink-muted">{enTete}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => { toutRelire.current = true; setEssai((n) => n + 1) }}
+          disabled={horsLigne}
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-brand-500 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-brand-400"
+        >
+          <RefreshCw aria-hidden="true" className="h-4 w-4" />
+          Actualiser
+        </button>
+      </div>
+
+      <div role="group" aria-label="Classer les boutiques" className="flex flex-wrap items-center gap-1.5 px-4 pb-3">
+        <span className="mr-0.5 text-[13px] text-ink-muted">Classer</span>
+        {choix.map(([cle, libelle]) => (
+          <button
+            key={cle}
+            type="button"
+            data-testid={`classer-${cle}`}
+            aria-pressed={triEffectif === cle}
+            onClick={() => setTri(cle)}
+            className={`min-h-10 rounded-lg border px-3 text-[13px] font-bold focus-visible:outline-2 focus-visible:outline-brand-400 ${
+              triEffectif === cle ? 'border-brand-500 bg-brand-500 text-white' : 'border-line bg-surface text-ink'
+            }`}
+          >
+            {libelle}
+          </button>
+        ))}
+      </div>
+
+      {sansRien ? (
+        <p className="border-t border-line px-4 py-3 text-sm text-ink-muted">Hors connexion : les chiffres reviendront avec le réseau.</p>
+      ) : (
+        <>
+          <div className={`${COLONNES} bg-brand-100 px-4 py-2 text-xs font-bold leading-snug text-ink-muted`}>
+            <span>Moyenne des paiements de retrait</span>
+            {banque && <span data-testid="entete-banque" className="text-right">Banque</span>}
+          </div>
+          <div data-testid="ligne-reseau" className="border-b border-line bg-brand-50 px-4 py-3">
+            <p className="text-[13px] font-extrabold uppercase text-brand-500">Tout le réseau</p>
+            <div className="mt-1">
+              <Chiffres chiffres={chiffresDuReseau} banque={banque} grand illisible="Incomplet" />
+            </div>
+          </div>
+        </>
+      )}
+
+      {lignes.length === 0 ? (
+        <p className="px-4 py-6 text-sm text-ink-muted">{`« ${filtre} » ne correspond à aucune boutique.`}</p>
+      ) : (
+        <ul>
+          {lignes.map((b) => (
+            <li key={b.id} className="border-t border-line first:border-t-0">
+              <Link
+                to={`/admin/tableau-de-bord/${b.id}`}
+                className="block px-4 py-3 hover:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-400"
+              >
+                <span className="flex items-center justify-between gap-2">
+                  <span className="truncate text-sm font-bold text-ink">{b.nom}</span>
+                  <ChevronRight aria-hidden="true" className="h-4 w-4 flex-none text-ink-muted" />
+                </span>
+                {!sansRien && (
+                  <span className="mt-1 block">
+                    <Chiffres chiffres={b.chiffres ?? (horsLigne ? { ok: false } : 'lecture')} banque={banque} />
+                  </span>
+                )}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+export default BoutiquesReseau

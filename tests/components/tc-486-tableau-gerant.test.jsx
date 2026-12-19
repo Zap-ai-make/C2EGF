@@ -14,6 +14,8 @@ import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 vi.mock('../../src/services/chiffreAffairesService.js', () => ({ totauxReseau: vi.fn() }))
 vi.mock('../../src/services/journeeBoutiqueService.js', () => ({ lireJourneeBoutique: vi.fn() }))
 vi.mock('../../src/services/boutiquesActives.js', () => ({ lireBoutiquesActives: vi.fn() }))
+// La carte des boutiques (TC-554) lit ses chiffres à part : ici, ils restent en lecture.
+vi.mock('../../src/services/tableauReseauService.js', () => ({ chiffresReseau: vi.fn(() => new Promise(() => {})) }))
 
 import { totauxReseau } from '../../src/services/chiffreAffairesService.js'
 import { lireJourneeBoutique } from '../../src/services/journeeBoutiqueService.js'
@@ -53,6 +55,7 @@ const BOUTIQUES = [
 ]
 
 beforeEach(() => {
+  localStorage.clear()
   lireBoutiquesActives.mockResolvedValue(BOUTIQUES)
   totauxReseau.mockResolvedValue(TOTAUX)
   lireJourneeBoutique.mockResolvedValue({ nonTerminees: [], historique: [] })
