@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { LIBELLES_BADGE, LIBELLES_MODE, ORDRE_BADGES } from '../../src/utils/badgeRemboursement.js'
+import { BORNES_BADGE_MS, LIBELLES_BADGE, LIBELLES_MODE, ORDRE_BADGES, badgeDeMoyenne } from '../../src/utils/badgeRemboursement.js'
 import { dureeLisible } from '../../src/utils/dureeLisible.js'
-import { TRANCHES } from '../../functions/src/clients/statsClient.js'
+import { BORNES_MS, TRANCHES } from '../../functions/src/clients/statsClient.js'
 
 /**
  * TC-537 — les libellés des badges et les durées lisibles
@@ -15,6 +15,18 @@ describe('TC-537 — badges', () => {
       tresBon: 'Très bon', bon: 'Bon', moyen: 'Moyen', mauvais: 'Mauvais', tresMauvais: 'Très mauvais',
     })
     expect(LIBELLES_MODE).toEqual({ Cash: 'Espèces', 'Orange Money': 'Orange Money' })
+  })
+
+  it('[TC-537-04] les bornes du badge côté écran sont celles du serveur', () => {
+    // Le tableau réseau calcule la moyenne d'une boutique dans le navigateur
+    // (spec 2026-12-19-tableau-reseau) : il lui faut les bornes, à l'identique.
+    expect(BORNES_BADGE_MS).toEqual(BORNES_MS)
+    expect(badgeDeMoyenne(1_800_000)).toBe('tresBon')
+    expect(badgeDeMoyenne(1_800_001)).toBe('bon')
+    expect(badgeDeMoyenne(14_400_000)).toBe('mauvais')
+    expect(badgeDeMoyenne(14_400_001)).toBe('tresMauvais')
+    expect(badgeDeMoyenne(null)).toBeNull()
+    expect(badgeDeMoyenne(Number.NaN)).toBeNull()
   })
 })
 
