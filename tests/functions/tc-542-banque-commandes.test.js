@@ -196,19 +196,28 @@ describe('TC-542 — encaisser, modifier, annuler', () => {
 
 // Les trois scénarios de la relecture finale (M-7), repris de son banc jetable.
 describe('TC-542 — deux postes, et la file rejouée', () => {
+  // ⚠ L'ÉMULATEUR FERME PARFOIS L'UNE DES DEUX TRANSACTIONS sous contention
+  //   (« Transaction is invalid or closed », voir IDEM-08 dans tc-351) au lieu
+  //   de la rejouer : vu en suite complète, jamais seul. Ce n'est pas un refus
+  //   métier, la file la renverra. Ce que ce test fige : jamais les deux
+  //   tranches, et au renvoi l'une est « déjà faite », l'autre refusée.
   it('[TC-542-15] deux tranches VRAIMENT simultanées qui dépassent ensemble le reste : une seule passe', async () => {
     const { id } = await ajouter('depot', 500_000)
     const issues = await Promise.allSettled([
       encaisser(id, 300_000, { commandeId: 'poste-1' }),
       encaisser(id, 300_000, { commandeId: 'poste-2' }),
     ])
-    expect(issues.filter((i) => i.status === 'fulfilled')).toHaveLength(1)
-    const refusees = issues.filter((i) => i.status === 'rejected')
-    expect(refusees).toHaveLength(1)
-    expect(refusees[0].reason.message).toMatch(/Montant supérieur au reste/)
+    expect(issues.filter((i) => i.status === 'fulfilled').length).toBeLessThanOrEqual(1)
+    for (const i of issues.filter((x) => x.status === 'rejected')) {
+      expect(i.reason.message).toMatch(/Montant supérieur au reste|Transaction is invalid or closed/)
+    }
+    // Les deux renvois, comme le ferait la file de chaque poste.
+    const renvois = []
+    for (const commandeId of ['poste-1', 'poste-2']) renvois.push(await encaisser(id, 300_000, { commandeId }).catch((e) => e))
+    expect(renvois.filter((r) => r instanceof Error).map((e) => e.message)).toEqual([expect.stringMatching(/Montant supérieur au reste/)])
     expect(await soldes()).toEqual({ stock: 600_000, liquidite: 750_000 })
     expect((await lire('drafts', id)).data()).toMatchObject({ montantTraite: 300_000, resteATraiter: 200_000 })
-  })
+  }, 40000)
 
   it('[TC-542-16] saisie puis annulation hors connexion, chacune rejouée : les soldes reviennent une fois', async () => {
     // La file nomme la ligne par son commandeId, et l'annulation par `banque-annulation-<id>`.
