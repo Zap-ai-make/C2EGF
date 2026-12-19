@@ -193,3 +193,44 @@ describe('TC-542 — encaisser, modifier, annuler', () => {
     expect(await soldes()).toEqual({ stock: 100_000, liquidite: 1_250_000 })
   })
 })
+
+// Les trois scénarios de la relecture finale (M-7), repris de son banc jetable.
+describe('TC-542 — deux postes, et la file rejouée', () => {
+  it('[TC-542-15] deux tranches VRAIMENT simultanées qui dépassent ensemble le reste : une seule passe', async () => {
+    const { id } = await ajouter('depot', 500_000)
+    const issues = await Promise.allSettled([
+      encaisser(id, 300_000, { commandeId: 'poste-1' }),
+      encaisser(id, 300_000, { commandeId: 'poste-2' }),
+    ])
+    expect(issues.filter((i) => i.status === 'fulfilled')).toHaveLength(1)
+    const refusees = issues.filter((i) => i.status === 'rejected')
+    expect(refusees).toHaveLength(1)
+    expect(refusees[0].reason.message).toMatch(/Montant supérieur au reste/)
+    expect(await soldes()).toEqual({ stock: 600_000, liquidite: 750_000 })
+    expect((await lire('drafts', id)).data()).toMatchObject({ montantTraite: 300_000, resteATraiter: 200_000 })
+  })
+
+  it('[TC-542-16] saisie puis annulation hors connexion, chacune rejouée : les soldes reviennent une fois', async () => {
+    // La file nomme la ligne par son commandeId, et l'annulation par `banque-annulation-<id>`.
+    const saisie = { action: 'addBankOperation', transaction: { operation: 'depot', montant: 500_000 }, statut: 'Non Terminées', commandeId: 'op-1', ageMs: 20_000 }
+    const annulation = { action: 'trashBankOperation', draftId: 'op-1', commandeId: 'banque-annulation-op-1', ageMs: 20_000 }
+    await call(saisie)
+    expect(await call(saisie)).toMatchObject({ idempotent: true })
+    await call(annulation)
+    // L'annulation rejouée est reconnue par history/{commandeId}, la saisie rejouée en retard aussi.
+    expect(await call(annulation)).toMatchObject({ idempotent: true })
+    expect(await call(saisie)).toMatchObject({ idempotent: true })
+    expect(await soldes()).toEqual({ stock: 300_000, liquidite: 1_250_000 })
+    expect((await lire('drafts', 'op-1')).exists).toBe(false)
+    expect((await lire('history', 'banque-annulation-op-1')).data()).toMatchObject({ statut: 'Supprimée', type: 'Banque', origin: 'draft' })
+  })
+
+  it('[TC-542-17] validée hors connexion, annulée, puis la saisie rejouée en retard : rien ne revient', async () => {
+    const saisie = { action: 'addBankOperation', transaction: { operation: 'retrait', montant: 200_000 }, statut: 'Validée', commandeId: 'op-2', ageMs: 20_000 }
+    await call(saisie)
+    await call({ action: 'trashBankOperation', historyId: 'op-2', commandeId: 'banque-annulation-op-2' })
+    expect(await call(saisie)).toMatchObject({ idempotent: true, historyId: 'op-2' })
+    expect(await soldes()).toEqual({ stock: 300_000, liquidite: 1_250_000 })
+    expect((await lire('history', 'op-2')).data().statut).toBe('Supprimée')
+  })
+})
