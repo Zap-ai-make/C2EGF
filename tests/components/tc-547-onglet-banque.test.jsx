@@ -82,6 +82,11 @@ describe('TC-547 — les onglets', () => {
     boutique = { ...boutique, transfertsArgent: true }
     ouvrirPage()
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Agent', 'Western Union · Ria · MoneyGram', 'Banque'])
+    // À 390 px le libellé des transferts passe sur deux lignes : chaque « · »
+    // reste collé au mot qui le précède, jamais en tête de ligne.
+    const transferts = onglet('Western Union · Ria · MoneyGram')
+    expect(within(transferts).getByText('Western Union ·')).toHaveClass('whitespace-nowrap')
+    expect(within(transferts).getByText('Ria ·')).toHaveClass('whitespace-nowrap')
   })
 })
 

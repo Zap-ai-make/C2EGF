@@ -53,6 +53,7 @@ import PatronJourneeBoutique from './pages/admin/PatronJourneeBoutique.jsx'
 import StatistiquesClient from './components/clients/StatistiquesClient.jsx'
 import BadgeRemboursement from './components/clients/BadgeRemboursement.jsx'
 import BanqueForm from './components/transactions/BanqueForm.jsx'
+import OngletsOperation from './components/transactions/OngletsOperation.jsx'
 import { CarteAConfirmer } from './components/assistant/CarteAConfirmer.jsx'
 import { preparerOperation } from './lib/ia/preparations.js'
 import PanneauAssistant from './components/assistant/PanneauAssistant.jsx'
@@ -381,13 +382,20 @@ function PosteSaisie() {
 /**
  * L'onglet « Banque » dans sa fenêtre (spec 2026-12-19-banque-formulaire).
  * `?espace=banque`. Le VRAI formulaire, à comparer à la maquette validée à
- * 1 440 et 390 px ; la rangée d'onglets au-dessus est celle de la page
- * Transactions, inchangée.
+ * 1 440 et 390 px, sous la VRAIE rangée d'onglets de la page Transactions :
+ * Agent | Banque, ou les trois avec `&transferts=1` (une boutique qui fait les
+ * transferts d'argent).
  */
 function PosteBanque() {
+  const recherche = new URLSearchParams(globalThis.location?.search ?? '')
+  const onglets = [
+    ['agent', 'Agent'],
+    ...(recherche.get('transferts') === '1' ? [['transfert', 'Western Union · Ria · MoneyGram']] : []),
+    ['banque', 'Banque'],
+  ]
   // `vue=liste` : la liste des non terminées avec deux opérations en banque en
   // attente sous une ligne d'agent, comme la planche « Non terminées » de la maquette.
-  if (new URLSearchParams(globalThis.location?.search ?? '').get('vue') === 'liste') {
+  if (recherche.get('vue') === 'liste') {
     const il = (minutes) => new Date(Date.now() - minutes * 60_000)
     const banque = (id, operation, montant, minutes, montantTraite = 0) => ({
       id, type: 'Banque', operation, reseau: 'Orange', montant, montantTraite, resteATraiter: montant - montantTraite,
@@ -428,6 +436,7 @@ function PosteBanque() {
             >
               <div className="min-h-screen bg-canvas">
                 <Dialog open onClose={() => {}} title="Enregistrer une transaction" largeur="max-w-xl" spacious testId="transaction-dialog">
+                  <OngletsOperation onglets={onglets} affiche="banque" onChoisir={() => {}} />
                   <BanqueForm onComplete={() => {}} onCancel={() => {}} />
                 </Dialog>
               </div>

@@ -8,6 +8,7 @@ import Toast from '../components/Toast'
 import TransactionForm from '../components/transactions/TransactionForm'
 import TransfertArgentForm from '../components/transactions/TransfertArgentForm.jsx'
 import BanqueForm from '../components/transactions/BanqueForm.jsx'
+import OngletsOperation from '../components/transactions/OngletsOperation.jsx'
 import RavitaillementPanel from '../components/transactions/RavitaillementPanel'
 import TransactionTable from '../components/transactions/TransactionTable'
 import DealerTransferForm from '../components/transactions/DealerTransferForm'
@@ -130,10 +131,6 @@ function Transactions() {
   const ongletAffiche = editingTransaction
     ? (transfertEnModif ? 'transfert' : banqueEnModif ? 'banque' : 'agent')
     : (onglets.some(([cle]) => cle === onglet) ? onglet : 'agent')
-  const ongletClass = (actif) =>
-    `rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50 ${
-      actif ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
-    }`
 
   // `replace` : basculer d'onglet n'est pas une navigation qu'on veut retrouver
   // dans l'historique du navigateur à chaque clic.
@@ -273,21 +270,12 @@ function Transactions() {
         testId="transaction-dialog"
       >
         {ongletsVisibles && (
-          <div role="tablist" aria-label="Client de l’opération" className="mb-4 inline-flex gap-1 rounded-lg bg-brand-50 p-1">
-            {onglets.map(([cle, libelle]) => (
-              <button
-                key={cle}
-                type="button"
-                role="tab"
-                aria-selected={ongletAffiche === cle}
-                disabled={Boolean(editingTransaction) && ongletAffiche !== cle}
-                onClick={() => setOnglet(cle)}
-                className={ongletClass(ongletAffiche === cle)}
-              >
-                {libelle}
-              </button>
-            ))}
-          </div>
+          <OngletsOperation
+            onglets={onglets}
+            affiche={ongletAffiche}
+            verrouille={Boolean(editingTransaction)}
+            onChoisir={setOnglet}
+          />
         )}
         <ErrorBoundary>
           {ongletAffiche === 'transfert' ? (
