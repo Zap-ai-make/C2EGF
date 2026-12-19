@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import { ecrireMemoire, lireMemoire } from '../../src/utils/memoireTableauReseau.js'
+import { getStorageKey } from '../../src/config/clientIsolation.js'
 
 /**
  * TC-555 — les chiffres du tableau réseau gardés sur le téléphone, période par
@@ -37,6 +38,19 @@ describe('TC-555 — la mémoire', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('plein') })
     expect(lireMemoire('2026-12')).toBeNull()
     expect(() => ecrireMemoire('2026-12', { luLe: 1, chiffres: { a: LUE } }, '2026-12-19')).not.toThrow()
+  })
+
+  it('[TC-555-05] (relecture M-4) une mémoire abîmée ne fait pas tomber l’écran', () => {
+    const CLE = getStorageKey('tableau_reseau_v1')
+    // Une heure illisible : rien en mémoire.
+    localStorage.setItem(CLE, JSON.stringify({ '2026-12': { luLe: 'hier', chiffres: { a: LUE } } }))
+    expect(lireMemoire('2026-12')).toBeNull()
+    // Une boutique sans forme : écartée, les autres restent.
+    localStorage.setItem(CLE, JSON.stringify({ '2026-12': { luLe: 5, chiffres: { a: LUE, b: { ok: true }, c: 'x' } } }))
+    expect(lireMemoire('2026-12')).toEqual({ luLe: 5, chiffres: { a: LUE } })
+    // Du texte qui n'est pas du JSON : rien.
+    localStorage.setItem(CLE, '{pas du json')
+    expect(lireMemoire('2026-12')).toBeNull()
   })
 
   it('[TC-555-04] une boutique illisible n’est pas gardée', () => {

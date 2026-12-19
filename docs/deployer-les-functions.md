@@ -963,6 +963,12 @@ ni index nouveaux.
 `addBankOperation` répond « Commande inconnue. », que la file d'envoi prend pour
 un refus définitif ; la saisie serait perdue.
 
+**Depuis `feat/espace-patron` à a3cbedc ou après — jamais une version plus
+ancienne :** `storeTransactionCommand` y pose aussi la marque `passageBanque` que
+compte le tableau réseau du patron (§27). Une opération en banque saisie avec une
+version sans la marque ne serait JAMAIS comptée dans ses passages : il n'y a pas
+de rattrapage.
+
 1. **Les quatre functions de la caisse** (guillemets autour de `--only`, §1) :
    ```powershell
    $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
@@ -1010,8 +1016,10 @@ passages à la banque. Aucune function nouvelle, aucune règle modifiée.
    chaque boutique échoue et la carte dit « Indisponible ».
 2. **`storeTransactionCommand`** — la même version que §26 : c'est elle qui pose la
    marque `passageBanque` sur chaque opération en banque et la retire à
-   l'annulation. Si §26 est déployé depuis cette branche (ou après sa fusion),
-   rien de plus à faire ; sinon :
+   l'annulation. **La banque ne doit entrer en service qu'avec cette version** :
+   une opération saisie sans la marque ne sera jamais comptée (pas de
+   rattrapage). Si §26 est déployé depuis `feat/espace-patron` à a3cbedc ou
+   après, rien de plus à faire ; sinon :
    ```powershell
    $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
    npx firebase deploy --only "functions:storeTransactionCommand" --project production

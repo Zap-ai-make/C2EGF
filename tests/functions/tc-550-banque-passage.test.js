@@ -92,6 +92,15 @@ describe('TC-550 — l’annulation la retire', () => {
     expect(await lire('history', 'op-p')).not.toHaveProperty('passageBanque')
   })
 
+  it('[TC-550-09] (relecture M-5) en attente hors connexion, annulée, puis la saisie rejouée : ni brouillon ni marque ne reviennent', async () => {
+    const saisie = { action: 'addBankOperation', transaction: { operation: 'depot', montant: 100_000 }, statut: 'Non Terminées', commandeId: 'op-q', ageMs: 20_000 }
+    await call(saisie)
+    await call({ action: 'trashBankOperation', draftId: 'op-q', commandeId: 'banque-annulation-op-q', ageMs: 20_000 })
+    expect(await call(saisie)).toMatchObject({ idempotent: true })
+    expect(await lire('drafts', 'op-q')).toBeUndefined()
+    expect(await lire('history', 'banque-annulation-op-q')).not.toHaveProperty('passageBanque')
+  })
+
   it('[TC-550-08] saisie hors connexion la veille : le jour de la marque est la veille', async () => {
     const ageMs = 30 * 3_600_000
     const { id } = await ajouter('depot', 100_000, 'Non Terminées', { commandeId: 'op-veille', ageMs })

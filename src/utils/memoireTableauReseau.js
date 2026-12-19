@@ -29,13 +29,24 @@ function lireTout() {
   }
 }
 
+/** Une boutique lue telle que `combinerBoutique` la rend ; tout le reste est écarté. */
+const boutiqueLisible = (c) => c?.ok === true && typeof c.paiement === 'object' && c.paiement !== null
+  && (c.paiement.moyenneMs === null || Number.isFinite(c.paiement.moyenneMs))
+
 /**
+ * ⚠ RIEN N'EST CRU SUR PAROLE (relecture finale, M-4) : une heure illisible
+ *   ferait tomber tout l'onglet à l'affichage. Une entrée abîmée vaut « rien en
+ *   mémoire », une boutique abîmée est simplement relue.
+ *
  * @param {string} periodeCle  « AAAA-MM-JJ » ou « AAAA-MM »
  * @returns {{luLe: number, chiffres: Record<string, object>} | null}
  */
 export function lireMemoire(periodeCle) {
   const entree = lireTout()[periodeCle]
-  return entree && typeof entree === 'object' && entree.chiffres ? entree : null
+  if (!entree || typeof entree !== 'object' || !Number.isFinite(entree.luLe)) return null
+  if (!entree.chiffres || typeof entree.chiffres !== 'object') return null
+  const chiffres = Object.fromEntries(Object.entries(entree.chiffres).filter(([, c]) => boutiqueLisible(c)))
+  return { luLe: entree.luLe, chiffres }
 }
 
 /**

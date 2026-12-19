@@ -95,7 +95,9 @@ describe('TC-554 — ce que la carte montre', () => {
     await waitFor(() => expect(within(kaya).getByText('—')).toBeInTheDocument())
     expect(within(kaya).queryByTestId('badge-remboursement')).toBeNull()
     expect(within(kaya).getByText('0')).toBeInTheDocument()
-    expect(within(kaya).queryByText(/dépôt|retrait/)).toBeNull()
+    // Aucun détail « 1 dépôt » / « 2 retraits » (la phrase du lecteur d'écran
+    // « Aucun retrait mesuré » n'en est pas un).
+    expect(within(kaya).queryByText(/\d+ (dépôt|retrait)/)).toBeNull()
   })
 
   it('[TC-554-03] en vol : « … », jamais « 0 » ni « — » ; tout le réseau attend', () => {
@@ -254,6 +256,81 @@ describe('TC-554 — relecture finale', () => {
     afficher({ periode: mois, libellePeriode: 'Décembre 2026' })
     expect(screen.getByText(/^Décembre 2026 · le \d{1,2} \S+ à \d{1,2} h \d{2}$/)).toBeInTheDocument()
     expect(chiffresReseau).not.toHaveBeenCalled()
+  })
+})
+
+describe('TC-554 — mineurs de la relecture', () => {
+  it('[TC-554-18] (M-1) hors connexion avec une mémoire partielle : le réseau dit « Incomplet »', () => {
+    ecrireMemoire(businessDateKey(), { luLe: Date.now(), chiffres: { bobo: DONNEES.bobo } }, businessDateKey())
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    afficher()
+    expect(within(ligne('BOBO')).getByText('45 min')).toBeInTheDocument()
+    expect(within(ligne('KAYA')).getByText('Indisponible')).toBeInTheDocument()
+    expect(within(reseau()).getByText('Incomplet')).toBeInTheDocument()
+  })
+
+  it('[TC-554-19] (M-3) un lecteur d’écran entend la colonne de chaque chiffre, la lecture et le « — »', async () => {
+    const appels = []
+    chiffresReseau.mockImplementation((ids, periode, { surBoutique }) => new Promise((fini) => appels.push({ surBoutique, fini })))
+    afficher()
+    const carte = screen.getByRole('region', { name: 'Boutiques du réseau' })
+    expect(carte).toHaveAttribute('aria-busy', 'true')
+    expect(ligne('BOBO')).toHaveAccessibleName(/Lecture en cours/)
+    await waitFor(() => expect(appels).toHaveLength(1))
+    act(() => {
+      for (const b of BOUTIQUES) appels[0].surBoutique(b.id, DONNEES[b.id])
+      appels[0].fini()
+    })
+    await waitFor(() => expect(carte).toHaveAttribute('aria-busy', 'false'))
+    expect(ligne('BOBO')).toHaveAccessibleName(/Moyenne des paiements de retrait :\s*45 min/)
+    expect(ligne('BOBO')).toHaveAccessibleName(/Banque :\s*4 passages/)
+    expect(ligne('KAYA')).toHaveAccessibleName(/Aucun retrait mesuré/)
+    for (const cle of ['nom', 'paiement', 'banque']) expect(screen.getByTestId(`classer-${cle}`)).toHaveClass('min-h-11')
+  })
+
+  it('[TC-554-20] (M-6) classé par paiement, l’ordre ne bouge pas pendant la lecture, une fois à la fin', async () => {
+    const appels = []
+    chiffresReseau.mockImplementation((ids, periode, { surBoutique }) => new Promise((fini) => appels.push({ surBoutique, fini })))
+    afficher()
+    fireEvent.click(screen.getByTestId('classer-paiement'))
+    await waitFor(() => expect(appels).toHaveLength(1))
+    act(() => { appels[0].surBoutique('niaogho', DONNEES.niaogho) })
+    expect(ordre()).toEqual(['bobo', 'kaya', 'niaogho'])
+    act(() => {
+      appels[0].surBoutique('bobo', DONNEES.bobo)
+      appels[0].surBoutique('kaya', DONNEES.kaya)
+      appels[0].fini()
+    })
+    await waitFor(() => expect(ordre()).toEqual(['niaogho', 'bobo', 'kaya']))
+  })
+
+  it('[TC-554-21] (M-7) sans la banque, la moyenne prend toute la largeur', async () => {
+    banqueActive = false
+    afficher()
+    const duree = await waitFor(() => within(ligne('BOBO')).getByText('45 min'))
+    expect(duree.closest('.grid').className).not.toMatch(/9rem/)
+  })
+
+  it('[TC-554-22] (M-5) une boutique ajoutée sans démonter la carte : elle seule est lue, « … » d’abord', async () => {
+    const appels = []
+    chiffresReseau.mockImplementation((ids, periode, { surBoutique }) => new Promise((fini) => appels.push({ ids, surBoutique, fini })))
+    const deux = BOUTIQUES.slice(0, 2)
+    const { rerender } = render(
+      <MemoryRouter><BoutiquesReseau boutiques={deux} filtre="" periode={JOUR()} libellePeriode="Aujourd'hui" /></MemoryRouter>,
+    )
+    await waitFor(() => expect(appels).toHaveLength(1))
+    act(() => {
+      for (const b of deux) appels[0].surBoutique(b.id, DONNEES[b.id])
+      appels[0].fini()
+    })
+    await waitFor(() => expect(within(ligne('BOBO')).getByText('45 min')).toBeInTheDocument())
+    rerender(<MemoryRouter><BoutiquesReseau boutiques={BOUTIQUES} filtre="" periode={JOUR()} libellePeriode="Aujourd'hui" /></MemoryRouter>)
+    await waitFor(() => expect(appels).toHaveLength(2))
+    expect(appels[1].ids).toEqual(['niaogho'])
+    expect(within(ligne('NIAOGHO')).getAllByText('…').length).toBeGreaterThan(0)
+    expect(within(ligne('BOBO')).getByText('45 min')).toBeInTheDocument()
+    act(() => { appels[1].surBoutique('niaogho', DONNEES.niaogho) })
+    expect(within(ligne('NIAOGHO')).getByText('5 h 20')).toBeInTheDocument()
   })
 })
 

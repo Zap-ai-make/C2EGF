@@ -9,8 +9,9 @@ import { combinerBoutique, requetesBoutique } from '../utils/tableauReseau.js'
  * exécute sur l'émulateur, TC-553 vérifie ce service.
  *
  * ⚠ UNE AGRÉGATION, PAS UNE LECTURE PAR LIGNE : chacune est facturée une
- *   lecture par tranche de 1 000 entrées d'index. Trois par boutique (une sans
- *   la banque), soit ≈ 250 lectures pour 84 boutiques.
+ *   lecture par tranche de 1 000 entrées d'index, plus la lecture du profil par
+ *   la règle. Trois par boutique (une sans la banque) : ≈ 250 agrégations, soit
+ *   ≈ 500 lectures pour 84 boutiques (rester-dans-le-quota-gratuit.md §A9).
  * ⚠ HUIT BOUTIQUES À LA FOIS. Lancer 250 requêtes d'un coup depuis un téléphone
  *   sur un réseau mobile les ferait toutes attendre ; les lignes se remplissent
  *   au fur et à mesure.

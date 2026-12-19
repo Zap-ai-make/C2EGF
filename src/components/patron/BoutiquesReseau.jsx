@@ -8,6 +8,7 @@ import { BUSINESS_TIME_ZONE, businessDateKey, businessTimeParts } from '../../ut
 import { dureeLisible } from '../../utils/dureeLisible.js'
 import { BANQUE_ACTIVE } from '../../utils/banque.js'
 import BadgeRemboursement from '../clients/BadgeRemboursement.jsx'
+import { LIBELLES_BADGE } from '../../utils/badgeRemboursement.js'
 
 /**
  * La carte « Boutiques » du tableau de bord du patron : pour chaque boutique et
@@ -39,26 +40,50 @@ const quandDe = (instant) => {
   return businessDateKey(date) === businessDateKey() ? heure : `le ${JOUR_COURT.format(date)} ${heure}`
 }
 
-const COLONNES = 'grid grid-cols-[minmax(0,1fr)_9rem] items-start gap-3'
+// Sans la banque au profil, la moyenne prend toute la largeur (relecture finale, M-7).
+const colonnes = (banque) => `grid ${banque ? 'grid-cols-[minmax(0,1fr)_9rem]' : 'grid-cols-1'} items-start gap-3`
 const CHIFFRE = 'font-extrabold tabular-nums text-ink'
 
+// ⚠ CE QUI SE VOIT ET CE QUI S'ENTEND (relecture finale, M-3) : chaque cellule
+//   porte une phrase entière pour le lecteur d'écran (« Banque : 4 passages… »),
+//   et ses chiffres visibles lui sont cachés — sinon il lirait « 4 » sans dire
+//   de quelle colonne.
 function Paiement({ chiffres, grand = false }) {
   const taille = grand ? 'text-xl' : 'text-lg'
-  if (chiffres.paiement.moyenneMs === null) return <span className={`${taille} font-extrabold text-ink-muted`}>—</span>
+  const { moyenneMs, badge } = chiffres.paiement
+  if (moyenneMs === null) {
+    return (
+      <span>
+        <span aria-hidden="true" className={`${taille} font-extrabold text-ink-muted`}>—</span>
+        <span className="sr-only">Aucun retrait mesuré</span>
+      </span>
+    )
+  }
+  const duree = dureeLisible(moyenneMs)
   return (
-    <span className="flex flex-wrap items-center gap-2">
-      <span className={`${taille} ${CHIFFRE}`}>{dureeLisible(chiffres.paiement.moyenneMs)}</span>
-      <BadgeRemboursement badge={chiffres.paiement.badge} />
+    <span>
+      <span aria-hidden="true" className="flex flex-wrap items-center gap-2">
+        <span className={`${taille} ${CHIFFRE}`}>{duree}</span>
+        <BadgeRemboursement badge={badge} />
+      </span>
+      <span className="sr-only">{`Moyenne des paiements de retrait : ${duree}, ${LIBELLES_BADGE[badge] ?? ''}`}</span>
     </span>
   )
 }
 
 function Banque({ banque, grand = false }) {
   const taille = grand ? 'text-xl' : 'text-lg'
+  const detail = detailPassages(banque.depots, banque.retraits)
+  const phrase = banque.passages
+    ? `Banque : ${banque.passages} passage${banque.passages > 1 ? 's' : ''}, ${detail}`
+    : 'Banque : aucun passage'
   return (
-    <span className="flex flex-col items-end text-right">
-      <span className={`${taille} font-extrabold tabular-nums ${banque.passages ? 'text-ink' : 'text-ink-muted'}`}>{banque.passages}</span>
-      {banque.passages > 0 && <span className="text-xs text-ink-muted">{detailPassages(banque.depots, banque.retraits)}</span>}
+    <span className="text-right">
+      <span aria-hidden="true" className="flex flex-col items-end">
+        <span className={`${taille} font-extrabold tabular-nums ${banque.passages ? 'text-ink' : 'text-ink-muted'}`}>{banque.passages}</span>
+        {banque.passages > 0 && <span className="text-xs text-ink-muted">{detail}</span>}
+      </span>
+      <span className="sr-only">{phrase}</span>
     </span>
   )
 }
@@ -68,15 +93,16 @@ function Chiffres({ chiffres, banque, grand = false, illisible = 'Indisponible' 
   // Des `span` seulement : la ligne d'une boutique vit dans un lien.
   if (chiffres === undefined || chiffres === 'lecture') {
     return (
-      <span className={COLONNES}>
-        <span className="text-lg font-extrabold text-ink-muted">…</span>
-        {banque && <span className="text-right text-lg font-extrabold text-ink-muted">…</span>}
+      <span className={colonnes(banque)}>
+        <span aria-hidden="true" className="text-lg font-extrabold text-ink-muted">…</span>
+        {banque && <span aria-hidden="true" className="text-right text-lg font-extrabold text-ink-muted">…</span>}
+        <span className="sr-only">Lecture en cours</span>
       </span>
     )
   }
   if (!chiffres.ok) return <span className="block text-sm font-semibold text-ink-muted">{illisible}</span>
   return (
-    <span className={COLONNES}>
+    <span className={colonnes(banque)}>
       <Paiement chiffres={chiffres} grand={grand} />
       {banque && chiffres.banque && <Banque banque={chiffres.banque} grand={grand} />}
     </span>
@@ -87,7 +113,10 @@ function BoutiquesReseau({ boutiques, filtre = '', periode, libellePeriode }) {
   const banque = BANQUE_ACTIVE
   const [tri, setTri] = useState('nom')
   const [horsLigne, setHorsLigne] = useState(() => !enLigne())
-  const [lecture, setLecture] = useState(() => ({ cle: null, luLe: null, chiffres: {} }))
+  // `pourClasser` : les chiffres qui ordonnent les lignes. Figés pendant une
+  // lecture, ils ne suivent `chiffres` qu'à la fin : une ligne ne saute pas sous
+  // le doigt du patron à chaque boutique qui arrive (relecture finale, M-6).
+  const [lecture, setLecture] = useState(() => ({ cle: null, luLe: null, chiffres: {}, pourClasser: {} }))
   const [essai, setEssai] = useState(0)
   const [enLecture, setEnLecture] = useState(false)
   const toutRelire = useRef(false)
@@ -111,7 +140,8 @@ function BoutiquesReseau({ boutiques, filtre = '', periode, libellePeriode }) {
     const memoire = lireMemoire(periode.cle)
     const connus = memoire?.chiffres ?? {}
     const debut = Date.now()
-    setLecture({ cle: periode.cle, luLe: memoire?.luLe ?? null, chiffres: forcer ? {} : connus })
+    const affiches = forcer ? {} : connus
+    setLecture({ cle: periode.cle, luLe: memoire?.luLe ?? null, chiffres: affiches, pourClasser: affiches })
     const aLire = forcer ? ids : ids.filter((id) => !connus[id])
     if (horsLigne || aLire.length === 0) {
       setEnLecture(false)
@@ -143,7 +173,7 @@ function BoutiquesReseau({ boutiques, filtre = '', periode, libellePeriode }) {
       if (!vivant) return
       const luLe = !memoire || (forcer && !echec) ? debut : memoire.luLe
       ecrireMemoire(periode.cle, { luLe, chiffres: lus }, businessDateKey())
-      setLecture((avant) => (avant.cle === periode.cle ? { ...avant, luLe } : avant))
+      setLecture((avant) => (avant.cle === periode.cle ? { ...avant, luLe, pourClasser: avant.chiffres } : avant))
       setEnLecture(false)
     }, () => {})
     return () => { vivant = false }
@@ -151,7 +181,7 @@ function BoutiquesReseau({ boutiques, filtre = '', periode, libellePeriode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [periode.type, periode.cle, cleIds, horsLigne, essai, banque])
 
-  const actuelle = lecture.cle === periode.cle ? lecture : { luLe: null, chiffres: {} }
+  const actuelle = lecture.cle === periode.cle ? lecture : { luLe: null, chiffres: {}, pourClasser: {} }
   const sansRien = horsLigne && Object.keys(actuelle.chiffres).length === 0
   const triEffectif = !banque && tri === 'banque' ? 'nom' : tri
 
@@ -159,11 +189,13 @@ function BoutiquesReseau({ boutiques, filtre = '', periode, libellePeriode }) {
     const motif = sansAccent(filtre.trim())
     const visibles = boutiques
       .filter((b) => sansAccent(b.nom).includes(motif))
-      .map((b) => ({ ...b, chiffres: actuelle.chiffres[b.id] ?? null }))
-    return classerBoutiques(visibles, triEffectif)
-  }, [boutiques, filtre, actuelle.chiffres, triEffectif])
+      .map((b) => ({ ...b, chiffres: actuelle.pourClasser[b.id] ?? null }))
+    return classerBoutiques(visibles, triEffectif).map((b) => ({ ...b, chiffres: actuelle.chiffres[b.id] ?? null }))
+  }, [boutiques, filtre, actuelle.chiffres, actuelle.pourClasser, triEffectif])
 
-  const resume = resumerReseau(ids.map((id) => actuelle.chiffres[id] ?? null), { banque })
+  // Hors connexion, une boutique absente de la mémoire ne sera pas lue : elle
+  // rend le réseau « Incomplet », pas « … » pour toujours (relecture finale, M-1).
+  const resume = resumerReseau(ids.map((id) => actuelle.chiffres[id] ?? (horsLigne ? { ok: false } : null)), { banque })
   // Entier, en lecture, ou incomplet — jamais une moyenne de quelques boutiques.
   let chiffresDuReseau = 'lecture'
   if (resume.paiement === null) chiffresDuReseau = { ok: false }
@@ -173,7 +205,7 @@ function BoutiquesReseau({ boutiques, filtre = '', periode, libellePeriode }) {
   const enTete = actuelle.luLe ? `${libellePeriode} · ${quandDe(actuelle.luLe)}` : libellePeriode
 
   return (
-    <section aria-label="Boutiques du réseau" className="overflow-hidden rounded-xl border border-line bg-surface">
+    <section aria-label="Boutiques du réseau" aria-busy={enLecture} className="overflow-hidden rounded-xl border border-line bg-surface">
       <div className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-2.5">
         <div className="min-w-0">
           <h3 className="text-base font-extrabold text-ink">Boutiques</h3>
@@ -199,7 +231,7 @@ function BoutiquesReseau({ boutiques, filtre = '', periode, libellePeriode }) {
             data-testid={`classer-${cle}`}
             aria-pressed={triEffectif === cle}
             onClick={() => setTri(cle)}
-            className={`min-h-10 rounded-lg border px-3 text-[13px] font-bold focus-visible:outline-2 focus-visible:outline-brand-400 ${
+            className={`min-h-11 rounded-lg border px-3 text-[13px] font-bold focus-visible:outline-2 focus-visible:outline-brand-400 ${
               triEffectif === cle ? 'border-brand-500 bg-brand-500 text-white' : 'border-line bg-surface text-ink'
             }`}
           >
@@ -212,7 +244,7 @@ function BoutiquesReseau({ boutiques, filtre = '', periode, libellePeriode }) {
         <p className="border-t border-line px-4 py-3 text-sm text-ink-muted">Hors connexion : les chiffres reviendront avec le réseau.</p>
       ) : (
         <>
-          <div className={`${COLONNES} bg-brand-100 px-4 py-2 text-xs font-bold leading-snug text-ink-muted`}>
+          <div aria-hidden="true" className={`${colonnes(banque)} bg-brand-100 px-4 py-2 text-xs font-bold leading-snug text-ink-muted`}>
             <span>Moyenne des paiements de retrait</span>
             {banque && <span data-testid="entete-banque" className="text-right">Banque</span>}
           </div>

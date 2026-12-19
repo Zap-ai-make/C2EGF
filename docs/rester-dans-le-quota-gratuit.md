@@ -499,7 +499,7 @@ d'argent : aucune lecture de plus qu'eux.
   `drafts`) — 6 lectures de plus.
 - Aucun index, aucune règle, aucun déclencheur nouveaux.
 
-### A9. Le tableau réseau du patron (2026-12-19) — ≈ 250 lectures par lecture
+### A9. Le tableau réseau du patron (2026-12-19) — ≈ 500 lectures par lecture
 
 Spec : `docs/superpowers/specs/2026-12-19-tableau-reseau-design.md`. La carte
 « Boutiques » du tableau de bord du patron : moyenne des paiements de retrait et
@@ -510,8 +510,10 @@ passages à la banque, boutique par boutique.
   validés (`history`, `passageBanque`), les passages en attente (`drafts`).
   Chacune coûte une lecture par tranche de 1 000 entrées d'index : un mois
   chargé reste sous les 1 000 par boutique.
-- **Pour 84 boutiques : ≈ 250 lectures** par lecture du tableau, lues 8
-  boutiques à la fois.
+- **La taxe des règles** (§A5) : chaque agrégation relit le profil du patron
+  dans la règle (`isSystemManager()`), soit une lecture de plus par requête.
+- **Pour 84 boutiques : ≈ 500 lectures** par lecture du tableau (≈ 250
+  agrégations + ≈ 250 lectures de profil), lues 8 boutiques à la fois.
 - **Une fois par période** : les chiffres restent sur le téléphone
   (`localStorage`). Revenir sur l'onglet ou sur une période déjà lue ne coûte
   rien ; seul « Actualiser » relit. Un jour passé est oublié, six mois gardés.
@@ -520,7 +522,7 @@ passages à la banque, boutique par boutique.
 - Deux index de collection nouveaux (`statsMesure.type` + `jour` / `mois` sur
   `history`) ; `passageBanque` se sert de l'index simple automatique.
 - Ordre de grandeur : un patron qui lit le jour trois fois et un mois une fois
-  par jour, ≈ 1 000 lectures, soit 2 % du quota du réseau.
+  par jour, ≈ 2 000 lectures, soit 4 % du quota du réseau.
 
 ### Ce que ça donne
 
