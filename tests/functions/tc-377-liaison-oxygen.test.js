@@ -533,6 +533,25 @@ describe('TC-377 — lireActivite', () => {
     expect(corps.nonTerminees).toEqual([])
   })
 
+  /**
+   * TC-377-BQ (= TC-544-03) — une opération en banque n'entre pas non plus dans
+   * le flux Oxygen (spec 2026-12-19). Elle ne porte jamais de `clientId`
+   * (TC-542-01) ; la ligne posée ici en porte un, pour éprouver la garde.
+   */
+  it('[TC-377-BQ] l’opération en banque n’entre pas dans le flux Oxygen', async () => {
+    const liaison = await relie()
+    maintenantMs = T0 + 10 * H
+    const banque = { type: 'Banque', operation: 'depot' }
+    await Promise.all([
+      db.doc('clients/store-a/history/depot').set(ligne()),
+      db.doc('clients/store-a/history/bq-valide').set(ligne({ ...banque, montantTraite: 1000, resteATraiter: 0 })),
+      db.doc('clients/store-a/drafts/bq-attente').set(ligne({ ...banque, statut: 'Non Terminées', montantTraite: 0, resteATraiter: 1000 })),
+    ])
+    const { corps } = await lire(liaison)
+    expect(corps.lignes.map((l) => l.id)).toEqual(['depot'])
+    expect(corps.nonTerminees).toEqual([])
+  })
+
   it('[TC-377-36] pages de 50, reprises sans perte ni doublon', async () => {
     const liaison = await relie()
     maintenantMs = T0 + 10 * H

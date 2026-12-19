@@ -35,6 +35,7 @@ import { dealerDe, flotteDe } from '../boutiques/numeros.js'
 import { positionPourOxygen } from '../boutiques/position.js'
 import { estRembSiege } from '../storeTransactions/rembSiege.js'
 import { estTransfertArgent } from '../storeTransactions/transfertArgent.js'
+import { estBanque } from '../storeTransactions/banque.js'
 import {
   COLLECTION_DEMANDES,
   ETATS_DEMANDE,
@@ -656,6 +657,8 @@ async function lireActivite(corps, { db, Timestamp, maintenant, oxygen }) {
     const donnees = doc.data() ?? {}
     // Le transfert d'argent n'entre pas dans le flux : son client n'est pas un agent (TC-377-TA).
     if (estTransfertArgent(donnees)) return null
+    // L'opération en banque non plus : aucun agent n'y est (TC-377-BQ).
+    if (estBanque(donnees)) return null
     const ligne = ligneDeDocument({ id: doc.id, chemin: doc.ref.path, donnees, source, nomsDeBoutique: new Map() })
     if (!ligne || !dansLesPeriodes(ligne.createdAt, periodes) || !estVisee(ligne)) return null
     if (estRembSiege(donnees)) return rembSiegeRendu(ligne, donnees)

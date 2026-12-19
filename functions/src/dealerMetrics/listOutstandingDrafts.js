@@ -1,6 +1,7 @@
 import { DealerRequestError } from '../errors.js'
 import { estRembSiege } from '../storeTransactions/rembSiege.js'
 import { estTransfertArgent } from '../storeTransactions/transfertArgent.js'
+import { estBanque } from '../storeTransactions/banque.js'
 import {
   readValidatedProfile,
   validateAuthUid,
@@ -61,6 +62,8 @@ export function aggregateOutstandingDrafts({ stores = [], drafts = [] } = {}) {
     if (estRembSiege(draft)) continue
     // Un transfert d'argent non plus : son client n'est pas un agent (spec 2026-11-23).
     if (estTransfertArgent(draft)) continue
+    // Une opération en banque non plus : c'est la boutique qui va à la banque (spec 2026-12-19).
+    if (estBanque(draft)) continue
     const row = byStore.get(draft?.storeId)
     if (!row) { horsReseau += 1; continue }
     const amount = remainingAmount(draft)
