@@ -24,6 +24,7 @@
  */
 
 import { applyReplenishmentImpact, applyReplenishmentReturnImpact } from '../settlements/financialUtils.js'
+import { STORE_TIME_ZONE } from '../config/storeProfile.js'
 
 export const TYPE_BANQUE = 'Banque'
 export const OPERATIONS_BANQUE = Object.freeze(['depot', 'retrait'])
@@ -34,6 +35,25 @@ export const MESSAGE_GESTE_BANQUE = 'Une ligne de banque se traite par ses propr
 export const PAS_UNE_BANQUE = 'Cette ligne n’est pas une opération en banque.'
 
 export const estBanque = (doc) => doc?.type === TYPE_BANQUE
+
+// « en-CA » écrit AAAA-MM-JJ, dans le fuseau de la boutique : la même clé que
+// `cleJour` de `clients/statsClient.js`. Pas d'import de là-bas :
+// `historiqueClient.js`, qu'il importe, importe déjà ce fichier. TC-550-08
+// compare les deux.
+const FORMAT_JOUR = new Intl.DateTimeFormat('en-CA', {
+  timeZone: STORE_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+})
+
+/**
+ * La marque d'un passage à la banque, posée à la saisie, comptée par le tableau
+ * réseau du patron (spec 2026-12-19-tableau-reseau) : le jour et le mois de la
+ * caisse, et `depot` en 1 / 0 pour que `sum` donne les dépôts sans une requête
+ * de plus. Retirée à l'annulation.
+ */
+export function marquePassage(operation, instant) {
+  const jour = FORMAT_JOUR.format(instant)
+  return { jour, mois: jour.slice(0, 7), depot: operation === 'depot' ? 1 : 0 }
+}
 
 const entre = (balances, network, reserve, montant) => applyReplenishmentImpact(balances, network, reserve, montant)
 const sort = (balances, network, reserve, montant) => applyReplenishmentReturnImpact(balances, network, reserve, montant)

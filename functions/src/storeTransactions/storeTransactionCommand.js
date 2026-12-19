@@ -59,6 +59,7 @@ import {
   impactValidationBanque,
   impactModificationBanque,
   impactAnnulationBanque,
+  marquePassage,
 } from './banque.js'
 import {
   COLLECTION_DEMANDES,
@@ -1736,6 +1737,10 @@ async function executerCommande(request, { db, FieldValue, logWriter = write, si
         operatorEmail: profile.email || '',
         ...datation,
         ...(valide ? { validatedAt: faitLe ?? now } : {}),
+        // Le tableau réseau du patron compte les passages par cette marque :
+        // elle suit la ligne jusqu'à l'historique, l'annulation la retire.
+        // `new Date()` et non `now`, qui est une sentinelle sans date.
+        passageBanque: marquePassage(operation.operation, faitLe ?? new Date()),
         updatedAt: now,
       })
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
@@ -1840,7 +1845,9 @@ async function executerCommande(request, { db, FieldValue, logWriter = write, si
         const old = snap.data()
         if (!estBanque(old)) fail('STORE_TRANSACTION_INVALID', PAS_UNE_BANQUE)
         const nextBalances = impactAnnulationBanque(balances, old.reseau || STORE_NETWORKS[0], old)
-        t.set(corbeilleRef, { ...old, ...corbeille, origin: 'draft' })
+        // Annulée, ce n'est plus un passage : la copie en corbeille n'a pas la marque.
+        const { passageBanque: _passage, ...sansPassage } = old
+        t.set(corbeilleRef, { ...sansPassage, ...corbeille, origin: 'draft' })
         t.delete(ref)
         t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
         t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, historyId: corbeilleRef.id, uid, before: sansTraceDeLaDemande(old), beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
@@ -1858,7 +1865,7 @@ async function executerCommande(request, { db, FieldValue, logWriter = write, si
         fail('STORE_TRANSACTION_INVALID', 'Cette opération a déjà été annulée.')
       }
       const nextBalances = impactAnnulationBanque(balances, ligne.reseau || STORE_NETWORKS[0], ligne)
-      t.update(ref, { ...corbeille, origin: 'history' })
+      t.update(ref, { ...corbeille, origin: 'history', ...(ligne.passageBanque ? { passageBanque: FieldValue.delete() } : {}) })
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
       t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, historyId, uid, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
       return { trashed: true, historyId }
