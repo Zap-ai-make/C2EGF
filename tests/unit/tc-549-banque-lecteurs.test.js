@@ -14,6 +14,8 @@ import { compteCommeVisite } from '../../src/utils/reseauStats.js'
 import { agregerArgentDehors } from '../../src/utils/argentDehors.js'
 import { lireLaCaisse } from '../../src/lib/ia/caisse.js'
 import { useHistoriqueFilters } from '../../src/hooks/useHistoriqueFilters.js'
+import { createExportData } from '../../src/utils/helpers.js'
+import { parseHistoryImportRows } from '../../src/utils/excelUtils.js'
 
 /**
  * TC-549 — la caisse compte le reste d'une opération en banque, les autres
@@ -72,5 +74,17 @@ describe('TC-549 — les lecteurs qui l’ignorent', () => {
     const { result } = renderHook(() => useHistoriqueFilters())
     expect(result.current.filteredTransactions.map((t) => t.id)).toEqual(['V'])
     expect(result.current.filteredTransferts ?? []).toEqual([])
+  })
+
+  it('[TC-549-07] réimporter un export : la ligne de banque refuse le fichier, au lieu de devenir un geste d’agent', () => {
+    const ligne = createExportData([{ ...D, statut: 'Validée' }])[0]
+    expect(ligne).toMatchObject({ Client: 'Banque', Type: 'Dépôt', Code: '' })
+    expect(() => parseHistoryImportRows([
+      { Client: 'Awa', Type: 'Dépôt', Code: '45441020', 'Montant (FCFA)': '1000' },
+      ligne,
+    ], 42)).toThrow('Ligne 3 : une opération en banque ne s’importe pas.')
+    // Un agent qui porte un code reste importable, même nommé « Banque ».
+    expect(parseHistoryImportRows([{ Client: 'Banque', Type: 'Dépôt', Code: '45441020', 'Montant (FCFA)': '1000' }], 42))
+      .toMatchObject([{ client: 'Banque', type: 'Dépôt', code: '45441020' }])
   })
 })

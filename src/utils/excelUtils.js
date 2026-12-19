@@ -3,6 +3,7 @@ import { CLIENT_ID } from '../config/clientIsolation'
 import { parseFcfaAmount } from './fcfaAmount.js'
 import { champsAgent, repartirValeurAgent } from './agentFields.js'
 import { numerosPersonnelsDe } from './simsFiche.js'
+import { TYPE_BANQUE } from './banque.js'
 
 export const EXCEL_IMPORT_LIMITS = Object.freeze({
   MAX_FILE_BYTES: 5 * 1024 * 1024,
@@ -379,6 +380,11 @@ export function parseHistoryImportRows(rows, importBatchId = Date.now()) {
     const amount = parseFcfaAmount(row['Montant (FCFA)'])
     if (!clientName || !type || amount === null) {
       throw new Error(`Ligne ${index + 2} invalide : Client, Type et Montant (FCFA) positif sont obligatoires.`)
+    }
+    // L'export écrit une opération en banque « Banque / Dépôt » sans code :
+    // relue telle quelle, elle deviendrait un dépôt d'agent, dans l'autre sens.
+    if (clientName === TYPE_BANQUE && !String(row.Code ?? '').trim()) {
+      throw new Error(`Ligne ${index + 2} : une opération en banque ne s’importe pas.`)
     }
     transactions.push({
       client: clientName,
