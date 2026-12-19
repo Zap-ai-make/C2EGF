@@ -987,6 +987,50 @@ Coût : docs/rester-dans-le-quota-gratuit.md §A8.
 
 ---
 
+## 27. Le tableau réseau du patron : deux index, la marque de passage, puis le front
+
+Spec : `docs/superpowers/specs/2026-12-19-tableau-reseau-design.md`. Dans l'onglet
+Tableau de bord du patron, la carte « Boutiques » donne, pour chaque boutique et
+pour tout le réseau, la moyenne des paiements de retrait (durée + badge) et les
+passages à la banque. Aucune function nouvelle, aucune règle modifiée.
+
+**Quand :** avec le reste, après le chantier 3 (décision de l'utilisateur du
+2026-12-19).
+
+**Dans cet ordre :**
+
+1. **Les index** — deux de plus, en portée **collection** sur `history`
+   (`statsMesure.type` + `statsMesure.jour`, `statsMesure.type` +
+   `statsMesure.mois`) :
+   ```powershell
+   npx firebase deploy --only firestore:indexes --project production
+   ```
+   Si la commande propose de SUPPRIMER des index, répondre non et s'arrêter.
+   Attendre qu'ils soient « Activés » : sans eux, la moyenne des paiements de
+   chaque boutique échoue et la carte dit « Indisponible ».
+2. **`storeTransactionCommand`** — la même version que §26 : c'est elle qui pose la
+   marque `passageBanque` sur chaque opération en banque et la retire à
+   l'annulation. Si §26 est déployé depuis cette branche (ou après sa fusion),
+   rien de plus à faire ; sinon :
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:storeTransactionCommand" --project production
+   ```
+3. **Le front**, puis ouvrir l'onglet Tableau de bord du patron.
+
+**Les mois passés** montrent « — » en paiement des retraits tant que le rattrapage
+du §25 (`scripts/rattraperStatsClients.mjs`) n'a pas tourné : seule une ligne
+marquée `statsMesure` compte. Les passages à la banque partent de la mise en
+service de la banque (§26) : il n'y a rien à rattraper.
+
+Essai : ouvrir le tableau de bord, « Aujourd'hui » : chaque boutique se remplit.
+Saisir un dépôt en banque dans une boutique, puis « Actualiser » : son nombre de
+passages monte de 1. Annuler la ligne, « Actualiser » : il redescend.
+
+Coût : docs/rester-dans-le-quota-gratuit.md §A9.
+
+---
+
 ## Ce qu'il n'y a PAS à déployer
 
 - `firestore.rules` et `firestore.indexes.json` ne changent que si on les a
