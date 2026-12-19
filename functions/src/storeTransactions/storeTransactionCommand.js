@@ -22,6 +22,7 @@ import {
   STORE_TIME_ZONE,
   SIEGE_REPAYMENT_ENABLED,
   MONEY_TRANSFER_ENABLED,
+  BANK_OPERATIONS_ENABLED,
 } from '../config/storeProfile.js'
 import { instantDeLaCaisse } from '../instantDeLaCaisse.js'
 import {
@@ -47,6 +48,17 @@ import {
   impactAnnulationTransfert,
   MESSAGE_GESTE_TRANSFERT,
 } from './transfertArgent.js'
+import {
+  TYPE_BANQUE,
+  OPERATIONS_BANQUE,
+  PAS_UNE_BANQUE,
+  estBanque,
+  impactSaisieBanque,
+  impactEncaissementBanque,
+  impactValidationBanque,
+  impactModificationBanque,
+  impactAnnulationBanque,
+} from './banque.js'
 import {
   COLLECTION_DEMANDES,
   ETATS_DEMANDE,
@@ -323,6 +335,8 @@ const ACTIONS_TRANSFERT_ARGENT = ['updateStoreSettings', 'addMoneyTransfer', 'se
 // ni le statut, ni le suivi des tranches.
 const CHAMPS_TRANSFERT_MODIFIABLES = ['service', 'servicePrecise', 'nomClient', 'telephone', 'codeTransfert', 'montant', 'balanceType']
 const PAS_UN_TRANSFERT = 'Cette ligne n’est pas un transfert d’argent.'
+// Les commandes de la banque, éteintes avec leur drapeau de profil.
+const ACTIONS_BANQUE = ['addBankOperation', 'settleBankOperation', 'updateBankOperation', 'trashBankOperation']
 // Ce qu'une modification peut changer : ni le type, ni le statut, ni le suivi des envois.
 const CHAMPS_REMB_SIEGE_MODIFIABLES = ['client', 'clientId', 'code', 'montant', 'balanceType']
 
@@ -377,6 +391,13 @@ function cleanTransfertArgent(input) {
     montant: cleanAmount(input.montant),
     balanceType: input.balanceType,
   }
+}
+
+/** Une opération en banque telle que le navigateur l'envoie : la nature et le montant, rien d'autre. */
+function cleanBanque(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) fail('STORE_TRANSACTION_INVALID', 'Opération invalide.')
+  if (!OPERATIONS_BANQUE.includes(input.operation)) fail('STORE_TRANSACTION_INVALID', 'Nature : Dépôt ou Retrait.')
+  return { operation: input.operation, montant: cleanAmount(input.montant) }
 }
 
 function dateFr(instant = new Date()) {
@@ -699,6 +720,9 @@ async function executerCommande(request, { db, FieldValue, logWriter = write, si
   }
   if (ACTIONS_TRANSFERT_ARGENT.includes(action) && !MONEY_TRANSFER_ENABLED) {
     fail('STORE_TRANSACTION_INVALID', 'Les transferts d’argent sont désactivés.')
+  }
+  if (ACTIONS_BANQUE.includes(action) && !BANK_OPERATIONS_ENABLED) {
+    fail('STORE_TRANSACTION_INVALID', 'Les opérations en banque sont désactivées.')
   }
 
   const result = await db.runTransaction(async t => {
@@ -1649,6 +1673,177 @@ async function executerCommande(request, { db, FieldValue, logWriter = write, si
       const nextBalances = impactAnnulationTransfert(balances, ligne.reseau || STORE_NETWORKS[0], ligne)
       // Une ligne validée avant SEC-21 a encore son code : il s'efface ici.
       t.update(ref, { ...corbeille, origin: 'history', codeTransfert: FieldValue.delete() })
+      t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
+      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, historyId, uid, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+      return { trashed: true, historyId }
+    }
+
+    // ─── Les opérations avec la banque ───────────────────────────────────────
+    //
+    // docs/superpowers/specs/2026-12-19-banque-formulaire-design.md. Calquées
+    // sur les transferts d'argent : une réserve à la fois, le + d'abord,
+    // `commandeId` vérifié avant tout impact. Le sens inverse des agents : un
+    // dépôt sort de l'espèce et rentre au stock, un retrait l'inverse. En non
+    // terminée, la réserve qui part bouge à la saisie, celle qui arrive à chaque
+    // « Encaisser » ; « Valider » fait les deux d'un coup.
+
+    if (action === 'addBankOperation') {
+      const operation = cleanBanque(payload.transaction)
+      const statut = payload.statut
+      if (statut !== 'Non Terminées' && statut !== 'Validée') fail('STORE_TRANSACTION_INVALID', 'Statut initial non autorisé.')
+      const valide = statut === 'Validée'
+      const collection = valide ? 'history' : 'drafts'
+      const ref = commandeId
+        ? db.doc(`clients/${storeId}/${collection}/${commandeId}`)
+        : db.collection(`clients/${storeId}/${collection}`).doc()
+      // ⚠ AVANT L'IMPACT, comme `add` : déjà appliquée, l'opération a peut-être
+      //   vidé la réserve qu'elle demandait.
+      const journal = commandeId ? journalDeCommande(db, storeId, commandeId) : db.collection(`clients/${storeId}/auditLogs`).doc()
+      if (commandeId && await dejaAppliquee(t, journal, ref, payload.ageMs)) {
+        return { id: ref.id, ...(valide ? { historyId: ref.id } : {}), idempotent: true }
+      }
+      const network = STORE_NETWORKS[0]
+      const nextBalances = valide
+        ? impactValidationBanque(balances, network, operation)
+        : impactSaisieBanque(balances, network, operation)
+      t.set(ref, {
+        ...operation,
+        type: TYPE_BANQUE,
+        reseau: network,
+        statut,
+        montantTraite: valide ? operation.montant : 0,
+        resteATraiter: valide ? 0 : operation.montant,
+        tranches: [],
+        storeId,
+        storeName: store.name || profile.storeName || '',
+        operatorId: uid,
+        operatorName: profile.name || '',
+        operatorEmail: profile.email || '',
+        ...datation,
+        ...(valide ? { validatedAt: faitLe ?? now } : {}),
+        updatedAt: now,
+      })
+      t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
+      t.set(journal, { action, transactionId: ref.id, uid, operation: operation.operation, statut, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+      return { id: ref.id, ...(valide ? { historyId: ref.id } : {}) }
+    }
+
+    if (action === 'settleBankOperation') {
+      const draftId = cleanId(payload.draftId, 'draftId')
+      const amount = cleanAmount(payload.amount)
+      const draftRef = db.doc(`clients/${storeId}/drafts/${draftId}`)
+      const historyRef = db.doc(`clients/${storeId}/history/${draftId}`)
+      const snap = await t.get(draftRef)
+      if (!snap.exists) {
+        // Renvoyée après la tranche qui a soldé la ligne : elle est dans
+        // l'historique, et sa tranche avec elle.
+        const partie = commandeId ? await t.get(historyRef) : null
+        if (partie?.exists && (partie.data().tranches ?? []).some(e => e.id === commandeId)) {
+          return { settled: true, resteATraiter: 0, historyId: draftId, idempotent: true }
+        }
+        fail('SETTLEMENT_DRAFT_NOT_FOUND', 'Transaction introuvable.')
+      }
+      const draft = snap.data()
+      if (!estBanque(draft)) fail('STORE_TRANSACTION_INVALID', PAS_UNE_BANQUE)
+      const tranches = Array.isArray(draft.tranches) ? draft.tranches : []
+      if (commandeId && tranches.some(e => e.id === commandeId)) return { settled: true, resteATraiter: draft.resteATraiter, idempotent: true }
+      const resteAvant = Number(draft.resteATraiter) || 0
+      if (amount > resteAvant) {
+        fail('STORE_TRANSACTION_INVALID', `Montant supérieur au reste. Reste : ${resteAvant.toLocaleString('fr-FR')} FCFA`)
+      }
+      const reste = resteAvant - amount
+      // ⚠ LU AVANT TOUTE ÉCRITURE, comme `settleMoneyTransfer` : on n'écrase pas
+      //   une autre ligne d'historique.
+      if (reste === 0 && (await t.get(historyRef)).exists) {
+        fail('IDEMPOTENCY_CONFLICT', 'Ce numéro de transaction est déjà pris par une autre ligne.')
+      }
+      const nextBalances = impactEncaissementBanque(balances, draft.reseau || STORE_NETWORKS[0], draft, amount)
+      const tranche = { id: commandeId ?? db.collection(`clients/${storeId}/drafts`).doc().id, montant: amount, at: faitLe ?? new Date(), by: uid, byName: profile.name || '' }
+      const suivi = {
+        montantTraite: (Number(draft.montantTraite) || 0) + amount,
+        resteATraiter: reste,
+        tranches: [...tranches, tranche].slice(-TRANCHES_MAX),
+        updatedAt: now,
+      }
+      if (reste > 0) {
+        t.update(draftRef, suivi)
+      } else {
+        t.set(historyRef, { ...draft, ...suivi, statut: 'Validée', validatedAt: faitLe ?? now, ...recu })
+        t.delete(draftRef)
+      }
+      t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
+      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, uid, amount, operation: draft.operation, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+      return { settled: true, resteATraiter: reste, ...(reste === 0 ? { historyId: draftId } : {}) }
+    }
+
+    if (action === 'updateBankOperation') {
+      const draftId = cleanId(payload.draftId, 'draftId')
+      const ref = db.doc(`clients/${storeId}/drafts/${draftId}`)
+      const snap = await t.get(ref)
+      if (!snap.exists) fail('SETTLEMENT_DRAFT_NOT_FOUND', 'Transaction introuvable.')
+      const old = snap.data()
+      if (!estBanque(old)) fail('STORE_TRANSACTION_INVALID', PAS_UNE_BANQUE)
+      if (commandeId && old.derniereCommande === commandeId) return { id: draftId, idempotent: true }
+      // Une tranche est encaissée : la ligne est figée, comme un dépôt entamé.
+      if ((Number(old.montantTraite) || 0) > 0) fail('SETTLED_DRAFT_IMMUTABLE', 'Une opération déjà encaissée en partie ne se modifie plus.')
+      const updates = payload.updates
+      if (!updates || typeof updates !== 'object' || Array.isArray(updates)) fail('STORE_TRANSACTION_INVALID', 'Modification invalide.')
+      // Le montant seulement : la nature ne change pas (annuler et ressaisir).
+      const apres = cleanBanque({ operation: old.operation, montant: updates.montant ?? old.montant })
+      const nextBalances = impactModificationBanque(balances, old.reseau || STORE_NETWORKS[0], old, apres)
+      const journal = Array.isArray(old.modifications) ? old.modifications : []
+      const montantChange = Number(old.montant) !== apres.montant
+      t.update(ref, {
+        montant: apres.montant,
+        resteATraiter: apres.montant,
+        updatedAt: now,
+        ...(montantChange ? { modifications: empilerModification(journal, { avant: Number(old.montant), apres: apres.montant, uid, nom: profile.name || '', faitLe }) } : {}),
+        ...(commandeId ? { derniereCommande: commandeId } : {}),
+      })
+      t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
+      t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, uid, before: sansTraceDeLaDemande(old), after: apres, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+      return { id: draftId }
+    }
+
+    // « Cette opération n'a pas eu lieu » : TOUTES les jambes sont défaites, à
+    // tout moment, encaissements compris. C'est aussi le seul chemin pour
+    // corriger une tranche mal tapée : annuler, ressaisir, encaisser.
+    if (action === 'trashBankOperation') {
+      const surBrouillon = payload.draftId != null
+      if (surBrouillon === (payload.historyId != null)) fail('STORE_TRANSACTION_INVALID', 'Indiquez la ligne à annuler.')
+      const corbeille = { statut: DELETED_STATUS, deletedAt: faitLe ?? now, ...recu, deletedBy: uid, deletedByName: profile.name || '', updatedAt: now }
+
+      if (surBrouillon) {
+        const draftId = cleanId(payload.draftId, 'draftId')
+        const corbeilleRef = commandeId
+          ? db.doc(`clients/${storeId}/history/${commandeId}`)
+          : db.collection(`clients/${storeId}/history`).doc()
+        if (commandeId && (await t.get(corbeilleRef)).exists) return { trashed: true, historyId: corbeilleRef.id, idempotent: true }
+        const ref = db.doc(`clients/${storeId}/drafts/${draftId}`)
+        const snap = await t.get(ref)
+        if (!snap.exists) fail('SETTLEMENT_DRAFT_NOT_FOUND', 'Transaction introuvable.')
+        const old = snap.data()
+        if (!estBanque(old)) fail('STORE_TRANSACTION_INVALID', PAS_UNE_BANQUE)
+        const nextBalances = impactAnnulationBanque(balances, old.reseau || STORE_NETWORKS[0], old)
+        t.set(corbeilleRef, { ...old, ...corbeille, origin: 'draft' })
+        t.delete(ref)
+        t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
+        t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, transactionId: draftId, historyId: corbeilleRef.id, uid, before: sansTraceDeLaDemande(old), beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
+        return { trashed: true, historyId: corbeilleRef.id }
+      }
+
+      const historyId = cleanId(payload.historyId, 'historyId')
+      const ref = db.doc(`clients/${storeId}/history/${historyId}`)
+      const snap = await t.get(ref)
+      if (!snap.exists) fail('STORE_TRANSACTION_NOT_FOUND', 'Transaction introuvable.')
+      const ligne = snap.data()
+      if (!estBanque(ligne)) fail('STORE_TRANSACTION_INVALID', PAS_UNE_BANQUE)
+      if (ligne.statut === DELETED_STATUS) {
+        if (commandeId) return { trashed: true, historyId, idempotent: true }
+        fail('STORE_TRANSACTION_INVALID', 'Cette opération a déjà été annulée.')
+      }
+      const nextBalances = impactAnnulationBanque(balances, ligne.reseau || STORE_NETWORKS[0], ligne)
+      t.update(ref, { ...corbeille, origin: 'history' })
       t.set(balanceRef, { balances: nextBalances, updatedAt: now }, { merge: true })
       t.set(db.collection(`clients/${storeId}/auditLogs`).doc(), { action, historyId, uid, beforeBalances: balances, afterBalances: nextBalances, createdAt: now })
       return { trashed: true, historyId }
