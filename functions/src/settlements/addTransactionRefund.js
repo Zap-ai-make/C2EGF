@@ -20,6 +20,7 @@ import { DealerRequestError, estPannePassagere } from '../errors.js'
 import { buildSafeUnexpectedErrorLog, writeSafeAuditLog, writeSafeErrorLog } from '../logging.js'
 import { estRembSiege, MESSAGE_GESTE_GENERIQUE } from '../storeTransactions/rembSiege.js'
 import { estTransfertArgent, MESSAGE_GESTE_TRANSFERT } from '../storeTransactions/transfertArgent.js'
+import { estBanque, MESSAGE_GESTE_BANQUE } from '../storeTransactions/banque.js'
 import {
   readValidatedProfile,
   validateAuthUid,
@@ -147,6 +148,7 @@ export async function addTransactionRefundHandler(request, { db, FieldValue, log
       // tranche client à rendre (TC-381).
       if (estRembSiege(draft)) throw new DealerRequestError('STORE_TRANSACTION_INVALID', MESSAGE_GESTE_GENERIQUE)
       if (estTransfertArgent(draft)) throw new DealerRequestError('STORE_TRANSACTION_INVALID', MESSAGE_GESTE_TRANSFERT)
+      if (estBanque(draft)) throw new DealerRequestError('STORE_TRANSACTION_INVALID', MESSAGE_GESTE_BANQUE)
 
       // ── Type métier ÉPINGLÉ (défense en profondeur, cf. C1) ────────────────
       // On relit le type épinglé par la 1re tranche (settlementType, champ serveur

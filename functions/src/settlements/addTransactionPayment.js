@@ -22,6 +22,7 @@ import { DealerRequestError, estPannePassagere } from '../errors.js'
 import { buildSafeUnexpectedErrorLog, writeSafeAuditLog, writeSafeErrorLog } from '../logging.js'
 import { estRembSiege, MESSAGE_GESTE_GENERIQUE } from '../storeTransactions/rembSiege.js'
 import { estTransfertArgent, MESSAGE_GESTE_TRANSFERT } from '../storeTransactions/transfertArgent.js'
+import { estBanque, MESSAGE_GESTE_BANQUE } from '../storeTransactions/banque.js'
 import {
   readValidatedProfile,
   validateAuthUid,
@@ -126,6 +127,7 @@ export async function addTransactionPaymentHandler(request, { db, FieldValue, lo
       // sort du stock, quand une tranche de dépôt y entre (TC-381).
       if (estRembSiege(draft)) throw new DealerRequestError('STORE_TRANSACTION_INVALID', MESSAGE_GESTE_GENERIQUE)
       if (estTransfertArgent(draft)) throw new DealerRequestError('STORE_TRANSACTION_INVALID', MESSAGE_GESTE_TRANSFERT)
+      if (estBanque(draft)) throw new DealerRequestError('STORE_TRANSACTION_INVALID', MESSAGE_GESTE_BANQUE)
 
       // La tranche elle-même, partagée avec l'acceptation d'un remboursement
       // demandé par l'agent (contrat Oxygen v10 §11.3) : tranche.js.
