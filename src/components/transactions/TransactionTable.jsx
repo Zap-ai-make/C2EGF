@@ -78,6 +78,7 @@ const TEINTES_CASES = {
   siege: { texte: 'text-siege', cadre: 'border-siege/30 bg-siege-soft', anneau: 'ring-siege' },
   transfert: { texte: 'text-transfert', cadre: 'border-transfert/30 bg-transfert-soft', anneau: 'ring-transfert' },
   retraitTransfert: { texte: 'text-transfert', cadre: 'border-transfert/30 bg-transfert-soft', anneau: 'ring-transfert' },
+  banque: { texte: 'text-brand-600', cadre: 'border-brand-200 bg-brand-50', anneau: 'ring-brand-500' },
 }
 
 /**
@@ -245,6 +246,7 @@ const TransactionTable = memo(function TransactionTable() {
     siege: totauxEnAttente.nbSiege,
     transfert: totauxEnAttente.nbTransfertsDus,
     retraitTransfert: totauxEnAttente.nbRetraitsARecevoir,
+    banque: totauxEnAttente.nbBanqueARecevoir,
   }
   const filtreActif = filtre !== 'tout' && comptesParNature[filtre] > 0 ? filtre : 'tout'
   useEffect(() => {
@@ -1080,7 +1082,7 @@ const TransactionTable = memo(function TransactionTable() {
           <CaseFiltre
             teinte="tout"
             libelle="Tout"
-            nombre={totauxEnAttente.nbDepots + totauxEnAttente.nbRetraits + totauxEnAttente.nbSiege + totauxEnAttente.nbTransfertsDus + totauxEnAttente.nbRetraitsARecevoir}
+            nombre={totauxEnAttente.nbDepots + totauxEnAttente.nbRetraits + totauxEnAttente.nbSiege + totauxEnAttente.nbTransfertsDus + totauxEnAttente.nbRetraitsARecevoir + totauxEnAttente.nbBanqueARecevoir}
             choisie={filtreActif === 'tout'}
             estompee={filtreActif !== 'tout'}
             desactivee={false}
@@ -1151,6 +1153,22 @@ const TransactionTable = memo(function TransactionTable() {
               desactivee={false}
               onChoisir={() => choisirFiltre('retraitTransfert')}
               testIds={{ caseId: 'case-retraits-transfert-non-terminees', nombreId: 'nombre-retraits-transfert-non-terminees', totalId: 'total-retraits-transfert-non-terminees' }}
+            />
+          )}
+          {/* Les opérations en banque (spec 2026-12-19), seulement quand il y en
+              a, comme les transferts : ce qui reste à recevoir de la banque, que
+              le Total caisse ajoute. */}
+          {totauxEnAttente.nbBanqueARecevoir > 0 && (
+            <CaseFiltre
+              teinte="banque"
+              libelle="Banque"
+              nombre={totauxEnAttente.nbBanqueARecevoir}
+              total={totauxEnAttente.banqueARecevoir}
+              choisie={filtreActif === 'banque'}
+              estompee={filtreActif !== 'tout' && filtreActif !== 'banque'}
+              desactivee={false}
+              onChoisir={() => choisirFiltre('banque')}
+              testIds={{ caseId: 'case-banque-non-terminees', nombreId: 'nombre-banque-non-terminees', totalId: 'total-banque-non-terminees' }}
             />
           )}
         </div>

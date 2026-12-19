@@ -1,6 +1,7 @@
 import { isDepositType, isWithdrawalType } from './financialImpact'
 import { estRembSiege } from './rembSiege.js'
 import { estTransfertArgent } from './transfertArgent.js'
+import { estBanque } from './banque.js'
 
 /**
  * L'argent dehors — ce que les boutiques ont engagé sans l'avoir encaissé.
@@ -93,6 +94,8 @@ export function agregerArgentDehors(brouillons, boutiques = []) {
     if (estRembSiege(brouillon)) continue
     // Un transfert d'argent non plus : son client n'est pas un agent (TC-414).
     if (estTransfertArgent(brouillon)) continue
+    // Une opération en banque non plus : c'est la boutique qui va à la banque.
+    if (estBanque(brouillon)) continue
     const ligne = parId.get(brouillon?.storeId)
     if (!ligne) { horsReseau += 1; continue }
 

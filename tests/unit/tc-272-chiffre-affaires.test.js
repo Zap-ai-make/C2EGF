@@ -156,6 +156,7 @@ describe('TC-272 — la somme', () => {
       .mockResolvedValueOnce({ data: () => ({ total: 0 }) })          // type: Clôture
       .mockResolvedValueOnce({ data: () => ({ total: 0 }) })          // type: Remb. siège
       .mockResolvedValueOnce({ data: () => ({ total: 0 }) })          // type: Transfert argent
+      .mockResolvedValueOnce({ data: () => ({ total: 0 }) })          // type: Banque
       .mockResolvedValueOnce({ data: () => ({ total: 0 }) })          // statut: Annulée
       .mockResolvedValueOnce({ data: () => ({ total: 0 }) })          // statut: Supprimée
       .mockResolvedValueOnce({ data: () => ({ total: 0 }) })          // Ravitaillement∩Annulée
@@ -168,6 +169,8 @@ describe('TC-272 — la somme', () => {
       .mockResolvedValueOnce({ data: () => ({ total: 0 }) })          // Remb. siège∩Supprimée
       .mockResolvedValueOnce({ data: () => ({ total: 0 }) })          // Transfert argent∩Annulée
       .mockResolvedValueOnce({ data: () => ({ total: 0 }) })          // Transfert argent∩Supprimée
+      .mockResolvedValueOnce({ data: () => ({ total: 0 }) })          // Banque∩Annulée
+      .mockResolvedValueOnce({ data: () => ({ total: 0 }) })          // Banque∩Supprimée
     const r = await chiffreAffaires({ type: 'jour', cle: '2026-10-15' })
     expect(r).toEqual({ total: 847300000, incomplet: false })
     expect(sum).toHaveBeenCalledWith('montant')
@@ -283,7 +286,30 @@ describe('TC-272 — la somme', () => {
       'Remb. siège×Annulée', 'Remb. siège×Supprimée',
       // Le transfert d'argent (2026-11-23) : hors CA de même.
       'Transfert argent×Annulée', 'Transfert argent×Supprimée',
+      // L'opération en banque (2026-12-19) : hors CA de même.
+      'Banque×Annulée', 'Banque×Supprimée',
     ].sort())
+  })
+
+  /**
+   * ⚠ UNE OPÉRATION EN BANQUE NON PLUS (spec 2026-12-19) : la boutique change
+   *   ses espèces en stock, ou l'inverse. Jeu : 350 000 d'activité cliente, un
+   *   dépôt en banque validé de 500 000 et un supprimé de 100 000.
+   */
+  it('[TC-272-BQ] une opération en banque n’entre pas dans le chiffre d’affaires', async () => {
+    getAggregateFromServer.mockImplementation(async ({ c }) => {
+      const type = c.find((clause) => clause.f === 'type')?.v
+      const statut = c.find((clause) => clause.f === 'statut')?.v
+      const total = (() => {
+        if (!type && !statut) return 950000
+        if (type === 'Banque' && !statut) return 600000
+        if (!type && statut === 'Supprimée') return 100000
+        if (type === 'Banque' && statut === 'Supprimée') return 100000
+        return 0
+      })()
+      return { data: () => ({ total }) }
+    })
+    expect(await chiffreAffaires({ type: 'jour', cle: '2026-10-15' })).toEqual({ total: 350000, incomplet: false })
   })
 
   /**
@@ -334,13 +360,14 @@ describe('TC-272 — la somme', () => {
    *   EXCLUSION (ronde de correction 2, R52) : total − Σ(A) − Σ(B∪C) +
    *   Σ(intersections), JAMAIS la simple soustraction à six termes de la
    *   ronde 1 (qui double-comptait — voir `tc-273-05`). Dans l'ORDRE
-   *   d'émission : total, 5× type, 2× statut, 10× intersection — quinze depuis
+   *   d'émission : total, 6× type, 2× statut, 12× intersection — quinze depuis
    *   le remboursement au siège (2026-11-14), dix-huit depuis le transfert
-   *   d'argent (2026-11-23), cinquième type hors CA.
-   *   100000 − (1000+2000+3000+7000+6000) − (4000+5000)
-   *   + (100+200+300+400+500+600+700+800+900+1000) = 100000 − 19000 − 9000 + 5500 = 77500.
+   *   d'argent (2026-11-23), vingt et une depuis l'opération en banque
+   *   (2026-12-19), sixième type hors CA.
+   *   100000 − (1000+2000+3000+7000+6000+8000) − (4000+5000)
+   *   + (100+200+300+400+500+600+700+800+900+1000+1100+1200) = 100000 − 27000 − 9000 + 7800 = 71800.
    */
-  it('[TC-272-14] dix-huit agrégations sont émises, et le résultat suit l’inclusion-exclusion complète', async () => {
+  it('[TC-272-14] vingt et une agrégations sont émises, et le résultat suit l’inclusion-exclusion complète', async () => {
     getAggregateFromServer
       .mockResolvedValueOnce({ data: () => ({ total: 100000 }) }) // total
       .mockResolvedValueOnce({ data: () => ({ total: 1000 }) })   // type: Ravitaillement
@@ -348,6 +375,7 @@ describe('TC-272 — la somme', () => {
       .mockResolvedValueOnce({ data: () => ({ total: 3000 }) })   // type: Clôture
       .mockResolvedValueOnce({ data: () => ({ total: 7000 }) })   // type: Remb. siège
       .mockResolvedValueOnce({ data: () => ({ total: 6000 }) })   // type: Transfert argent
+      .mockResolvedValueOnce({ data: () => ({ total: 8000 }) })   // type: Banque
       .mockResolvedValueOnce({ data: () => ({ total: 4000 }) })   // statut: Annulée
       .mockResolvedValueOnce({ data: () => ({ total: 5000 }) })   // statut: Supprimée
       .mockResolvedValueOnce({ data: () => ({ total: 100 }) })    // Ravitaillement∩Annulée
@@ -360,9 +388,11 @@ describe('TC-272 — la somme', () => {
       .mockResolvedValueOnce({ data: () => ({ total: 800 }) })    // Remb. siège∩Supprimée
       .mockResolvedValueOnce({ data: () => ({ total: 900 }) })    // Transfert argent∩Annulée
       .mockResolvedValueOnce({ data: () => ({ total: 1000 }) })   // Transfert argent∩Supprimée
+      .mockResolvedValueOnce({ data: () => ({ total: 1100 }) })   // Banque∩Annulée
+      .mockResolvedValueOnce({ data: () => ({ total: 1200 }) })   // Banque∩Supprimée
     const r = await chiffreAffaires({ type: 'jour', cle: '2026-10-15' })
-    expect(getAggregateFromServer).toHaveBeenCalledTimes(18)
-    expect(r).toEqual({ total: 77500, incomplet: false })
+    expect(getAggregateFromServer).toHaveBeenCalledTimes(21)
+    expect(r).toEqual({ total: 71800, incomplet: false })
   })
 
   /**

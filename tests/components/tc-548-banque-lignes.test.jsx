@@ -48,7 +48,8 @@ beforeEach(() => {
   }
 })
 
-const rangee = (texte) => screen.getAllByText(texte)[0].closest('tr')
+// « Banque » est aussi le libellé de sa case de filtre : la rangée est le premier qui vit dans un <tr>.
+const rangee = (texte) => screen.getAllByText(texte).map((element) => element.closest('tr')).find(Boolean)
 const montant = () => within(screen.getByTestId('menu-reglement')).getByLabelText('Montant (FCFA)')
 
 describe('TC-548 — la ligne en attente', () => {
@@ -92,6 +93,16 @@ describe('TC-548 — la ligne en attente', () => {
     expect(ligne).toHaveTextContent(/Encaissé : 200\s000 FCFA/)
     expect(ligne).toHaveTextContent(/Reste : 300\s000 FCFA/)
     expect(within(ligne).queryByRole('button', { name: 'Modifier' })).toBeNull()
+  })
+
+  it('[TC-548-09] la case « Banque » : son nombre, son reste, son filtre ; « Tout » la compte', () => {
+    render(<TransactionTable />)
+    expect(screen.getByTestId('nombre-banque-non-terminees')).toHaveTextContent('1')
+    expect(screen.getByTestId('total-banque-non-terminees')).toHaveTextContent(/300\s000/)
+    expect(screen.getByTestId('nombre-tout-non-terminees')).toHaveTextContent('2')
+    fireEvent.click(screen.getByTestId('case-banque-non-terminees'))
+    expect(screen.queryByText('45441020')).toBeNull()
+    expect(rangee('Banque')).toBeTruthy()
   })
 
   it('[TC-548-05] la ligne d’agent ne change pas : Encaisser par mode, badge Crédit', () => {

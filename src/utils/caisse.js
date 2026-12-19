@@ -2,6 +2,7 @@ import { REFUSEE } from '../services/fileEnvoi.js'
 import { montantRestant } from './argentDehors.js'
 import { estRembSiege } from './rembSiege.js'
 import { estTransfertArgent } from './transfertArgent.js'
+import { estBanque } from './banque.js'
 
 /**
  * La caisse : ce que la boutique tient, et ce qui est encore en route.
@@ -22,13 +23,16 @@ const normaliser = (valeur) => String(valeur || '')
  * La nature d'une non terminée : ce que comptent les cases au-dessus de la
  * liste, et ce que trie leur filtre. Une seule lecture pour les deux.
  *
- * @returns {'depot'|'retrait'|'siege'|'transfert'|'retraitTransfert'|null}
+ * @returns {'depot'|'retrait'|'siege'|'transfert'|'retraitTransfert'|'banque'|null}
  */
 export function natureEnAttente(transaction) {
   if (!transaction) return null
   if (estRembSiege(transaction)) return 'siege'
   // Deux natures : une case et un filtre pour chaque sens (relecture du 23 novembre).
   if (estTransfertArgent(transaction)) return transaction.operation === 'retrait' ? 'retraitTransfert' : 'transfert'
+  // Une opération en banque, dépôt ou retrait : dans les deux cas, ce qui reste
+  // à recevoir de la banque (spec 2026-12-19).
+  if (estBanque(transaction)) return 'banque'
   const type = normaliser(transaction.type)
   return type === 'depot' || type === 'retrait' ? type : null
 }
@@ -80,11 +84,14 @@ const resteATraiter = (ligne) => {
  * opposé : ce qu'il reste à envoyer au siège (transferts), ce que le siège
  * doit encore rendre (retraits), chacune avec son compte.
  *
- * @returns {{depots: number, retraits: number, nbDepots: number, nbRetraits: number, siege: number, nbSiege: number, transfertsDus: number, nbTransfertsDus: number, retraitsARecevoir: number, nbRetraitsARecevoir: number}}
+ * Une opération en banque (spec 2026-12-19), en une somme : ce qui reste à
+ * recevoir de la banque — du stock pour un dépôt, des espèces pour un retrait.
+ *
+ * @returns {{depots: number, retraits: number, nbDepots: number, nbRetraits: number, siege: number, nbSiege: number, transfertsDus: number, nbTransfertsDus: number, retraitsARecevoir: number, nbRetraitsARecevoir: number, banqueARecevoir: number, nbBanqueARecevoir: number}}
  */
 export function sommesEnAttente(transactions = []) {
   const vues = new Set()
-  const somme = { depots: 0, retraits: 0, nbDepots: 0, nbRetraits: 0, siege: 0, nbSiege: 0, transfertsDus: 0, nbTransfertsDus: 0, retraitsARecevoir: 0, nbRetraitsARecevoir: 0 }
+  const somme = { depots: 0, retraits: 0, nbDepots: 0, nbRetraits: 0, siege: 0, nbSiege: 0, transfertsDus: 0, nbTransfertsDus: 0, retraitsARecevoir: 0, nbRetraitsARecevoir: 0, banqueARecevoir: 0, nbBanqueARecevoir: 0 }
 
   for (const transaction of transactions) {
     if (!transaction || vues.has(transaction.id)) continue
@@ -107,6 +114,11 @@ export function sommesEnAttente(transactions = []) {
     if (nature === 'retraitTransfert') {
       somme.retraitsARecevoir += resteATraiter(transaction)
       somme.nbRetraitsARecevoir += 1
+      continue
+    }
+    if (nature === 'banque') {
+      somme.banqueARecevoir += resteATraiter(transaction)
+      somme.nbBanqueARecevoir += 1
       continue
     }
 
@@ -148,14 +160,19 @@ export function sommesEnAttente(transactions = []) {
  * l'argent reçu pour le siège se retranche comme un remboursement, celui que
  * le siège doit rendre s'ajoute comme un dépôt non terminé.
  *
+ * Une opération en banque non terminée a fait sortir de l'argent d'une réserve
+ * qui reviendra dans l'autre (spec 2026-12-19) : son reste s'ajoute, pour un
+ * dépôt comme pour un retrait, et T ne bouge ni à la saisie ni à l'encaissement.
+ *
  * C'est ce qui fait de T un chiffre vérifiable à la main en fin de journée,
  * là où stock + liquidité seuls laissent toujours un écart à expliquer.
  *
- * @param {{stock: number, liquidite: number, depots: number, retraits: number, siege?: number, transfertsDus?: number, retraitsARecevoir?: number}} parts
+ * @param {{stock: number, liquidite: number, depots: number, retraits: number, siege?: number, transfertsDus?: number, retraitsARecevoir?: number, banqueARecevoir?: number}} parts
  * @returns {number}
  */
-export function totalCaisse({ stock = 0, liquidite = 0, depots = 0, retraits = 0, siege = 0, transfertsDus = 0, retraitsARecevoir = 0 } = {}) {
+export function totalCaisse({ stock = 0, liquidite = 0, depots = 0, retraits = 0, siege = 0, transfertsDus = 0, retraitsARecevoir = 0, banqueARecevoir = 0 } = {}) {
   return (Number(stock) || 0) + (Number(liquidite) || 0) + (Number(depots) || 0)
     - (Number(retraits) || 0) - (Number(siege) || 0)
     - (Number(transfertsDus) || 0) + (Number(retraitsARecevoir) || 0)
+    + (Number(banqueARecevoir) || 0)
 }

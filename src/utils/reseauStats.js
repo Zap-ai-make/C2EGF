@@ -26,6 +26,7 @@ import { parsefrenchDate } from './helpers.js'
 import { isDepositType, isWithdrawalType } from './financialImpact.js'
 import { estRembSiege } from './rembSiege.js'
 import { estTransfertArgent } from './transfertArgent.js'
+import { estBanque } from './banque.js'
 
 /**
  * Seuil de décrochage, en jours. Décidé avec C2EGF : un seuil unique, le même
@@ -51,9 +52,10 @@ export const estAnnulee = (tx) => sansAccent(tx?.statut) === 'annulee'
 
 /**
  * L'agent s'est présenté : toute opération non annulée en atteste. Sauf un
- * transfert d'argent, dont le client n'est pas un agent (spec 2026-11-23).
+ * transfert d'argent, dont le client n'est pas un agent (spec 2026-11-23), et
+ * une opération en banque, où aucun agent n'est venu (spec 2026-12-19).
  */
-export const compteCommeVisite = (tx) => Boolean(tx) && !estAnnulee(tx) && !estTransfertArgent(tx)
+export const compteCommeVisite = (tx) => Boolean(tx) && !estAnnulee(tx) && !estTransfertArgent(tx) && !estBanque(tx)
 
 /**
  * L'argent a bougé : ni annulée, ni encore en attente de règlement.

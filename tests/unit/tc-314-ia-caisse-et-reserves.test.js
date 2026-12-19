@@ -132,6 +132,7 @@ describe('TC-314 — la caisse lue par le modèle', () => {
       retraits_non_termines: { nombre: 1, montant: 10000 },
       remboursements_siege_non_envoyes: { nombre: 0, montant: 0 },
       transferts_non_termines: { nombre: 0, a_envoyer_au_siege: 0, a_encaisser_du_siege: 0 },
+      banque_non_terminee: { nombre: 0, a_recevoir: 0 },
       total_caisse: 200000 + 35000 + 40000 - 10000,
     })
   })

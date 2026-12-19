@@ -12,5 +12,7 @@ export const TYPES_DEALER = Object.freeze(['Ravitaillement', 'Retour', 'Clôture
 // Le rétablir dans le CA = retirer « Remb. siège » de cette liste.
 // Le transfert d'argent non plus (spec 2026-11-23) : l'argent est au client
 // ordinaire et au siège, la boutique ne fait que le faire passer.
-export const TYPES_HORS_CA = Object.freeze([...TYPES_DEALER, 'Remb. siège', 'Transfert argent'])
+// L'opération en banque non plus (spec 2026-12-19) : la boutique change ses
+// espèces en stock, ou l'inverse ; aucun agent n'y est servi.
+export const TYPES_HORS_CA = Object.freeze([...TYPES_DEALER, 'Remb. siège', 'Transfert argent', 'Banque'])
 export const STATUTS_DEFAITS = Object.freeze(['Annulée', 'Supprimée'])

@@ -61,9 +61,11 @@ export function lireLaCaisse({ soldes, enAttente = [] } = {}) {
       a_envoyer_au_siege: attente.transfertsDus,
       a_encaisser_du_siege: attente.retraitsARecevoir,
     },
+    // Les opérations avec la banque : ce qui reste à recevoir d'elle (spec 2026-12-19).
+    banque_non_terminee: { nombre: attente.nbBanqueARecevoir, a_recevoir: attente.banqueARecevoir },
     total_caisse: totalCaisse({
       stock, liquidite: especes, depots: attente.depots, retraits: attente.retraits, siege: attente.siege,
-      transfertsDus: attente.transfertsDus, retraitsARecevoir: attente.retraitsARecevoir,
+      transfertsDus: attente.transfertsDus, retraitsARecevoir: attente.retraitsARecevoir, banqueARecevoir: attente.banqueARecevoir,
     }),
   }
 }
