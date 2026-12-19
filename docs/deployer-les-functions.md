@@ -948,6 +948,43 @@ est passée).
 
 Coût : docs/rester-dans-le-quota-gratuit.md §A7.
 
+## 26. La banque dans le formulaire : cinq functions, puis le front
+
+Spec : `docs/superpowers/specs/2026-12-19-banque-formulaire-design.md`. Un onglet
+« Banque » dans « Enregistrer une transaction » : la boutique y verse des espèces
+pour du stock (dépôt) ou envoie du stock pour des espèces (retrait), d'un coup
+(« Valider ») ou en deux temps (« Non Terminées », puis « Encaisser »). Ni règle
+ni index nouveaux.
+
+**Quand :** avec le reste, après le chantier 3 (décision de l'utilisateur du
+2026-12-19 : ni push ni déploiement avant la fin des chantiers 2 et 3).
+
+**Dans cet ordre — les functions AVANT le front :** un serveur qui ne connaît pas
+`addBankOperation` répond « Commande inconnue. », que la file d'envoi prend pour
+un refus définitif ; la saisie serait perdue.
+
+1. **Les quatre functions de la caisse** (guillemets autour de `--only`, §1) :
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:storeTransactionCommand,functions:addTransactionPayment,functions:addTransactionRefund,functions:listOutstandingDrafts" --project production
+   ```
+   `storeTransactionCommand` porte les quatre actions de la banque et refuse les
+   gestes d'agent sur une ligne de banque ; les deux règlements et
+   `listOutstandingDrafts` (le dealer) l'écartent.
+2. **`pointEntreeOxygen` seule** (§8) : une ligne de banque n'entre pas dans le
+   flux Oxygen.
+   ```powershell
+   npx firebase deploy --only "functions:pointEntreeOxygen" --project production
+   ```
+   Puis la sonde sans jeton (§8, étape 4) : `403`.
+3. **Le front**, puis recharger les postes : l'onglet apparaît.
+
+Essai : un dépôt en banque de 1 000 F en « Non Terminées » (l'espèce baisse de
+1 000), puis « Encaisser » (le stock monte de 1 000) ; le Total caisse ne bouge
+pas. Puis « Annuler » la ligne dans l'historique : les deux soldes reviennent.
+
+Coût : docs/rester-dans-le-quota-gratuit.md §A8.
+
 ---
 
 ## Ce qu'il n'y a PAS à déployer

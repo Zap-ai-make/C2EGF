@@ -479,6 +479,22 @@ rien n'est relu ligne à ligne à l'ouverture.
   client) et recopier les badges dans l'annuaire chaque nuit (~6 000 lectures
   chaque matin).
 
+### A8. La banque dans le formulaire (2026-12-19) — le coût d'une transaction
+
+Spec : `docs/superpowers/specs/2026-12-19-banque-formulaire-design.md`. Une
+opération en banque est une ligne comme une autre, calquée sur les transferts
+d'argent : aucune lecture de plus qu'eux.
+
+- **Chaque geste** (saisie, encaissement, modification, annulation) : la
+  transaction lit le profil, la boutique, les soldes et la ligne visée, puis
+  écrit la ligne, les soldes et le journal — le coût d'un transfert d'argent.
+- **L'affichage** : la ligne arrive par les écoutes des non terminées et de
+  l'historique déjà ouvertes ; rien de plus.
+- **Le chiffre d'affaires du patron** : « Banque » est un type hors CA de plus,
+  soit 3 agrégations de plus par calcul (21 au lieu de 18), chacune une lecture
+  par tranche de 1 000 lignes.
+- Aucun index, aucune règle, aucun déclencheur nouveaux.
+
 ### Ce que ça donne
 
 | Ouverture d'une session boutique | Lectures |
