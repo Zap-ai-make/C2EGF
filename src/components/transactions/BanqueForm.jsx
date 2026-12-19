@@ -6,7 +6,7 @@ import Toast from '../Toast'
 import Dialog from '../ui/Dialog'
 import { MESSAGES, NETWORK_OPTIONS } from '../../utils/constants.js'
 import logger from '../../utils/logger.js'
-import { estBanque, evaluerBanque, preparerBanque } from '../../utils/banque.js'
+import { ESPECE_INSUFFISANTE, STOCK_INSUFFISANT, estBanque, evaluerBanque, preparerBanque } from '../../utils/banque.js'
 
 /**
  * L'onglet « Banque » de la fenêtre « Enregistrer une transaction »
@@ -58,6 +58,7 @@ function BanqueForm({ onComplete, onCancel, annoncer = null }) {
 
   const evaluation = evaluerBanque({ ...champs, ...reserves })
   const desactive = !evaluation.ok || enCours
+  const reserveManque = [STOCK_INSUFFISANT, ESPECE_INSUFFISANTE].includes(evaluation.raison)
 
   const demander = (statut) => {
     const preparation = preparerBanque({ ...champs, ...reserves })
@@ -122,7 +123,11 @@ function BanqueForm({ onComplete, onCancel, annoncer = null }) {
             value={champs.montant}
             onChange={(e) => setChamps((avant) => ({ ...avant, montant: e.target.value }))}
             placeholder="Saisir le montant"
-            className="w-full max-w-xs px-3 py-2 border-2 rounded text-right font-mono text-lg tabular-nums focus:outline-none transition-colors border-line focus-visible:ring-2 focus-visible:ring-brand-400"
+            className={`w-full max-w-xs px-3 py-2 border-2 rounded text-right font-mono text-lg tabular-nums focus:outline-none transition-colors ${
+              reserveManque
+                ? 'border-danger focus-visible:ring-2 focus-visible:ring-danger'
+                : 'border-line focus-visible:ring-2 focus-visible:ring-brand-400'
+            }`}
           />
         </div>
 

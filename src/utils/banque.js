@@ -33,6 +33,10 @@ const quiPart = (operation) => (operation === 'retrait' ? 'stock' : 'liquidite')
 /** La réserve qui arrive : l'autre. */
 const quiArrive = (operation) => (operation === 'retrait' ? 'liquidite' : 'stock')
 
+/** Les deux refus qui font rougir le montant, comme le stock manquant dans l'onglet Agent. */
+export const STOCK_INSUFFISANT = 'Stock insuffisant.'
+export const ESPECE_INSUFFISANTE = 'Espèce insuffisante.'
+
 /**
  * Ce que l'onglet permet, et la première raison de son refus — dite dans le
  * bandeau de l'onglet, comme pour un agent.
@@ -49,7 +53,7 @@ export function evaluerBanque({ operation, montant, stock, liquidite }) {
   const valeur = parseFcfaAmount(montant)
   if (valeur === null) return refus('Montant invalide (entier supérieur à 0).')
   const disponible = Number(operation === 'retrait' ? stock : liquidite) || 0
-  if (valeur > disponible) return refus(operation === 'retrait' ? 'Stock insuffisant.' : 'Espèce insuffisante.')
+  if (valeur > disponible) return refus(operation === 'retrait' ? STOCK_INSUFFISANT : ESPECE_INSUFFISANTE)
   return { ok: true, raison: '' }
 }
 

@@ -125,16 +125,23 @@ describe('TC-547 — l’onglet Banque', () => {
     expect(transactions.ajouterBanque).toHaveBeenCalledWith({ operation: 'retrait', montant: 200000 }, 'Non Terminées')
   })
 
-  it('[TC-547-05] la réserve qui part ne suffit pas : le bandeau le dit, les boutons restent gris', () => {
+  it('[TC-547-05] la réserve qui part ne suffit pas : le bandeau le dit, le montant rougit, les boutons restent gris', () => {
     liquidite = 100_000
     ouvrirBanque()
+    // Champ vide : le bandeau demande les champs, le montant ne rougit pas (comme l'onglet Agent).
+    expect(montant()).not.toHaveClass('border-danger')
     remplir('Dépôt', '500000')
     expect(screen.getByText('Espèce insuffisante.')).toBeInTheDocument()
+    expect(montant()).toHaveClass('border-danger')
     expect(bouton('Valider')).toBeDisabled()
     expect(bouton('Non Terminées')).toBeDisabled()
     fireEvent.click(screen.getByRole('radio', { name: 'Retrait' }))
     fireEvent.change(montant(), { target: { value: '400000' } })
     expect(screen.getByText('Stock insuffisant.')).toBeInTheDocument()
+    expect(montant()).toHaveClass('border-danger')
+    fireEvent.change(montant(), { target: { value: '50000' } })
+    expect(montant()).not.toHaveClass('border-danger')
+    expect(montant()).toHaveClass('border-line')
   })
 
   it('[TC-547-06] en modification : onglet Banque imposé, nature figée, Sauvegarder', async () => {
