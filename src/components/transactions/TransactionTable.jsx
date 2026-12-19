@@ -15,7 +15,7 @@ import { useTransactions } from '../../context/transactions.jsx'
 import { useTheme } from '../../context/ThemeContext.jsx'
 import { PAYMENT_METHODS } from '../../utils/constants.js'
 import { REFUSEE, REGLEMENT } from '../../services/fileEnvoi.js'
-import { getClientName, nomDeLigne, libelleDeLigne, formatTransactionDateTime } from '../../utils/helpers.js'
+import { getClientName, nomDeLigne, libelleDeLigne, typeDeTeinte, formatTransactionDateTime } from '../../utils/helpers.js'
 import { SkeletonRow } from '../ui/SkeletonList.jsx'
 import EmptyState from '../ui/EmptyState.jsx'
 import Dialog from '../ui/Dialog.jsx'
@@ -38,7 +38,9 @@ import { useEnvois } from '../../context/envoisContexte.js'
 import EtatEnvoi from '../ui/EtatEnvoi.jsx'
 import EnvoiSiegeMenu from './EnvoiSiegeMenu.jsx'
 import TrancheTransfertMenu from './TrancheTransfertMenu.jsx'
+import EncaissementBanqueMenu from './EncaissementBanqueMenu.jsx'
 import { consequenceAnnulationTransfert, estTransfertArgent } from '../../utils/transfertArgent.js'
+import { consequenceAnnulationBanque, estBanque } from '../../utils/banque.js'
 import { consequenceAnnulation, estRembSiege, REMB_SIEGE_ACTIF } from '../../utils/rembSiege.js'
 import { libelleVase } from '../../utils/ravitaillement.js'
 import { useDemandesAgent } from '../../hooks/useDemandesAgent.js'
@@ -121,7 +123,7 @@ function CaseFiltre({ teinte, libelle, nombre, total, choisie, estompee, desacti
 const AUCUNE_ARRIVEE = new Map()
 
 const TransactionTable = memo(function TransactionTable() {
-  const { pendingTransactions, completedTransactions, getActionButtons, getTransactionStyles, addPaymentTranche, addRefundTranche, startEditTransaction, trashTransaction, envoyerAuSiege, traiterTransfertArgent, loading } = useTransactions()
+  const { pendingTransactions, completedTransactions, getActionButtons, getTransactionStyles, addPaymentTranche, addRefundTranche, startEditTransaction, trashTransaction, envoyerAuSiege, traiterTransfertArgent, encaisserBanque, loading } = useTransactions()
   // Les demandes des agents (contrat Oxygen v4) : en tête du tableau, quel que
   // soit le filtre, hors des cases et du Total caisse — ce ne sont pas encore
   // des opérations. Vides hors ligne et là où le profil n'ouvre pas Oxygen.
@@ -350,7 +352,7 @@ const TransactionTable = memo(function TransactionTable() {
           behavior: prefereMouvementReduit() ? 'auto' : 'smooth',
         })
       }
-    } else if (actionType === 'payerPar' || actionType === 'rembourser' || actionType === 'encaisser' || actionType === 'envoyerSiege' || actionType === 'trancheTransfert') {
+    } else if (actionType === 'payerPar' || actionType === 'rembourser' || actionType === 'encaisser' || actionType === 'envoyerSiege' || actionType === 'trancheTransfert' || actionType === 'encaisserBanque') {
       if (activeDropdown === transactionId) {
         setActiveDropdown(null)
         setCurrentActionType(null)
@@ -481,6 +483,31 @@ const TransactionTable = memo(function TransactionTable() {
       })
     }
   }, [traiterTransfertArgent])
+
+  /**
+   * Ce qui arrive de la banque sur une opération en attente. Même chemin que
+   * la tranche d'un transfert : le menu se ferme, l'encaissement part derrière.
+   */
+  const handleEncaissementBanque = useCallback(async (transactionId, montant) => {
+    const actionKey = `${transactionId}-encaisserBanque`
+    setProcessingActions(prev => new Set(prev).add(actionKey))
+    setActiveDropdown(null)
+    setCurrentActionType(null)
+    setDropdownStep(1)
+    try {
+      await encaisserBanque(transactionId, montant)
+    } catch (error) {
+      logger.user.error('Encaissement en banque', error)
+      setRollbackToast({ show: true, message: error?.message || 'Encaissement non enregistré', type: 'rollback' })
+      setTimeout(() => setRollbackToast({ show: false, message: '', type: 'info' }), 4000)
+    } finally {
+      setProcessingActions(prev => {
+        const suivant = new Set(prev)
+        suivant.delete(actionKey)
+        return suivant
+      })
+    }
+  }, [encaisserBanque])
 
   /**
    * La réponse à une demande d'agent : le geste qui part, par demande.
@@ -744,7 +771,7 @@ const TransactionTable = memo(function TransactionTable() {
     // Dans le cadre d'un groupe ouvert, chaque cellule porte son bout de bordure.
     const cadre = (bords = {}) => (enfant ? ` ${bordureCadre({ ...bords, fin: item.fin })}` : '')
     const actions = getActionButtons(transaction)
-    const styles = getTransactionStyles(transaction.type)
+    const styles = getTransactionStyles(typeDeTeinte(transaction))
     const isProcessingTransaction = [...processingActions].some(key => key.startsWith(`${transaction.id}-`))
     const attente = attenteDe(transaction, maintenant)
 
@@ -825,6 +852,13 @@ const TransactionTable = memo(function TransactionTable() {
               )}
             </div>
           )}
+          {estBanque(transaction) && (Number(transaction.montantTraite) || 0) > 0 && (
+            <div className="mt-0.5 text-xs font-normal tabular-nums text-ink-muted">
+              Encaissé : {Number(transaction.montantTraite).toLocaleString('fr-FR')} FCFA
+              {' · '}
+              <span className="text-warn">Reste : {(Number(transaction.resteATraiter) || 0).toLocaleString('fr-FR')} FCFA</span>
+            </div>
+          )}
           <ReglementsEnAttente reglements={transaction.reglementsEnAttente} onRetirer={retirerEnvoi} />
         </td>
         <td className={`px-4 py-3 text-base${cadre({ derniere: true })}`}>
@@ -890,6 +924,17 @@ const TransactionTable = memo(function TransactionTable() {
                 className="rounded border border-line bg-surface px-3 py-1 text-xs font-medium text-ink transition-colors hover:bg-brand-50 disabled:cursor-not-allowed disabled:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 dropdown-trigger"
               >
                 {transaction.operation === 'retrait' ? 'Encaisser' : 'Envoyer au siège'}
+              </button>
+            )}
+
+            {/* Opération en banque : ce qui arrive de la banque, sans mode. */}
+            {actions.encaisserBanque && (
+              <button
+                onClick={(e) => handleActionClick(transaction.id, 'encaisserBanque', e)}
+                disabled={isProcessingTransaction}
+                className="rounded border border-line bg-surface px-3 py-1 text-xs font-medium text-ink transition-colors hover:bg-brand-50 disabled:cursor-not-allowed disabled:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 dropdown-trigger"
+              >
+                Encaisser
               </button>
             )}
 
@@ -1229,6 +1274,11 @@ const TransactionTable = memo(function TransactionTable() {
               ligne={pendingTransactions.find(tx => tx.id === activeDropdown)}
               onValider={(montant) => handleTrancheTransfert(activeDropdown, montant)}
             />
+          ) : currentActionType === 'encaisserBanque' ? (
+            <EncaissementBanqueMenu
+              ligne={pendingTransactions.find(tx => tx.id === activeDropdown)}
+              onValider={(montant) => handleEncaissementBanque(activeDropdown, montant)}
+            />
           ) : dropdownStep === 1 ? (
             <>
               {/* Étape 1 : sélection de la méthode */}
@@ -1452,6 +1502,8 @@ const TransactionTable = memo(function TransactionTable() {
                 ? `${consequenceAnnulation(aSupprimer)} La ligne ira dans la corbeille, où elle restera lisible. Elle ne pourra pas être restaurée.`
                 : estTransfertArgent(aSupprimer)
                 ? `${consequenceAnnulationTransfert(aSupprimer)} La ligne ira dans la corbeille, où elle restera lisible. Elle ne pourra pas être restaurée.`
+                : estBanque(aSupprimer)
+                ? `${consequenceAnnulationBanque(aSupprimer)} La ligne ira dans la corbeille, où elle restera lisible. Elle ne pourra pas être restaurée.`
                 : 'Le stock engagé sera rendu et la ligne ira dans la corbeille, où elle restera lisible. Elle ne pourra pas être restaurée.'}
             </p>
           </div>

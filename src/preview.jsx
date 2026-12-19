@@ -25,7 +25,7 @@ import { ThemeProvider } from './context/ThemeContext.jsx'
 import BandeauMarque from './components/BandeauMarque.jsx'
 import { THEMES } from './constants/themes.js'
 import { STORE_NAV_ITEMS } from './constants/navigation.js'
-import { getTransactionStyles } from './utils/helpers.js'
+import { getAvailableActions, getTransactionStyles } from './utils/helpers.js'
 import { ligneDeDemande } from './utils/demandesAgent.js'
 import PageHeader from './components/ui/PageHeader.jsx'
 import ClientsTable from './components/ClientsTable.jsx'
@@ -385,6 +385,39 @@ function PosteSaisie() {
  * Transactions, inchangée.
  */
 function PosteBanque() {
+  // `vue=liste` : la liste des non terminées avec deux opérations en banque en
+  // attente sous une ligne d'agent, comme la planche « Non terminées » de la maquette.
+  if (new URLSearchParams(globalThis.location?.search ?? '').get('vue') === 'liste') {
+    const il = (minutes) => new Date(Date.now() - minutes * 60_000)
+    const banque = (id, operation, montant, minutes, montantTraite = 0) => ({
+      id, type: 'Banque', operation, reseau: 'Orange', montant, montantTraite, resteATraiter: montant - montantTraite,
+      tranches: [], statut: 'Non Terminées', createdAt: il(minutes), date: il(minutes).toLocaleString('fr-FR'),
+    })
+    const lignes = [nonTerminees[0], banque('bq-1', 'depot', 500_000, 44, 200_000), banque('bq-2', 'retrait', 1_000_000, 11)]
+    return (
+      <MemoryRouter>
+        <ThemeProvider>
+          <main className="min-h-screen bg-canvas p-6" data-testid="apercu-banque-liste">
+            <TransactionsContext.Provider
+              value={{
+                pendingTransactions: lignes,
+                loading: false,
+                getTransactionStyles,
+                getActionButtons: (t) => ({ ...getAvailableActions(t.type), ...(t.montantTraite > 0 ? { modifier: false } : {}) }),
+                addPaymentTranche: () => {},
+                addRefundTranche: () => {},
+                startEditTransaction: () => {},
+                trashTransaction: () => {},
+                encaisserBanque: async () => {},
+              }}
+            >
+              <TransactionTable />
+            </TransactionsContext.Provider>
+          </main>
+        </ThemeProvider>
+      </MemoryRouter>
+    )
+  }
   return (
     <MemoryRouter>
       <ThemeProvider>

@@ -3,6 +3,7 @@ import { parseFcfaAmount } from './fcfaAmount.js'
 import { BUSINESS_TIME_ZONE } from './businessDate.js'
 import { detailDuReglement, statutDuReglement } from './detailReglement.js'
 import { estTransfertArgent, libelleTransfert } from './transfertArgent.js'
+import { estBanque, libelleBanque } from './banque.js'
 
 /**
  * Extrait le nom complet du client
@@ -20,12 +21,23 @@ export const getClientName = (client) => {
  * Le nom et la nature d'une ligne, tels que l'écran les montre. Un transfert
  * d'argent n'a pas de fiche client : son nom est celui tapé à la saisie, et son
  * type interne (« Transfert argent ») ne s'affiche jamais (spec 2026-11-23).
+ * Une opération en banque non plus : son client est « Banque », sa nature
+ * « Dépôt » ou « Retrait » (spec 2026-12-19).
  */
-export const nomDeLigne = (transaction) =>
-  estTransfertArgent(transaction) ? transaction.nomClient || '' : getClientName(transaction?.client)
+export const nomDeLigne = (transaction) => {
+  if (estTransfertArgent(transaction)) return transaction.nomClient || ''
+  if (estBanque(transaction)) return 'Banque'
+  return getClientName(transaction?.client)
+}
 
-export const libelleDeLigne = (transaction) =>
-  estTransfertArgent(transaction) ? libelleTransfert(transaction) : transaction?.type || ''
+export const libelleDeLigne = (transaction) => {
+  if (estTransfertArgent(transaction)) return libelleTransfert(transaction)
+  if (estBanque(transaction)) return libelleBanque(transaction)
+  return transaction?.type || ''
+}
+
+/** Le type qui donne sa teinte à la ligne : « Dépôt » ou « Retrait » pour la banque. */
+export const typeDeTeinte = (transaction) => (estBanque(transaction) ? libelleBanque(transaction) : transaction?.type)
 
 /**
  * Crée une date formatée en français
@@ -206,7 +218,8 @@ export const getAvailableActions = (transactionType) => {
     rembourser: false,
     encaisser: false,
     envoyerSiege: false,
-    trancheTransfert: false
+    trancheTransfert: false,
+    encaisserBanque: false
   }
 
   // Logique claire par type de transaction
@@ -232,6 +245,11 @@ export const getAvailableActions = (transactionType) => {
       // Une tranche vers le siège (transfert) ou du siège (retrait), toujours
       // en stock ; le libellé du bouton suit l'opération de la ligne.
       actions.trancheTransfert = true
+      break
+    case 'Banque':
+      // L'opération attend ce qui arrive de la banque : du stock pour un dépôt,
+      // des espèces pour un retrait. Un seul geste, sans choix de mode.
+      actions.encaisserBanque = true
       break
     default:
       // Pas d'actions spéciales pour les autres types

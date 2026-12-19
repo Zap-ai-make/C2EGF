@@ -147,7 +147,7 @@ describe('TC-410 — les gestes du transfert d’argent', () => {
   })
 
   it('[TC-410-04] les autres types gardent leurs boutons', () => {
-    expect(getAvailableActions('Dépôt')).toEqual({ modifier: true, payerPar: false, rembourser: false, encaisser: true, envoyerSiege: false, trancheTransfert: false })
+    expect(getAvailableActions('Dépôt')).toEqual({ modifier: true, payerPar: false, rembourser: false, encaisser: true, envoyerSiege: false, trancheTransfert: false, encaisserBanque: false })
     expect(getAvailableActions('Retrait')).toMatchObject({ payerPar: true, trancheTransfert: false })
     expect(getAvailableActions('Remb. siège')).toMatchObject({ envoyerSiege: true, trancheTransfert: false })
     expect(getAvailableActions('Transfert argent')).toMatchObject({ trancheTransfert: true, encaisser: false, envoyerSiege: false })

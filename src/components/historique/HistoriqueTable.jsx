@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTransactions } from '../../context/transactions.jsx'
 import { useTheme } from '../../context/ThemeContext.jsx'
-import { getClientName, nomDeLigne, libelleDeLigne, formatTransactionDateTime, tonStatut } from '../../utils/helpers.js'
+import { getClientName, nomDeLigne, libelleDeLigne, typeDeTeinte, formatTransactionDateTime, tonStatut } from '../../utils/helpers.js'
 import { useWindowedRows } from '../../hooks/useWindowedRows.js'
 import EmptyState from '../ui/EmptyState.jsx'
 import { History } from 'lucide-react'
@@ -15,6 +15,7 @@ import { STORE_HISTORY_CONFIG } from '../../constants/storeWorkspace.js'
 import { TYPE_RAVITAILLEMENT, TYPE_RETOUR } from '../../utils/ravitaillement.js'
 import { consequenceAnnulation, estRembSiege } from '../../utils/rembSiege.js'
 import { consequenceAnnulationTransfert, estTransfertArgent } from '../../utils/transfertArgent.js'
+import { consequenceAnnulationBanque, estBanque } from '../../utils/banque.js'
 import { libelleDuGroupe, regrouperParClientEtType } from '../../utils/regroupement.js'
 import { bordureCadre, premiereLigneMesurable } from '../../utils/cadreGroupe.js'
 import { BandeauGroupe, EspaceGroupe } from '../ui/CadreGroupe.jsx'
@@ -115,6 +116,9 @@ const RAISON_REMB_SIEGE = 'Un remboursement au siège ne se modifie pas : annule
 // De même pour un transfert d'argent : `trashMoneyTransfer` défait tout.
 const RAISON_TRANSFERT = 'Un transfert d’argent ne se modifie pas : annulez-le puis ressaisissez-le.'
 
+// Et pour une opération en banque : `trashBankOperation` défait tout.
+const RAISON_BANQUE = 'Une opération en banque ne se modifie pas : annulez-la puis ressaisissez-la.'
+
 // Corrigée, une ligne réglée en espèces ET en Orange Money serait revalidée
 // tout entière dans le dernier mode (audit du 14 décembre, BUG-11). Le serveur
 // la refuse ; l'annulation, elle, défait chaque réseau exactement. Même règle
@@ -131,6 +135,7 @@ const raisonNonModifiable = (transaction) =>
   transaction.envoi?.etat === REFUSEE ? RAISON_REFUSEE
     : estRembSiege(transaction) ? RAISON_REMB_SIEGE
     : estTransfertArgent(transaction) ? RAISON_TRANSFERT
+    : estBanque(transaction) ? RAISON_BANQUE
     : reglementInacheve(transaction) ? RAISON_PARTIEL
     : regleeEnPlusieursModes(transaction) ? RAISON_PLUSIEURS_MODES : null
 
@@ -362,7 +367,7 @@ function HistoriqueTable({ transactions = [], onReopen }) {
 
   // Une seule définition du markup de ligne, partagée par les deux branches.
   const renderRow = (transaction, index, ref, enfant = false, fin = false) => {
-    const styles = getTransactionStyles(transaction.type)
+    const styles = getTransactionStyles(typeDeTeinte(transaction))
     const duree = dureeDe(transaction)
     // Réglée en plusieurs moyens : chaque montant avec le sien, et son code.
     const detail = detailDuReglement(transaction)
@@ -675,6 +680,11 @@ function HistoriqueTable({ transactions = [], onReopen }) {
             ) : estTransfertArgent(aSupprimer) ? (
               <p className="text-ink-muted">
                 {consequenceAnnulationTransfert(aSupprimer)} La ligne ira dans la corbeille,
+                où elle restera lisible. Elle ne pourra pas être restaurée.
+              </p>
+            ) : estBanque(aSupprimer) ? (
+              <p className="text-ink-muted">
+                {consequenceAnnulationBanque(aSupprimer)} La ligne ira dans la corbeille,
                 où elle restera lisible. Elle ne pourra pas être restaurée.
               </p>
             ) : (
