@@ -96,6 +96,16 @@ export const pilotProfile = Object.freeze({
     enabled: false,
   }),
 
+  // ── Opérations avec la banque ──────────────────────────────────────────────
+  // Un onglet « Banque » dans « Enregistrer une transaction » : la boutique y
+  // verse des espèces pour du stock, ou l'inverse
+  // (docs/superpowers/specs/2026-12-19-banque-formulaire-design.md).
+  //   enabled → true : l'onglet est proposé et le serveur accepte les commandes.
+  //             false : ni l'un ni les autres.
+  bankOperations: Object.freeze({
+    enabled: false,
+  }),
+
   // ── Édition directe des soldes réseau par la boutique (caissière) ──────────
   // true  = la boutique saisit ses soldes en direct (règle Firestore permissive,
   //         exception V1 assumée, sans piste d'audit serveur).

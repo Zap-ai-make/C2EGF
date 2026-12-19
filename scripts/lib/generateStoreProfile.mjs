@@ -94,6 +94,12 @@ export function generateStoreProfileFile(profile) {
     throw new Error('Profil invalide : moneyTransfer.enabled doit être un booléen.')
   }
 
+  // Absent vaut éteint, comme les transferts.
+  const bankOperationsEnabled = profile?.bankOperations?.enabled ?? false
+  if (typeof bankOperationsEnabled !== 'boolean') {
+    throw new Error('Profil invalide : bankOperations.enabled doit être un booléen.')
+  }
+
   return `/**
  * storeProfile.js — axes BOUTIQUE du profil client, côté Cloud Functions.
  * ─────────────────────────────────────────────────────────────────────────────
@@ -129,6 +135,10 @@ export function generateStoreProfileFile(profile) {
  *     (updateStoreSettings, addMoneyTransfer, settleMoneyTransfer,
  *     updateMoneyTransfer, trashMoneyTransfer) refusent.
  *
+ *   • BANK_OPERATIONS_ENABLED  — false ⇒ les quatre commandes de la banque
+ *     (addBankOperation, settleBankOperation, updateBankOperation,
+ *     trashBankOperation) refusent.
+ *
  * ⚠ Ces méthodes ne sont validées qu'à la DÉCLARATION d'une tranche, jamais à sa
  * confirmation : une tranche portant un ancien code doit rester confirmable.
  */
@@ -151,5 +161,7 @@ export const STORE_TIME_ZONE = '${timezone}'
 export const SIEGE_REPAYMENT_ENABLED = ${siegeRepaymentEnabled}
 
 export const MONEY_TRANSFER_ENABLED = ${moneyTransferEnabled}
+
+export const BANK_OPERATIONS_ENABLED = ${bankOperationsEnabled}
 `
 }

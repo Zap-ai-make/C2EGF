@@ -88,6 +88,12 @@ export const c2egfProfile = Object.freeze({
     enabled: true,
   }),
 
+  // ── Opérations avec la banque : allumé (demande du 2026-12-18) ─────────────
+  // Toutes les boutiques vont à la banque : pas d'option par boutique.
+  bankOperations: Object.freeze({
+    enabled: true,
+  }),
+
   // ── Édition directe des soldes réseau par la boutique ──────────────────────
   // false = affordance masquée dans l'UI. Option la moins exposante entre les
   // deux (SECURITY.md §0) : l'édition directe est une exception V1 sans piste
