@@ -21,6 +21,7 @@ vi.mock('../../src/hooks/useSimpleNetworkData', () => ({ useSimpleNetworkData: (
 
 import TransactionTable from '../../src/components/transactions/TransactionTable.jsx'
 import HistoriqueTable from '../../src/components/historique/HistoriqueTable.jsx'
+import CorbeilleTable from '../../src/components/historique/CorbeilleTable.jsx'
 import { createExportData, getAvailableActions, getTransactionStyles, matchesSearchTerm as matchesSearch, nomDeLigne, libelleDeLigne } from '../../src/utils/helpers.js'
 
 const D = {
@@ -163,6 +164,17 @@ describe('TC-548 — l’historique', () => {
     expect(matchesSearch(AGENT, 'banque')).toBe(false)
     // L'export remis au gérant garde la ligne, sous les mots de l'écran.
     expect(createExportData([D])[0]).toMatchObject({ Client: 'Banque', Type: 'Dépôt' })
+  })
+
+  it('[TC-548-11] dans la corbeille, la ligne de banque garde la teinte de sa nature', () => {
+    const S = { ...D, id: 'S', origin: 'draft', statut: 'Supprimée', deletedAt: new Date('2026-12-19T11:00:00Z') }
+    const { unmount } = render(<CorbeilleTable transactions={[S]} />)
+    const type = within(screen.getByTestId('ligne-corbeille')).getAllByRole('cell')[2]
+    expect(type).toHaveTextContent('Dépôt')
+    expect(type.className).toContain(getTransactionStyles('Dépôt').textColor)
+    unmount()
+    render(<CorbeilleTable transactions={[{ ...S, operation: 'retrait' }]} />)
+    expect(within(screen.getByTestId('ligne-corbeille')).getAllByRole('cell')[2].className).toContain(getTransactionStyles('Retrait').textColor)
   })
 
   it('[TC-548-08] les boutons d’une ligne de banque', () => {

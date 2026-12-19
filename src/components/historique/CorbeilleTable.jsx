@@ -12,7 +12,7 @@
 import { Trash2 } from 'lucide-react'
 import { useTransactions } from '../../context/transactions.jsx'
 import { useTheme } from '../../context/ThemeContext.jsx'
-import { nomDeLigne, libelleDeLigne, formatTransactionDateTime, formatInstant } from '../../utils/helpers.js'
+import { nomDeLigne, libelleDeLigne, typeDeTeinte, formatTransactionDateTime, formatInstant } from '../../utils/helpers.js'
 import EmptyState from '../ui/EmptyState.jsx'
 import EtatEnvoi from '../ui/EtatEnvoi.jsx'
 
@@ -83,7 +83,7 @@ function CorbeilleTable({ transactions = [] }) {
           </thead>
           <tbody>
             {transactions.map((transaction) => {
-              const styles = getTransactionStyles(transaction.type)
+              const styles = getTransactionStyles(typeDeTeinte(transaction))
               return (
                 <tr
                   key={transaction.id}
