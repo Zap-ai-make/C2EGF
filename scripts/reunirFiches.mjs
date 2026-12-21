@@ -10,7 +10,9 @@
  * Les fiches d'avant le 5 décembre sont une par SIM : un agent à trois SIM
  * apparaît comme trois clients. La règle de l'utilisateur (2026-12-16) : deux
  * fiches sont la même personne si elles ont le même numéro d'identité, ou un
- * numéro personnel en commun. La logique est dans `lib/reunionFiches.mjs`.
+ * numéro personnel en commun — et, depuis le 2026-12-19, une SIM en commun :
+ * la SIM en double est alors réunie en une. La logique est dans
+ * `lib/reunionFiches.mjs`.
  *
  * LES TROIS TEMPS
  * ───────────────
@@ -256,6 +258,8 @@ async function faireLeRapport() {
   const aSupprimer = analyses.filter((a) => a.blocages.length === 0).reduce((n, a) => n + a.fiches.length - 1, 0)
   console.log(`Dossier : ${dossier}`)
   console.log(`Groupes : ${analyses.length} (dont ${bloques.length} bloqués) · fiches à supprimer : ${aSupprimer} · clés écartées : ${ecartees.length}`)
+  const parSim = analyses.filter((a) => a.signaux.some((s) => s.startsWith('Rattachées à la gardée par une SIM seulement'))).length
+  if (parSim > 0) console.log(`  dont ${parSim} avec une fiche rattachée par une SIM seulement : à regarder (colonne « signaux »)`)
   const raisons = new Map()
   for (const b of bloques.flatMap((a) => a.blocages)) {
     const raison = b.replace(/ :.*$| \(.*$/, '')
@@ -322,7 +326,11 @@ async function refuserHorsDuGroupe(t, deplacements, idsDuGroupe) {
   const fiches = db.collection('globalClients')
   for (const { apres } of deplacements) {
     for (const valeur of [apres.codeAgent, apres.numeroAgent].filter(Boolean)) {
-      const requetes = ['codeAgent', 'numeroAgent', 'orange'].map((champ) => fiches.where(champ, '==', valeur).limit(3))
+      // Telle qu'écrite ET en chiffres seuls : une SIM en double garde la forme
+      // de la gardée, « 408 2157 », et une vieille fiche hors du groupe peut
+      // porter « 4082157 » sans `identifiantsAgent` (relecture, M1).
+      const formes = [...new Set([valeur, chiffres(valeur)])]
+      const requetes = formes.flatMap((forme) => ['codeAgent', 'numeroAgent', 'orange'].map((champ) => fiches.where(champ, '==', forme).limit(3)))
       requetes.push(fiches.where('identifiantsAgent', 'array-contains', chiffres(valeur)).limit(3))
       const docs = (await Promise.all(requetes.map((r) => t.get(r)))).flatMap((s) => s.docs)
       const autre = docs.find((doc) => !idsDuGroupe.includes(doc.id))
@@ -448,6 +456,8 @@ function fusionnerUnGroupe(lot, groupe, { exclues, attendues, copie }) {
         avant: d.avant,
         apres: d.apres,
         identifiants: identifiantsAgentDe([d.avant, d.apres]),
+        // La SIM était déjà sur la gardée : réunie à elle, pas ajoutée (règle de la SIM).
+        ...(d.doublon ? { doublon: true } : {}),
         ...(d.derniere ? { ficheSupprimee: donneesDe(d.sourceId) } : {}),
         storeId: d.avant.registeredStoreId,
         storeName: d.avant.registeredStoreName,
@@ -615,7 +625,10 @@ function annulerUnGroupe(lot, fusion, original) {
     for (const id of fusion.supprimees) t.set(db.doc(`globalClients/${id}`), original(id))
     entrees.forEach((snap, rang) => {
       const aller = snap.data()
-      if (!aller) return
+      // Une SIM en double ne part pas de la gardée : elle y était avant, ou
+      // l'aller de la fiche qui l'a ajoutée a déjà son retour. Écrit, ce retour
+      // ferait voir à Oxygen une seconde SIM partie (relecture, M2).
+      if (!aller || aller.doublon) return
       const id = `annulation-${lot}-${fusion.groupe}-${rang}`
       t.set(journalSims(id), {
         commandeId: id,

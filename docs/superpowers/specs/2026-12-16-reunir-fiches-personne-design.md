@@ -38,6 +38,14 @@ personnel**.
    - les anciennes fiches sont supprimées, avec une copie gardée pour les
      restaurer ;
    - **aucune opération n'est réécrite, déplacée ni archivée**.
+5. **La règle de la SIM** (2026-12-19, après la première fusion : 827 groupes
+   réunis, 26 abandonnés) : une **SIM en commun** relie aussi deux fiches. Les
+   26 avaient une SIM aussi portée par une autre fiche, sans même identité ni
+   même numéro — sans doute de vieux doublons. La SIM en double est réunie en
+   une, et complétée de ce qui lui manquait ; le rapport signale les fiches que
+   seule une SIM rattache à la gardée, et l'utilisateur les valide une par une
+   (une SIM commune peut être un code mal saisi ou un commerce passé de main,
+   arbitrage d'octobre). Voir « La règle de la SIM » plus bas.
 
 ## Objectifs
 
@@ -136,10 +144,35 @@ Chaque groupe porte ses signaux. L'utilisateur les lit avant de valider.
 | Consigne écrite dans un nom (`annotationsDansLeNom`) | signalé, avec le texte |
 | Plus de 3 numéros personnels en tout | signalé : ceux en trop sont nommés |
 | Opérations « Non terminées » sur une fiche à supprimer | signalé : elles restent encaissables |
-| **Plus de 10 SIM en tout** | **bloque** |
-| **Une même SIM (code ou numéro) sur deux fiches du groupe** | **bloque** |
+| Fiches rattachées à la gardée par une SIM seulement *(19 décembre)* | signalé, avec leurs identifiants ; **en tête** s'il y a une liaison Oxygen active dans le groupe |
+| Une même SIM (code ou numéro) sur deux fiches du groupe | signalé *(19 décembre ; bloquait avant)* : réunie en une |
+| Une même SIM enregistrée par plusieurs boutiques *(19 décembre)* | signalé : une seule copie, donc une seule boutique, reste |
+| **Plus de 10 SIM en tout**, une SIM en double comptant une fois | **bloque** |
+| **Une SIM de remplissage sur une fiche à supprimer** *(19 décembre)* | **bloque** : d'autres fiches la portent, la fusion l'abandonnerait |
+| **Une même SIM aux code et numéro contradictoires entre deux fiches** *(19 décembre)* | **bloque** (« Fusion impossible », trois messages : valeurs différentes, champs croisés, deux SIM de la gardée) : à réunir à la main |
 | **Liaisons Oxygen actives de comptes différents** | **bloque** : plusieurs personnes tiennent ces SIM. À régler dans Oxygen d'abord *(choix du constructeur de la conception)* |
 | **Une demande d'agent en attente sur une fiche à supprimer** | **bloque à la fusion**, pas au rapport : à l'acceptation, la caisse relit la fiche de la demande |
+
+### La règle de la SIM (2026-12-19)
+
+- **La clé** : `sim:<chiffres>` pour chaque code et numéro agent, tels que la
+  caisse les lit (`simsDe` : l'ancien `orange` seulement sur une fiche sans
+  `codeAgent` ni `numeroAgent`), plus `identifiantsAgent`. Au moins 7
+  chiffres, pas un seul chiffre répété. Le seuil de remplissage s'y applique
+  comme aux numéros.
+- **La SIM en double** : une SIM d'une fiche à supprimer dont le code ou le
+  numéro est déjà sur une SIM de la gardée n'est pas ajoutée. Elle est réunie
+  à celle-ci, qui reçoit le code, le numéro, la localité ou le commercial qui
+  lui manque ; sa boutique et sa date restent. Un champ rempli des deux côtés
+  avec deux valeurs différentes, un code égal au numéro de l'autre, ou deux
+  SIM de la gardée concernées : refus, le groupe est bloqué au rapport.
+- **Le journal** : son départ s'écrit comme un déplacement vers la SIM
+  existante, avec `doublon: true` ; Oxygen la voit quitter la fiche supprimée.
+  Défait, il n'a pas de retour : la SIM ne part pas de la gardée.
+- **La garde « hors du groupe »** cherche chaque SIM telle qu'écrite et en
+  chiffres seuls.
+- **Le signal** : les fiches qui ne sont pas reliées à la gardée par la règle A
+  sont nommées ; le terminal donne le nombre de ces groupes.
 
 ### La fiche gardée
 

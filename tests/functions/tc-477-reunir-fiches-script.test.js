@@ -421,4 +421,100 @@ describe('TC-477 — après la relecture', () => {
     const { updatedAt: _u, ...g1Rendue } = (await lireFiche('g1')).data()
     expect(g1Rendue).toEqual(EN_PLUS.g1)
   }, 300_000)
+
+  /**
+   * La règle de la SIM (19 décembre), le cas des 26 groupes abandonnés : une
+   * vieille fiche au code seul, sans identité ni numéro en commun, et deux
+   * récentes de la même personne, dont l'une porte la même SIM avec son numéro.
+   */
+  it('[TC-477-24] une fiche rattachée par sa SIM : groupée et signalée ; la SIM réunie en une et complétée ; défaite à l’identique', async () => {
+    const EN_PLUS = {
+      h1: ancienne('ZONGO', 'Ali', '4130001', { numeroAgent: '70445566', numeroPersonnel: '78001122', createdAt: Timestamp.fromMillis(3_000) }),
+      h2: ancienne('ZONGO', 'Ali', '4130002', { numeroPersonnel: '78 00 11 22', createdAt: Timestamp.fromMillis(4_000) }),
+      h3: ancienne('ZONGO', 'Aly', '4130001', { createdAt: Timestamp.fromMillis(100) }),
+    }
+    const toutes = { ...FICHES, ...EN_PLUS }
+    const tranches = construireTranches(Object.entries(toutes).map(([id, donnees]) => ({ id, donnees })))
+    await Promise.all([
+      ...Object.entries(EN_PLUS).map(([id, donnees]) => db.doc(`globalClients/${id}`).set(donnees)),
+      ...[...tranches].map(([id, entrees]) => db.doc(`${COLLECTION_ANNUAIRE}/${id}`).set({ entrees })),
+      ...['h1', 'h2', 'h3'].map((h) => db.doc(`clients/store-a/history/h3${h}`).set(operation('h3'))),
+    ])
+
+    const r = rapport()
+    expect(r.code, r.sortie).toBe(0)
+    const groupe = r.groupes().find((g) => g.gardeeId === 'h3')
+    expect(groupe?.fiches.map((f) => f.id)).toEqual(['h1', 'h2', 'h3'])
+    expect(groupe.bloque).toBe(false)
+    expect(r.lire('groupes.csv')).toContain('Rattachées à la gardée par une SIM seulement (ni même identité, ni même numéro personnel) : h1, h2')
+    expect(r.sortie).toMatch(/dont 1 avec une fiche rattachée par une SIM seulement/)
+    expect(r.sortie).not.toContain('4130001')
+
+    valider(r.dossier, 'h3')
+    const fusion = fusionner(r.dossier)
+    expect(fusion.code, fusion.sortie).toBe(0)
+    expect(fusion.sortie).toMatch(/Fusionnés : 1 · sautés : 0 · abandonnés : 0/)
+    const h3 = (await lireFiche('h3')).data()
+    expect(simsDe(h3).map((s) => [s.codeAgent, s.numeroAgent])).toEqual([['4130001', '70445566'], ['4130002', '']])
+    expect(h3.identifiantsAgent).toEqual(['4130001', '70445566', '4130002'])
+    for (const id of ['h1', 'h2']) expect((await lireFiche(id)).exists).toBe(false)
+    // Oxygen voit la SIM quitter la fiche supprimée, comme un déplacement.
+    expect((await departsDuJournal(db, 'h1')).map((d) => d.avant.codeAgent)).toEqual(['4130001'])
+    const depuisH1 = (await db.collection('journalSims').where('sourceId', '==', 'h1').get()).docs.map((d) => d.data())
+    expect(depuisH1).toEqual([expect.objectContaining({ action: 'deplacer', clientId: 'h3', simId: 'principale', doublon: true })])
+
+    const annulation = lancer('--execute', `--annuler=${r.dossier}`)
+    expect(annulation.code, annulation.sortie).toBe(0)
+    for (const id of ['h1', 'h2']) expect((await lireFiche(id)).data()).toEqual(EN_PLUS[id])
+    const { updatedAt: _u, ...h3Rendue } = (await lireFiche('h3')).data()
+    expect(h3Rendue).toEqual(EN_PLUS.h3)
+  }, 300_000)
+
+  /** Sème des fiches de plus, l'annuaire avec, et 3 opérations sur la gardée voulue. */
+  async function semerEnPlus(enPlus, gardeeId) {
+    const tranches = construireTranches(Object.entries({ ...FICHES, ...enPlus }).map(([id, donnees]) => ({ id, donnees })))
+    await Promise.all([
+      ...Object.entries(enPlus).map(([id, donnees]) => db.doc(`globalClients/${id}`).set(donnees)),
+      ...[...tranches].map(([id, entrees]) => db.doc(`${COLLECTION_ANNUAIRE}/${id}`).set({ entrees })),
+      ...['o1', 'o2', 'o3'].map((h) => db.doc(`clients/store-a/history/${gardeeId}${h}`).set(operation(gardeeId))),
+    ])
+  }
+
+  // Deux fiches à supprimer portent la même SIM, absente de la gardée : la
+  // première l'ajoute, la seconde la complète. Défaite, la gardée ne doit la
+  // voir partir qu'une fois (relecture de la règle de la SIM, M2).
+  it('[TC-477-25] M2 : défaite, une SIM en double ne part qu’une fois de la gardée', async () => {
+    const EN_PLUS = {
+      k1: ancienne('SAWADOGO', 'Issa', '4140001', { numeroPersonnel: '79001122' }),
+      k2: ancienne('SAWADOGO', 'Issa', '4140002', { numeroPersonnel: '79 00 11 22' }),
+      k3: ancienne('SAWADOGO', 'Issa', '4140002', { numeroAgent: '70222333' }),
+    }
+    await semerEnPlus(EN_PLUS, 'k1')
+    const r = rapport()
+    valider(r.dossier, 'k1')
+    const fusion = fusionner(r.dossier)
+    expect(fusion.sortie).toMatch(/Fusionnés : 1 · sautés : 0 · abandonnés : 0/)
+    expect(simsDe((await lireFiche('k1')).data()).map((s) => [s.codeAgent, s.numeroAgent])).toEqual([['4140001', ''], ['4140002', '70222333']])
+
+    const annulation = lancer('--execute', `--annuler=${r.dossier}`)
+    expect(annulation.code, annulation.sortie).toBe(0)
+    expect((await departsDuJournal(db, 'k1')).map((d) => d.avant.codeAgent)).toEqual(['4140002'])
+    for (const id of ['k2', 'k3']) expect((await lireFiche(id)).data()).toEqual(EN_PLUS[id])
+  }, 300_000)
+
+  // La SIM de la gardée écrite « 408 3157 », celle de la fiche hors du groupe
+  // « 4083157 » : la garde cherche les deux formes (relecture, M1).
+  it('[TC-477-26] M1 : une SIM en double écrite avec des espaces sur la gardée, aussi sur une fiche hors du groupe : abandonné', async () => {
+    await semerEnPlus({
+      m1: ancienne('BARRY', 'Oumar', '408 3157', { numeroPersonnel: '79112233' }),
+      m2: ancienne('BARRY', 'Oumar', '4083157', { numeroPersonnel: '79112233' }),
+    }, 'm1')
+    const r = rapport()
+    valider(r.dossier, 'm1')
+    await db.doc('globalClients/m3').set(ancienne('AUTRE', 'Personne', '4083157'))
+    const { sortie } = fusionner(r.dossier)
+    expect(sortie).toMatch(/abandonnés : 1/)
+    expect(sortie).not.toContain('4083157')
+    expect((await lireFiche('m2')).exists).toBe(true)
+  }, 300_000)
 })

@@ -433,10 +433,25 @@ Deux fiches sont la même personne si elles ont **le même numéro d'identité**
 **un numéro personnel en commun** (décision de l'utilisateur, 2026-12-16), de
 proche en proche. Le nom n'entre pas dans la règle.
 
-Un numéro, ou une identité, portés par **5 fiches ou plus sous 3 noms ou plus**
-sont du remplissage (le téléphone de la boutique, un 70000000) : ils ne relient
-personne, et `ecartes.csv` les liste. Une identité de moins de 5 caractères, ou
-« NEANT », n'en est pas une.
+**Depuis le 19 décembre, une SIM en commun** (code ou numéro agent, en chiffres
+seuls, tels que la caisse les lit, plus `identifiantsAgent`) relie aussi deux
+fiches. La première fusion (lot `reunion-20261218-095148` : 827 groupes réunis)
+en avait abandonné 26 : une de leurs SIM était aussi sur une fiche sans même
+identité ni même numéro, sans doute un vieux doublon d'avant le garde-fou.
+
+⚠ **Une SIM commune n'est pas toujours une même personne** : l'arbitrage
+d'octobre a vu des codes mal saisis et des commerces passés de main, deux noms
+sous un même code (`scripts/lib/arbitrageCodesAgent.mjs`). Les groupes signalés
+« Rattachées à la gardée par une SIM seulement » se valident un par un, en
+comparant les noms — jamais en bloc.
+
+Un numéro, une identité ou une SIM, portés par **5 fiches ou plus sous 3 noms ou
+plus**, sont du remplissage (le téléphone de la boutique, un 70000000) : ils ne
+relient personne, et `ecartes.csv` les liste. Une identité de moins de 5
+caractères, ou « NEANT », n'en est pas une ; une SIM de moins de 7 chiffres, ou
+d'un seul chiffre répété (« 00000000 »), non plus. L'ancien champ `orange`
+n'est lu que sur une fiche qui n'a ni `codeAgent` ni `numeroAgent`, comme à la
+caisse.
 
 ## Les commandes
 
@@ -476,18 +491,25 @@ d'égalité. Sur sa ligne, les signaux et les blocages du groupe :
 | Signal | Ce qu'il faut regarder |
 |---|---|
 | Identités différentes et liaison Oxygen active | en tête de tout : si ce sont deux personnes, le compte Oxygen relié verrait l’activité de l’autre. Signalé, pas bloqué (décision du 16 décembre) |
+| Fiches rattachées par une SIM seulement et liaison Oxygen active | en tête aussi, le même danger par l'autre chemin : si la SIM commune n'est pas la même personne, le compte relié verrait l'activité des SIM de l'autre |
 | Identités différentes : sans doute deux personnes | toujours en tête : deux pièces sur un même téléphone, c'est souvent une famille |
+| Rattachées à la gardée par une SIM seulement | ces fiches n'ont avec la gardée ni identité ni numéro personnel en commun : seule une SIM les relie. Comparer les noms. Le terminal en donne le nombre |
 | Noms différents | une faute de frappe, ou deux personnes |
 | Consigne dans le nom | « INTERDIT », « PAS DE DEPOT »… à reporter à la main sur la gardée |
 | Plus de 3 numéros personnels | ceux en trop ne restent que dans la copie |
 | Non terminées sur une fiche à supprimer | elles restent encaissables à la caisse |
 | Liaison Oxygen active sur une fiche à supprimer | l'agent relié à cette fiche ne pourra plus rien demander tant que son patron ne s'est pas relié à la gardée |
+| Même SIM sur plusieurs fiches, réunie en une | la SIM n'est gardée qu'une fois ; il lui manquait un code, un numéro, une localité ou un commercial, il est complété |
+| Même SIM enregistrée par plusieurs boutiques, une seule la gardera | la SIM reste à la boutique de sa copie gardée : c'est elle seule qui pourra la retirer |
 
-**Bloquent** : plus de 10 SIM ; plus de 30 fiches ; une même SIM sur deux
-fiches ; des liaisons Oxygen de comptes différents (à régler dans Oxygen
-d'abord) ; « Fusion impossible : … », quand le rapport a essayé la réunion en
-mémoire et qu'elle échouerait (une localité trop longue, par exemple). Un
-groupe bloqué n'est jamais fusionné, même validé.
+**Bloquent** : plus de 10 SIM (une SIM en double compte une fois) ; plus de 30
+fiches ; une SIM de remplissage sur une fiche à supprimer (la fusion
+l'abandonnerait : d'autres fiches la portent) ; des liaisons Oxygen de comptes
+différents (à régler dans Oxygen d'abord) ; « Fusion impossible : … », quand le
+rapport a essayé la réunion en mémoire et qu'elle échouerait (une localité trop
+longue, ou une même SIM aux code et numéro contradictoires entre deux fiches —
+le message dit lequel des trois cas). Un groupe bloqué n'est jamais fusionné,
+même validé.
 
 La gardée est celle du rapport. Déplacer « oui » de la colonne `gardee` sur une
 autre fiche ne la change pas : la fusion saute alors le groupe.
@@ -495,7 +517,12 @@ autre fiche ne la change pas : la fusion saute alors le groupe.
 ## Ce que fait la fusion
 
 - Chaque SIM passe sur la gardée avec **sa** boutique, **sa** date, **sa**
-  localité et **son** commercial : elle ne change pas de mains.
+  localité et **son** commercial : elle ne change pas de mains. Une SIM déjà
+  sur la gardée n'y est pas ajoutée une seconde fois : elle y est réunie, et
+  reçoit le code, le numéro, la localité ou le commercial qui lui manquait —
+  jamais un autre à la place. Elle garde la boutique et la date de la copie
+  gardée : celle de la gardée, sinon celle de la plus ancienne fiche qui l'a
+  apportée.
 - Un champ vide de la gardée (nom, prénom, identité) est complété ; son nom
   n'est jamais remplacé. Une identité « NEANT » compte pour vide. Les numéros
   personnels sont réunis, 3 au plus ; d'une autre fiche, seuls les vrais
@@ -505,7 +532,10 @@ autre fiche ne la change pas : la fusion saute alors le groupe.
 - `anciennesFiches` de la gardée reçoit les fiches supprimées : son historique
   les lit. Aucune opération n'est écrite.
 - Le journal des SIM garde, pour chaque SIM, la trace d'un déplacement : Oxygen
-  voit la SIM « partie » de l'ancienne fiche, comme après « Déplacer ». Les
+  voit la SIM « partie » de l'ancienne fiche, comme après « Déplacer ». Celui
+  d'une SIM réunie à la sienne porte `doublon: true` ; défait, il n'a pas de
+  retour (la SIM ne part pas de la gardée). La garde « hors du groupe »
+  cherche chaque SIM telle qu'écrite et en chiffres seuls. Les
   liaisons des fiches supprimées restent actives (plan 6) ; le patron de l'agent
   se relie une fois à la gardée. Oxygen n'est pas prévenu sur le moment : il
   rattrape au prochain accueil de l'agent.
