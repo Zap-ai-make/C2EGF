@@ -52,6 +52,22 @@ const CAISSES_POSEES = {
   POUYTENGA: { stock: 180000, liquidite: 2940000 },
 }
 
+/**
+ * Les numéros flotte et dealer de l'onglet Boutiques du patron
+ * (`?espace=gerant&chemin=/admin/boutiques`) : la plupart saisis, une boutique
+ * sur neuf sans numéro, la deuxième changée il y a deux jours — pour voir
+ * l'étiquette « Nouveau numéro » (spec 2026-12-21-disposition-patron).
+ */
+const huitChiffres = (prefixe, i) => `${prefixe}${String(100000 + i * 7919).slice(-6)}`
+function numerosDe(i) {
+  if (i % 9 === 4) return { flotte: null, dealer: null, modifiesLe: null }
+  return {
+    flotte: huitChiffres('70', i),
+    dealer: huitChiffres('76', i + 3),
+    modifiesLe: i === 1 ? new Date(Date.now() - 2 * 24 * 3_600_000) : null,
+  }
+}
+
 const boutiques = Array.from({ length: 84 }, (_, i) => {
   const base = LOCALITES[i % LOCALITES.length]
   const nom = i < LOCALITES.length ? base : `${base} ${Math.floor(i / LOCALITES.length) + 1}`
@@ -110,6 +126,7 @@ export async function listNetworkCaisses() {
     name: b.name,
     stock: muet && MUETTES.has(i) ? null : b.stock,
     liquidite: muet && MUETTES.has(i) ? null : b.liquidite,
+    numeros: numerosDe(i),
   }))
 
   return {

@@ -50,6 +50,7 @@ import Dashboard from './pages/Dashboard.jsx'
 import AdminLayout from './layouts/AdminLayout.jsx'
 import PatronTableauDeBord from './pages/admin/PatronTableauDeBord.jsx'
 import PatronJourneeBoutique from './pages/admin/PatronJourneeBoutique.jsx'
+import PatronBoutiques from './pages/admin/PatronBoutiques.jsx'
 import StatistiquesClient from './components/clients/StatistiquesClient.jsx'
 import BadgeRemboursement from './components/clients/BadgeRemboursement.jsx'
 import BanqueForm from './components/transactions/BanqueForm.jsx'
@@ -847,6 +848,8 @@ function PosteGerant() {
       <AuthContext.Provider value={{ logout: () => {}, userProfile: { role: 'system_manager', name: 'Patron C2EGF' } }}>
         <Routes>
           <Route element={<AdminLayout />}>
+            {/* L'écran d'ouverture du patron (spec 2026-12-21-disposition-patron). */}
+            <Route path="/admin/boutiques" element={<PatronBoutiques />} />
             <Route path="/admin/tableau-de-bord" element={<PatronTableauDeBord />} />
             <Route path="/admin/tableau-de-bord/:storeId" element={<PatronJourneeBoutique />} />
             <Route path="*" element={<p className="p-4 text-sm text-ink-muted">Hors du banc.</p>} />
