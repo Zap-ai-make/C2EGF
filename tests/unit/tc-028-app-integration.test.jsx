@@ -428,10 +428,10 @@ describe('TC-028-B — Wildcard et états bloqués', () => {
     expect(screen.getByTestId('location').textContent).toBe('/transactions')
   })
 
-  it('B-2 : system_manager sur URL inconnue → redirigé vers "/admin"', async () => {
+  it('B-2 : system_manager sur URL inconnue → redirigé vers "/admin/boutiques"', async () => {
     renderApp(systemManagerCtx(), '/page-inconnue')
-    expect(await screen.findByTestId('admin-home')).toBeInTheDocument()
-    expect(screen.getByTestId('location').textContent).toBe('/admin')
+    expect(await screen.findByTestId('admin-boutiques')).toBeInTheDocument()
+    expect(screen.getByTestId('location').textContent).toBe('/admin/boutiques')
   })
 
   it('B-3 : dealer sur URL inconnue → redirigé vers "/dealer"', async () => {
@@ -560,10 +560,10 @@ describe('TC-028-D — Isolation routes Dealer', () => {
     expect(await screen.findByTestId('page-transactions')).toBeInTheDocument()
   })
 
-  it('D-5 : system_manager sur /dealer/stores → redirigé vers /admin', async () => {
+  it('D-5 : system_manager sur /dealer/stores → redirigé vers /admin/boutiques', async () => {
     renderApp(systemManagerCtx(), '/dealer/stores')
     expect(screen.queryByTestId('dealer-stores')).not.toBeInTheDocument()
-    expect(await screen.findByTestId('admin-home')).toBeInTheDocument()
+    expect(await screen.findByTestId('admin-boutiques')).toBeInTheDocument()
   })
 
   it('D-6 : non authentifié sur /dealer/stores → AuthPage', () => {
@@ -584,10 +584,10 @@ describe('TC-028-D — Isolation routes Dealer', () => {
     expect(await screen.findByTestId('page-transactions')).toBeInTheDocument()
   })
 
-  it('D-9 : system_manager sur /dealer/requests → redirigé vers /admin', async () => {
+  it('D-9 : system_manager sur /dealer/requests → redirigé vers /admin/boutiques', async () => {
     renderApp(systemManagerCtx(), '/dealer/requests')
     expect(screen.queryByTestId('dealer-requests')).not.toBeInTheDocument()
-    expect(await screen.findByTestId('admin-home')).toBeInTheDocument()
+    expect(await screen.findByTestId('admin-boutiques')).toBeInTheDocument()
   })
 })
 
@@ -616,10 +616,10 @@ describe('TC-028-E — Isolation routes Store Admin Dealer (V2-6)', () => {
     expect(await screen.findByTestId('dealer-home')).toBeInTheDocument()
   })
 
-  it('E-4 : system_manager sur /dealer-requests → redirigé vers /admin', async () => {
+  it('E-4 : system_manager sur /dealer-requests → redirigé vers /admin/boutiques', async () => {
     renderApp(systemManagerCtx(), '/dealer-requests')
     expect(screen.queryByTestId('store-dealer-requests-page')).not.toBeInTheDocument()
-    expect(await screen.findByTestId('admin-home')).toBeInTheDocument()
+    expect(await screen.findByTestId('admin-boutiques')).toBeInTheDocument()
   })
 
   it('E-5 : non authentifié sur /dealer-requests → AuthPage', () => {

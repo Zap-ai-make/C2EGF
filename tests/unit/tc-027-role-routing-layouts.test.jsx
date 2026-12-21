@@ -205,8 +205,8 @@ describe('TC-027-R — getDefaultRouteForRole', () => {
     expect(getDefaultRouteForRole(AUTH_ROLES.STORE_ADMIN)).toBe('/transactions')
   })
 
-  it('R-2 : system_manager → "/admin"', () => {
-    expect(getDefaultRouteForRole(AUTH_ROLES.SYSTEM_MANAGER)).toBe('/admin')
+  it('R-2 : system_manager → "/admin/boutiques" (l’espace s’ouvre sur Boutiques)', () => {
+    expect(getDefaultRouteForRole(AUTH_ROLES.SYSTEM_MANAGER)).toBe('/admin/boutiques')
   })
 
   it('R-3 : dealer → "/dealer"', () => {
@@ -247,6 +247,8 @@ describe('TC-027-G — RoleGuard', () => {
             }
           />
           <Route path="/admin" element={<div data-testid="admin-dest">ADMIN</div>} />
+          {/* L'arrivée du patron depuis le 2026-12-21 (spec disposition-patron). */}
+          <Route path="/admin/boutiques" element={<div data-testid="admin-dest">ADMIN</div>} />
           <Route path="/admin/stores" element={<div data-testid="admin-stores-dest">ADMIN STORES</div>} />
           <Route path="/dealer" element={<div data-testid="dealer-dest">DEALER</div>} />
         </Routes>
@@ -333,19 +335,19 @@ describe('TC-027-G — RoleGuard', () => {
     expect(screen.getByTestId('private')).toBeInTheDocument()
   })
 
-  it('G-9 : system_manager refusé sur espace Boutique → redirigé vers /admin', () => {
+  it('G-9 : system_manager refusé sur espace Boutique → redirigé vers /admin/boutiques', () => {
     renderGuard([AUTH_ROLES.STORE_ADMIN], systemManagerCtx())
     expect(screen.getByTestId('admin-dest')).toBeInTheDocument()
     expect(screen.queryByTestId('private')).not.toBeInTheDocument()
   })
 
-  it('G-10 : system_manager refusé sur /dealer → redirigé vers /admin', () => {
+  it('G-10 : system_manager refusé sur /dealer → redirigé vers /admin/boutiques', () => {
     useAuth.mockReturnValue(systemManagerCtx())
     render(
       <MemoryRouter initialEntries={['/dealer']}>
         <Routes>
           <Route path="/dealer" element={<RoleGuard allowedRoles={[AUTH_ROLES.DEALER]}><PrivateContent /></RoleGuard>} />
-          <Route path="/admin" element={<div data-testid="admin-dest">ADMIN</div>} />
+          <Route path="/admin/boutiques" element={<div data-testid="admin-dest">ADMIN</div>} />
         </Routes>
       </MemoryRouter>
     )
@@ -640,6 +642,7 @@ describe('TC-027-X — Redirections croisées', () => {
             }
           >
             <Route path="/admin" element={null} />
+            <Route path="/admin/boutiques" element={null} />
             <Route path="/admin/stores" element={null} />
           </Route>
           <Route
@@ -664,7 +667,7 @@ describe('TC-027-X — Redirections croisées', () => {
     expect(screen.queryByTestId('admin-space')).not.toBeInTheDocument()
   })
 
-  it('X-2 : system_manager sur /dealer → redirigé vers /admin', () => {
+  it('X-2 : system_manager sur /dealer → redirigé vers /admin/boutiques', () => {
     renderCrossRoutes(systemManagerCtx(), '/dealer')
     expect(screen.getByTestId('admin-space')).toBeInTheDocument()
     expect(screen.queryByTestId('dealer-space')).not.toBeInTheDocument()
@@ -688,7 +691,7 @@ describe('TC-027-X — Redirections croisées', () => {
     expect(screen.queryByTestId('boutique-space')).not.toBeInTheDocument()
   })
 
-  it('X-6 : system_manager sur /clients → redirigé vers /admin', () => {
+  it('X-6 : system_manager sur /clients → redirigé vers /admin/boutiques', () => {
     renderCrossRoutes(systemManagerCtx(), '/clients')
     expect(screen.getByTestId('admin-space')).toBeInTheDocument()
     expect(screen.queryByTestId('boutique-space')).not.toBeInTheDocument()

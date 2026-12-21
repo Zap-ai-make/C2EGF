@@ -195,7 +195,7 @@ function renderSignInWithRoutes(initialPath = '/auth') {
       <Routes>
         <Route path="/auth" element={<SignInForm onToggle={vi.fn()} />} />
         <Route path="/transactions" element={<div data-testid="store-home">Boutique</div>} />
-        <Route path="/admin" element={<div data-testid="admin-home">Admin</div>} />
+        <Route path="/admin/boutiques" element={<div data-testid="admin-home">Admin</div>} />
         <Route path="/dealer" element={<div data-testid="dealer-home">Dealer</div>} />
       </Routes>
     </MemoryRouter>
@@ -215,7 +215,8 @@ function submitForm(container) {
 describe('TC-043-N — Navigation post-login (SignInForm)', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('N-1 : system_manager connecté → navigue vers /admin', async () => {
+  // L'espace patron s'ouvre sur Boutiques (spec 2026-12-21-disposition-patron).
+  it('N-1 : system_manager connecté → navigue vers /admin/boutiques', async () => {
     const signin = vi.fn().mockResolvedValue({ role: AUTH_ROLES.SYSTEM_MANAGER })
     setupFormMock(signin)
 
@@ -223,7 +224,7 @@ describe('TC-043-N — Navigation post-login (SignInForm)', () => {
     submitForm(container)
 
     await waitFor(() => {
-      expect(screen.getByTestId('location').textContent).toBe('/admin')
+      expect(screen.getByTestId('location').textContent).toBe('/admin/boutiques')
     })
     expect(screen.getByTestId('admin-home')).toBeInTheDocument()
   })

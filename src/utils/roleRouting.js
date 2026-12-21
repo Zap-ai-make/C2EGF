@@ -18,7 +18,9 @@ export const getDefaultRouteForRole = (role) => {
       return STORE_LANDING === 'dashboard' && STORE_NAVIGATION_VISIBILITY.dashboard
         ? DASHBOARD_PATH
         : '/transactions'
-    case AUTH_ROLES.SYSTEM_MANAGER: return '/admin'
+    // Le patron arrive sur ses boutiques et leur bilan ; `/admin` reste
+    // l'onglet Clients (spec 2026-12-21-disposition-patron).
+    case AUTH_ROLES.SYSTEM_MANAGER: return '/admin/boutiques'
     case AUTH_ROLES.DEALER:         return '/dealer'
     default:                         return null
   }

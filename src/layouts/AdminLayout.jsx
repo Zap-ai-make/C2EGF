@@ -56,15 +56,17 @@ function AdminLayout() {
     >
       <header className="flex flex-none items-center justify-between gap-3 bg-brand-500 px-4 py-3">
         <div className="min-w-0">
-          <p className="truncate text-base font-bold leading-tight text-white">{APP_NAME}</p>
+          <p className="truncate text-lg font-extrabold leading-tight text-white">{APP_NAME}</p>
           {userProfile?.name && (
-            <p className="truncate text-xs text-brand-200">{userProfile.name}</p>
+            <p className="truncate text-sm text-brand-200">{userProfile.name}</p>
           )}
         </div>
+        {/* Un patron âgé sur téléphone (spec 2026-12-21-disposition-patron) :
+            des mots en 14 px au moins, un bouton de 48 px. */}
         <button
           type="button"
           onClick={logout}
-          className="flex min-h-11 flex-none items-center rounded-lg border border-white/30 px-4 text-xs font-semibold text-white transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          className="flex min-h-12 flex-none items-center rounded-lg border border-white/30 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
           Se déconnecter
         </button>
@@ -83,12 +85,12 @@ function AdminLayout() {
               to={item.path}
               end={item.path === '/admin'}
               className={({ isActive }) =>
-                `flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-bold uppercase tracking-wide transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
-                  isActive ? 'text-brand-400' : 'text-ink-muted'
+                `flex min-h-14 flex-col items-center justify-center gap-1 py-1.5 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
+                  isActive ? 'font-extrabold text-brand-500' : 'font-semibold text-ink-muted'
                 }`
               }
             >
-              <Icone className="h-5 w-5" aria-hidden="true" />
+              <Icone className="h-6 w-6" aria-hidden="true" />
               {item.name}
             </NavLink>
           )

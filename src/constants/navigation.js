@@ -87,10 +87,12 @@ export function assertCompteurAutorise(path) {
 // Trois destinations. La notion de « section » disparaît avec la barre latérale :
 // on ne groupe pas trois entrées. Le tableau de bord (spec 2026-12-15) vient en
 // dernier : l'arrivée du gérant reste Clients.
+// Boutiques d'abord : l'espace du patron s'ouvre sur elles (spec
+// 2026-12-21-disposition-patron). `/admin` reste l'onglet Clients.
 export const ADMIN_NAV_ITEMS = [
-  { name: 'Clients', path: '/admin' },
   { name: 'Boutiques', path: '/admin/boutiques' },
   { name: 'Tableau de bord', path: '/admin/tableau-de-bord' },
+  { name: 'Clients', path: '/admin' },
 ]
 
 /**

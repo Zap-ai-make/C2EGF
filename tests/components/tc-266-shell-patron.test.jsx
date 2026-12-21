@@ -27,8 +27,22 @@ afterEach(cleanup)
 const shell = () => render(<MemoryRouter initialEntries={['/admin']}><AdminLayout /></MemoryRouter>)
 
 describe('TC-266 — trois destinations, pas neuf', () => {
-  it('[TC-266-01] la navigation déclare Clients, Boutiques et Tableau de bord', () => {
-    expect(ADMIN_NAV_ITEMS.map(i => i.path)).toEqual(['/admin', '/admin/boutiques', '/admin/tableau-de-bord'])
+  // Boutiques d'abord : l'espace s'ouvre sur elles (spec 2026-12-21-disposition-patron).
+  it('[TC-266-01] la navigation déclare Boutiques, Tableau de bord et Clients', () => {
+    expect(ADMIN_NAV_ITEMS.map(i => i.path)).toEqual(['/admin/boutiques', '/admin/tableau-de-bord', '/admin'])
+  })
+
+  // Un patron âgé sur téléphone : des mots en 14 px, pas de petites capitales,
+  // des zones de pouce d'au moins 48 px (spec 2026-12-21-disposition-patron).
+  it('[TC-266-11] des onglets et une déconnexion lisibles', () => {
+    shell()
+    const liens = screen.getAllByRole('link')
+    expect(liens).toHaveLength(3)
+    for (const lien of liens) {
+      expect(lien).toHaveClass('text-sm', 'min-h-14')
+      expect(lien).not.toHaveClass('uppercase')
+    }
+    expect(screen.getByRole('button', { name: /déconnecter/i })).toHaveClass('text-sm', 'min-h-12')
   })
 
   it('[TC-266-02] aucune entrée ne pointe vers un écran supprimé', () => {
