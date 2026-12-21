@@ -7,6 +7,7 @@ import { useMaintenant } from '../../hooks/useMaintenant.js'
 import { businessDateKey } from '../../utils/businessDate.js'
 import { calculerJournee } from '../../utils/journeeBoutique.js'
 import TableauJournee from '../../components/tableauDeBord/TableauJournee.jsx'
+import PaiementBanqueBoutique from '../../components/patron/PaiementBanqueBoutique.jsx'
 
 /**
  * Une boutique ouverte depuis l'onglet Tableau de bord du gérant : exactement
@@ -103,8 +104,12 @@ function PatronJourneeBoutique() {
         misAJour={lignes.luA}
         titre={boutique.nom}
         avertissement={depuisCache ? 'Hors connexion : chiffres gardés sur cet appareil.' : undefined}
-        // Pas de « 5 meilleurs » pour le patron (décision du 2026-12-21).
+        // Pas de « 5 meilleurs » pour le patron (décision du 2026-12-21), ni de
+        // rangée de période grisée ; sa carte paiement et banque, relue par
+        // « Actualiser » (spec 2026-12-21-credit-et-tableau-patron §3).
         classements={false}
+        filtresPeriode={false}
+        apresJournee={<PaiementBanqueBoutique storeId={boutique.id} jour={jour} essai={essai} />}
       />
     )
   }

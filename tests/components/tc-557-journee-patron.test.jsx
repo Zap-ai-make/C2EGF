@@ -22,6 +22,7 @@ vi.mock('../../src/components/tableauDeBord/TableauJournee.jsx', () => ({
 
 import { lireJourneeBoutique } from '../../src/services/journeeBoutiqueService.js'
 import { lireBoutiquesActives } from '../../src/services/boutiquesActives.js'
+import { businessDateKey } from '../../src/utils/businessDate.js'
 import PatronJourneeBoutique from '../../src/pages/admin/PatronJourneeBoutique.jsx'
 
 const { default: TableauJournee } = await vi.importActual('../../src/components/tableauDeBord/TableauJournee.jsx')
@@ -63,5 +64,44 @@ describe('TC-557 — la journée sans classements, côté patron', () => {
     unmount()
     render(<TableauJournee journee={journee} maintenant={maintenant} titre="Tableau de bord" classements={false} />)
     for (const titre of TITRES_CLASSEMENTS) expect(screen.queryByText(titre.replace('’', "'"))).toBeNull()
+  })
+})
+
+// Chantier 5 (spec 2026-12-21-credit-et-tableau-patron §3) : sans la rangée de
+// période grisée, et avec la carte paiement et banque de la boutique.
+describe('TC-557 — paiement et banque, sans rangée de période', () => {
+  it('[TC-557-04] la page du patron retire la période et pose la carte de la boutique', async () => {
+    render(
+      <MemoryRouter initialEntries={['/admin/tableau-de-bord/ouaga']}>
+        <Routes><Route path="/admin/tableau-de-bord/:storeId" element={<PatronJourneeBoutique />} /></Routes>
+      </MemoryRouter>,
+    )
+    await screen.findByTestId('tableau-journee')
+    const props = propsRecues.at(-1)
+    expect(props.filtresPeriode).toBe(false)
+    expect(props.apresJournee?.props).toMatchObject({ storeId: 'ouaga', jour: businessDateKey(), essai: 0 })
+  })
+
+  it('[TC-557-05] le composant partagé : la période par défaut (la caissière), la carte entre la journée et l’activité', () => {
+    const maintenant = new Date()
+    const { unmount } = render(<TableauJournee journee={journee} maintenant={maintenant} titre="Tableau de bord" />)
+    expect(screen.getByRole('group', { name: 'Période' })).toBeInTheDocument()
+    unmount()
+
+    render(
+      <TableauJournee
+        journee={journee}
+        maintenant={maintenant}
+        titre="Tableau de bord"
+        filtresPeriode={false}
+        apresJournee={<p>CARTE DE LA BOUTIQUE</p>}
+      />,
+    )
+    expect(screen.queryByRole('group', { name: 'Période' })).toBeNull()
+    const carte = screen.getByText('CARTE DE LA BOUTIQUE')
+    const avant = screen.getByRole('region', { name: 'La journée' })
+    const apres = screen.getByRole('heading', { name: 'Activité heure par heure' })
+    expect(avant.compareDocumentPosition(carte) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(carte.compareDocumentPosition(apres) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })

@@ -27,15 +27,19 @@ const dateDuJour = (maintenant) => {
  *   sans lui, les données sont en direct et « mis à jour à » suit `maintenant`.
  * @param {string} [avertissement] une alerte à lire avant les chiffres
  * @param {boolean} [classements=true] les quatre « 5 meilleurs » (la caissière seulement)
+ * @param {boolean} [filtresPeriode=true] la rangée de période (la caissière seulement)
+ * @param {import('react').ReactNode} [apresJournee] une carte entre la journée et l'activité
  */
 // `classements` : le patron ne les voit plus (spec 2026-12-21-disposition-patron) ;
-// la caissière, si — valeur par défaut inchangée.
-function TableauJournee({ journee, maintenant, misAJour, titre, avertissement, classements = true }) {
+// la caissière, si — valeur par défaut inchangée. Même chose pour la rangée de
+// période grisée, et la carte paiement et banque n'existe que chez le patron
+// (spec 2026-12-21-credit-et-tableau-patron §3).
+function TableauJournee({ journee, maintenant, misAJour, titre, avertissement, classements = true, filtresPeriode = true, apresJournee }) {
   const vide = journee.depots.nombre + journee.retraits.nombre + journee.autres.nombre === 0
 
   return (
     <div className="space-y-4">
-      <PageHeader title={titre} subtitle={dateDuJour(misAJour ?? maintenant)} actions={<FiltresPeriode />} />
+      <PageHeader title={titre} subtitle={dateDuJour(misAJour ?? maintenant)} actions={filtresPeriode ? <FiltresPeriode /> : undefined} />
       {avertissement && (
         <p role="alert" className="-mt-2 rounded-lg bg-warn-soft px-3 py-2 text-sm font-semibold text-warn">{avertissement}</p>
       )}
@@ -43,6 +47,7 @@ function TableauJournee({ journee, maintenant, misAJour, titre, avertissement, c
         <p className="-mt-2 text-sm text-ink-muted">Aucune opération aujourd'hui pour l'instant.</p>
       )}
       <Journee journee={journee} />
+      {apresJournee}
       <ActiviteHeures parHeure={journee.parHeure} maintenant={maintenant} />
       {classements && <Classements classements={journee.classements} />}
     </div>
