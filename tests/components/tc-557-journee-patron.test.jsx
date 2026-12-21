@@ -1,16 +1,17 @@
 /**
  * TC-557 — la journée d'une boutique ouverte par le patron, sans les quatre
  * classements « les 5 meilleurs » ; la caissière garde les siens (même
- * composant) — et deux petits textes de la carte « Boutiques » passent à 14 px
- * (docs/superpowers/specs/2026-12-21-disposition-patron-design.md).
+ * composant) (docs/superpowers/specs/2026-12-21-disposition-patron-design.md).
+ * La carte « Boutiques » dont deux textes passaient à 14 px (TC-557-03) a quitté
+ * le tableau de bord au chantier 5 (spec 2026-12-21-credit-et-tableau-patron).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 
 vi.mock('../../src/services/journeeBoutiqueService.js', () => ({ lireJourneeBoutique: vi.fn() }))
 vi.mock('../../src/services/boutiquesActives.js', () => ({ lireBoutiquesActives: vi.fn() }))
-vi.mock('../../src/services/tableauReseauService.js', () => ({ chiffresReseau: vi.fn(() => new Promise(() => {})) }))
+vi.mock('../../src/services/tableauReseauService.js', () => ({ chiffresBoutique: vi.fn(() => new Promise(() => {})) }))
 const propsRecues = []
 vi.mock('../../src/components/tableauDeBord/TableauJournee.jsx', () => ({
   default: (props) => {
@@ -21,9 +22,7 @@ vi.mock('../../src/components/tableauDeBord/TableauJournee.jsx', () => ({
 
 import { lireJourneeBoutique } from '../../src/services/journeeBoutiqueService.js'
 import { lireBoutiquesActives } from '../../src/services/boutiquesActives.js'
-import { businessDateKey } from '../../src/utils/businessDate.js'
 import PatronJourneeBoutique from '../../src/pages/admin/PatronJourneeBoutique.jsx'
-import BoutiquesReseau from '../../src/components/patron/BoutiquesReseau.jsx'
 
 const { default: TableauJournee } = await vi.importActual('../../src/components/tableauDeBord/TableauJournee.jsx')
 
@@ -64,18 +63,5 @@ describe('TC-557 — la journée sans classements, côté patron', () => {
     unmount()
     render(<TableauJournee journee={journee} maintenant={maintenant} titre="Tableau de bord" classements={false} />)
     for (const titre of TITRES_CLASSEMENTS) expect(screen.queryByText(titre.replace('’', "'"))).toBeNull()
-  })
-})
-
-describe('TC-557 — la carte « Boutiques » du tableau de bord', () => {
-  it('[TC-557-03] « Classer » et l’en-tête des colonnes en 14 px', async () => {
-    render(
-      <MemoryRouter>
-        <BoutiquesReseau boutiques={[{ id: 'ouaga', nom: 'C2EGF OUAGA' }]} filtre="" periode={{ type: 'jour', cle: businessDateKey() }} libellePeriode="Aujourd'hui" />
-      </MemoryRouter>,
-    )
-    await waitFor(() => expect(screen.getByTestId('classer-nom')).toBeInTheDocument())
-    for (const cle of ['nom', 'paiement']) expect(screen.getByTestId(`classer-${cle}`)).toHaveClass('text-sm')
-    expect(screen.getByText('Moyenne des paiements de retrait').parentElement).toHaveClass('text-sm')
   })
 })

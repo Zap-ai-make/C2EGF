@@ -1,19 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { lireBoutiquesActives } from '../../services/boutiquesActives.js'
 import TotauxReseau from '../../components/patron/TotauxReseau.jsx'
 import BoutiquesReseau from '../../components/patron/BoutiquesReseau.jsx'
-import { libelleDePeriode, usePeriodeReseau } from '../../hooks/usePeriodeReseau.js'
-import { derniersMois } from '../../utils/derniersMois.js'
 
 /**
- * L'onglet Tableau de bord du gérant : les totaux du réseau, puis ses
- * boutiques, chacune avec sa moyenne des paiements de retrait et ses passages à
- * la banque (`BoutiquesReseau`, spec 2026-12-19-tableau-reseau), chacune ouvrant
- * sa journée (`PatronJourneeBoutique`).
+ * L'onglet Tableau de bord du gérant : les totaux du jour pour tout le réseau,
+ * puis la liste de ses boutiques, chacune ouvrant sa journée
+ * (`PatronJourneeBoutique`), où vivent désormais sa moyenne des paiements de
+ * retrait et ses passages à la banque (spec 2026-12-21-credit-et-tableau-patron).
  *
  * La liste vient de l'écoute partagée des boutiques actives
- * (`lireBoutiquesActives`), déjà ouverte par l'onglet Boutiques. La période est
- * une pour tout l'écran : la page la tient, les deux cartes la suivent.
+ * (`lireBoutiquesActives`), déjà ouverte par l'onglet Boutiques.
  *
  * La coquille ne défile pas (`AdminLayout.jsx`) : la page porte son propre
  * conteneur défilant.
@@ -23,8 +20,6 @@ function PatronTableauDeBord() {
   const [erreur, setErreur] = useState(false)
   const [essai, setEssai] = useState(0)
   const [filtre, setFiltre] = useState('')
-  const [periode, setPeriode] = usePeriodeReseau()
-  const mois = useMemo(() => derniersMois(), [])
 
   useEffect(() => {
     let vivant = true
@@ -56,14 +51,14 @@ function PatronTableauDeBord() {
   } else if (boutiques.length === 0) {
     liste = <p className="px-1 py-6 text-sm text-ink-muted">Aucune boutique active.</p>
   } else {
-    liste = <BoutiquesReseau boutiques={boutiques} filtre={filtre} periode={periode} libellePeriode={libelleDePeriode(periode, mois)} />
+    liste = <BoutiquesReseau boutiques={boutiques} filtre={filtre} />
   }
 
   return (
     <div className="h-full min-h-0 overflow-y-auto">
       <div className="mx-auto flex max-w-3xl flex-col gap-3 px-3 py-3">
         <h2 className="sr-only">Tableau de bord du réseau</h2>
-        <TotauxReseau periode={periode} onPeriode={setPeriode} />
+        <TotauxReseau />
         <input
           type="search"
           aria-label="Chercher une boutique"

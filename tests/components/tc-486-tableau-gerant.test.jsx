@@ -8,20 +8,20 @@
  *   lirait que son réseau n'a pas travaillé (principe de PatronBoutiques).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 
 vi.mock('../../src/services/chiffreAffairesService.js', () => ({ totauxReseau: vi.fn() }))
 vi.mock('../../src/services/journeeBoutiqueService.js', () => ({ lireJourneeBoutique: vi.fn() }))
 vi.mock('../../src/services/boutiquesActives.js', () => ({ lireBoutiquesActives: vi.fn() }))
-// La carte des boutiques (TC-554) lit ses chiffres à part : ici, ils restent en lecture.
-vi.mock('../../src/services/tableauReseauService.js', () => ({ chiffresReseau: vi.fn(() => new Promise(() => {})) }))
+// La carte paiement et banque d'une boutique (TC-560) lit ses chiffres à part :
+// ici, ils restent en lecture.
+vi.mock('../../src/services/tableauReseauService.js', () => ({ chiffresBoutique: vi.fn(() => new Promise(() => {})) }))
 
 import { totauxReseau } from '../../src/services/chiffreAffairesService.js'
 import { lireJourneeBoutique } from '../../src/services/journeeBoutiqueService.js'
 import { lireBoutiquesActives } from '../../src/services/boutiquesActives.js'
 import { businessDateKey } from '../../src/utils/businessDate.js'
-import { derniersMois } from '../../src/utils/derniersMois.js'
 import PatronTableauDeBord from '../../src/pages/admin/PatronTableauDeBord.jsx'
 import PatronJourneeBoutique from '../../src/pages/admin/PatronJourneeBoutique.jsx'
 
@@ -63,24 +63,32 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('TC-486 — les totaux du réseau', () => {
-  it('[TG-01] chiffre d’affaires, dépôts et retraits du jour', async () => {
+  // Chantier 5 (spec 2026-12-21-credit-et-tableau-patron §2) : une carte épurée,
+  // toujours aujourd'hui, le nombre de dépôts et de retraits sous leur montant.
+  it('[TG-01] aujourd’hui, tout le réseau : chiffre d’affaires, dépôts et retraits, avec leur nombre', async () => {
     afficher('/admin/tableau-de-bord')
     expect(await screen.findByText(feuille('48 260 000 F'))).toBeInTheDocument()
-    expect(screen.getByText("Chiffre d'affaires du réseau")).toBeInTheDocument()
-    expect(screen.getByText(feuille('28 010 000 F'))).toBeInTheDocument()
-    expect(screen.getByText('612 opérations')).toBeInTheDocument()
-    expect(screen.getByText(feuille('20 250 000 F'))).toBeInTheDocument()
-    expect(screen.getByText('431 opérations')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: "Aujourd'hui" })).toHaveAttribute('aria-pressed', 'true')
+    const carte = screen.getByRole('region', { name: 'Totaux du réseau' })
+    expect(within(carte).getByRole('heading', { name: "Aujourd'hui" })).toBeInTheDocument()
+    expect(within(carte).getByText('tout le réseau')).toBeInTheDocument()
+    expect(within(carte).getByText("Chiffre d'affaires")).toBeInTheDocument()
+    expect(within(carte).getByText(feuille('28 010 000 F'))).toBeInTheDocument()
+    expect(within(carte).getByText('612 dépôts')).toBeInTheDocument()
+    expect(within(carte).getByText(feuille('20 250 000 F'))).toBeInTheDocument()
+    expect(within(carte).getByText('431 retraits')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: "Aujourd'hui" })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: 'Choisir un mois' })).toBeNull()
+    expect(screen.queryByText(/opérations/)).toBeNull()
     expect(totauxReseau).toHaveBeenCalledWith({ type: 'jour', cle: businessDateKey() })
   })
 
-  it('[TG-02] choisir un mois relit les totaux du mois', async () => {
+  it('[TG-02] un dépôt, aucun retrait : au singulier, comme en français', async () => {
+    totauxReseau.mockResolvedValue({
+      ca: 5000, depots: { nombre: 1, montant: 5000 }, retraits: { nombre: 0, montant: 0 }, incomplet: false,
+    })
     afficher('/admin/tableau-de-bord')
-    await screen.findByText(feuille('48 260 000 F'))
-    const mois = derniersMois()[1]
-    fireEvent.change(screen.getByRole('combobox', { name: 'Choisir un mois' }), { target: { value: mois.cle } })
-    await waitFor(() => expect(totauxReseau).toHaveBeenLastCalledWith({ type: 'mois', cle: mois.cle }))
+    expect(await screen.findByText('1 dépôt')).toBeInTheDocument()
+    expect(screen.getByText('0 retrait')).toBeInTheDocument()
   })
 
   it('[TG-03] en vol, en échec, incomplet : jamais « 0 F »', async () => {
