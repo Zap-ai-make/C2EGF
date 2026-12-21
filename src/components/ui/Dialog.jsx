@@ -54,6 +54,12 @@ const CIBLES_FOCUSABLES = [
  *   oublierait une partie.
  */
 /**
+ * `bas` pose le panneau au bas de l'écran, sur toute la largeur — la fenêtre
+ * qu'un téléphone ouvre sous le pouce (le crédit d'une boutique, côté patron).
+ * `fermerEnClair` écrit « Fermer » au lieu de la croix : un patron âgé cherche
+ * un mot, pas un pictogramme. Même variante que `cote`, mêmes garanties.
+ */
+/**
  * Les fenêtres ouvertes, la plus récente en dernier.
  *
  * ⚠ SEULE CELLE DU DESSUS ÉCOUTE LE CLAVIER. Chaque fenêtre écoute le document
@@ -65,7 +71,7 @@ const pile = []
 // l'élément d'origine de celle du dessus a disparu.
 const panneauxOuverts = new Map()
 
-function Dialog({ open, onClose, title, description, children, footer, testId, largeur = 'max-w-md', spacious = false, cote = false }) {
+function Dialog({ open, onClose, title, description, children, footer, testId, largeur = 'max-w-md', spacious = false, cote = false, bas = false, fermerEnClair = false }) {
   const panneau = useRef(null)
   const corps = useRef(null)
   const focusPrecedent = useRef(null)
@@ -208,7 +214,7 @@ function Dialog({ open, onClose, title, description, children, footer, testId, l
    * ils travaillent sur des références, pas sur la place dans l'arbre.
    */
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+    <div className={`fixed inset-0 z-50 flex bg-black/40 ${bas ? 'items-end justify-center' : 'items-center justify-center p-4'}`}>
       <div
         ref={panneau}
         tabIndex={-1}
@@ -219,11 +225,13 @@ function Dialog({ open, onClose, title, description, children, footer, testId, l
         data-testid={testId}
         className={cote
           ? `fixed inset-y-0 right-0 z-50 flex w-full ${largeur} flex-col overflow-hidden bg-surface shadow-xl focus:outline-none`
-          : `max-h-full w-full ${largeur} overflow-y-auto rounded-xl border border-line bg-surface shadow-xl focus:outline-none`}
+          : bas
+            ? `flex max-h-[85vh] w-full ${largeur} flex-col overflow-hidden rounded-t-2xl bg-surface shadow-xl focus:outline-none`
+            : `max-h-full w-full ${largeur} overflow-y-auto rounded-xl border border-line bg-surface shadow-xl focus:outline-none`}
       >
-        <div className={`flex items-start justify-between gap-4 border-b border-line ${spacious ? 'px-7 py-5' : 'px-5 py-4'}`}>
+        <div className={`flex items-start justify-between gap-4 ${bas ? 'px-4 pt-4 pb-2' : `border-b border-line ${spacious ? 'px-7 py-5' : 'px-5 py-4'}`}`}>
           <div className="min-w-0">
-            <h2 id={titleId} className={`${spacious ? 'text-2xl' : 'text-base'} font-semibold text-ink`}>{title}</h2>
+            <h2 id={titleId} className={`${bas ? 'text-xl font-extrabold text-brand-500' : `${spacious ? 'text-2xl' : 'text-base'} font-semibold text-ink`}`}>{title}</h2>
             {description && <p id={descriptionId} className={`mt-0.5 ${spacious ? 'text-base' : 'text-sm'} text-ink-muted`}>{description}</p>}
           </div>
           <button
@@ -233,9 +241,11 @@ function Dialog({ open, onClose, title, description, children, footer, testId, l
             /* La croix est encadrée : posée nue, elle se lisait comme une
                décoration de l'en-tête plutôt que comme la sortie. Le cadre lui
                donne une cible franche, au doigt comme à l'œil. */
-            className="-mr-1 rounded-md border border-line p-1.5 text-ink-muted transition-colors hover:bg-brand-50 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            className={fermerEnClair
+              ? 'min-h-12 flex-none rounded-lg border border-line px-4 text-[15px] font-bold text-ink hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400'
+              : '-mr-1 rounded-md border border-line p-1.5 text-ink-muted transition-colors hover:bg-brand-50 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400'}
           >
-            <X className="h-5 w-5" aria-hidden="true" strokeWidth={1.75} />
+            {fermerEnClair ? 'Fermer' : <X className="h-5 w-5" aria-hidden="true" strokeWidth={1.75} />}
           </button>
         </div>
 
@@ -246,7 +256,7 @@ function Dialog({ open, onClose, title, description, children, footer, testId, l
              corps déborde du panneau et se fait couper net par son
              `overflow-hidden`, sans barre de défilement. Ce qui dépasse devient
              inatteignable — y compris le pied de page et ses boutons. */
-          className={`${spacious ? 'px-7 py-5' : 'px-5 py-4'} ${cote ? 'min-h-0 overflow-y-auto' : ''}`}
+          className={bas ? 'min-h-0 overflow-y-auto px-4 pt-2 pb-5' : `${spacious ? 'px-7 py-5' : 'px-5 py-4'} ${cote ? 'min-h-0 overflow-y-auto' : ''}`}
         >
           {children}
         </div>

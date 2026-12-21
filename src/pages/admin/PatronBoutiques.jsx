@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Search } from 'lucide-react'
+import { Phone, Search } from 'lucide-react'
 import { listNetworkCaisses, listArgentDehors } from '../../services/dealerService.js'
 import { TRI_DEFAUT, trierCaisses, filtrerCaisses } from '../../utils/caissesReseau.js'
 import { formatCurrency } from '../../utils/formatCurrency.js'
@@ -7,6 +7,7 @@ import { DEALER_NETWORK } from '../../constants/dealerConstants.js'
 import ErrorState from '../../components/ui/ErrorState.jsx'
 import NouvelleBoutique from '../../components/patron/NouvelleBoutique.jsx'
 import BilanReseau from '../../components/patron/BilanReseau.jsx'
+import FenetreEnAttente from '../../components/patron/FenetreEnAttente.jsx'
 
 /**
  * L'onglet Boutiques — l'écran d'ouverture du patron (spec
@@ -72,17 +73,38 @@ const montantCaisse = (v) => (v === null || v === undefined ? 'Inconnu' : format
  */
 const RECENT_MS = 7 * 24 * 3_600_000
 const enPaires = (numero) => numero.replace(/(\d{2})(?=\d)/g, '$1 ')
+// Le format du serveur (`functions/src/boutiques/numeros.js`) : 8 chiffres.
+// Un numéro retouché à la main ne se compose pas — on appellerait un inconnu.
+const FORMAT_NUMERO = /^\d{8}$/
 
+/**
+ * ⚠ L'APPEL EST UN LIEN `tel:`, PAS UNE ACTION DE L'APPLICATION (spec
+ *   2026-12-21-credit-et-tableau-patron §1) : le téléphone ouvre son composeur
+ *   et l'application reste ouverte derrière. Le texte des numéros ne change
+ *   pas : le rond n'a qu'un nom pour le lecteur d'écran.
+ */
 function NumerosBoutique({ storeId, numeros }) {
   const { flotte, dealer, modifiesLe } = numeros ?? {}
   if (!flotte && !dealer) {
     return <p data-testid={`numeros-${storeId}`} className="mt-1 text-sm text-ink-muted">Numéros non saisis</p>
   }
   const recent = modifiesLe instanceof Date && Date.now() - modifiesLe.getTime() < RECENT_MS
-  const parties = [flotte && `Flotte ${enPaires(flotte)}`, dealer && `Dealer ${enPaires(dealer)}`].filter(Boolean)
   return (
     <div className="mt-1 flex flex-wrap items-center gap-1.5">
-      <p data-testid={`numeros-${storeId}`} className="text-sm tabular-nums text-ink-muted">{parties.join(' · ')}</p>
+      <p data-testid={`numeros-${storeId}`} className="flex flex-wrap items-center gap-x-1.5 text-sm tabular-nums text-ink-muted">
+        {flotte && <span>{`Flotte ${enPaires(flotte)}`}</span>}
+        {flotte && FORMAT_NUMERO.test(flotte) && (
+          <a
+            href={`tel:${flotte}`}
+            aria-label={`Appeler la flotte ${enPaires(flotte)}`}
+            data-testid={`appeler-${storeId}`}
+            className="inline-flex h-11 w-11 flex-none items-center justify-center rounded-full bg-success-soft text-success focus-visible:outline-2 focus-visible:outline-brand-400"
+          >
+            <Phone className="h-5 w-5" aria-hidden="true" />
+          </a>
+        )}
+        {dealer && <span>{`${flotte ? ' · ' : ''}Dealer ${enPaires(dealer)}`}</span>}
+      </p>
       {recent && (
         <span data-testid={`numero-nouveau-${storeId}`} className="inline-flex rounded-full bg-warn-soft px-2.5 py-0.5 text-[13px] font-bold text-warn">
           Nouveau numéro
@@ -92,15 +114,33 @@ function NumerosBoutique({ storeId, numeros }) {
   )
 }
 
-/** Une case d'une carte : la pastille et le mot, puis le montant (maquette validée). */
-function Case({ libelle, pastille, children, testId }) {
+/**
+ * Une case d'une carte : la pastille et le mot, puis le montant (maquette validée).
+ *
+ * Avec `onOuvrir`, toute la case se touche (« › ») : le bouton s'étend sur elle,
+ * posé dans le `dd` pour garder un `dl` valide ; il porte un nom entier
+ * (« Voir le crédit de C2EGF OUAGA ») et ne change pas le texte du montant.
+ */
+function Case({ libelle, pastille, children, testId, onOuvrir, nomOuvrir, testIdOuvrir }) {
   return (
-    <div className="rounded-xl bg-canvas px-2.5 py-2">
+    <div className="relative rounded-xl bg-canvas px-2.5 py-2">
       <dt className="flex items-center gap-1.5 text-[13px] text-ink-muted">
         <span className={`h-2 w-2 shrink-0 rounded-full ${pastille}`} aria-hidden="true" />
         {libelle}
+        {onOuvrir && <span aria-hidden="true" className="ml-auto text-base font-bold leading-none text-brand-400">›</span>}
       </dt>
-      <dd data-testid={testId} className="mt-0.5 whitespace-nowrap text-base font-extrabold tabular-nums text-ink">{children}</dd>
+      <dd data-testid={testId} className="mt-0.5 whitespace-nowrap text-base font-extrabold tabular-nums text-ink">
+        {children}
+        {onOuvrir && (
+          <button
+            type="button"
+            onClick={onOuvrir}
+            aria-label={nomOuvrir}
+            data-testid={testIdOuvrir}
+            className="absolute inset-0 rounded-xl active:bg-brand-100/50 focus-visible:outline-2 focus-visible:outline-brand-400"
+          />
+        )}
+      </dd>
     </div>
   )
 }
@@ -111,6 +151,8 @@ function PatronBoutiques() {
   const [dehors, setDehors] = useState(null)
   const [dehorsEnEchec, setDehorsEnEchec] = useState(false)
   const [filtre, setFiltre] = useState('')
+  // La fenêtre « Crédit » ou « Retraits non payés » ouverte, ou `null`.
+  const [fenetre, setFenetre] = useState(null)
 
   // ⚠ RONDE DE CORRECTION 1 (C2) — UNE RÉFÉRENCE DE MONTAGE PARTAGÉE, PAS UN
   //   DRAPEAU FERMÉ PAR TENTATIVE. La version précédente rouvrait l'effet via
@@ -291,8 +333,27 @@ function PatronBoutiques() {
                       <dl className="mt-3 grid grid-cols-2 gap-2">
                         <Case libelle={`Stock ${DEALER_NETWORK}`} pastille="bg-net-orange">{montantCaisse(c.stock)}</Case>
                         <Case libelle="Espèces" pastille="bg-inflow">{montantCaisse(c.liquidite)}</Case>
-                        <Case libelle="Crédit" pastille="bg-brand-400" testId={`credit-${c.storeId}`}>{dehorsDe('depots')}</Case>
-                        <Case libelle="Retraits non payés" pastille="bg-outflow" testId={`retrait-${c.storeId}`}>{dehorsDe('retraits')}</Case>
+                        {/* Ouvrables même en « … » ou « — » : la fenêtre lit de son côté. */}
+                        <Case
+                          libelle="Crédit"
+                          pastille="bg-brand-400"
+                          testId={`credit-${c.storeId}`}
+                          onOuvrir={() => setFenetre({ boutique: { storeId: c.storeId, nom: c.name ?? c.storeId }, sens: 'depot' })}
+                          nomOuvrir={`Voir le crédit de ${c.name ?? c.storeId}`}
+                          testIdOuvrir={`ouvrir-credit-${c.storeId}`}
+                        >
+                          {dehorsDe('depots')}
+                        </Case>
+                        <Case
+                          libelle="Retraits non payés"
+                          pastille="bg-outflow"
+                          testId={`retrait-${c.storeId}`}
+                          onOuvrir={() => setFenetre({ boutique: { storeId: c.storeId, nom: c.name ?? c.storeId }, sens: 'retrait' })}
+                          nomOuvrir={`Voir les retraits non payés de ${c.name ?? c.storeId}`}
+                          testIdOuvrir={`ouvrir-retrait-${c.storeId}`}
+                        >
+                          {dehorsDe('retraits')}
+                        </Case>
                       </dl>
                     </li>
                   )
@@ -302,6 +363,8 @@ function PatronBoutiques() {
           </>
         )}
       </div>
+
+      <FenetreEnAttente boutique={fenetre?.boutique ?? null} sens={fenetre?.sens ?? 'depot'} onClose={() => setFenetre(null)} />
     </div>
   )
 }
