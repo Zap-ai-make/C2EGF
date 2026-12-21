@@ -2,10 +2,10 @@
  * Doublure du service du tableau réseau — BANC D'ESSAI (`?espace=gerant`).
  *
  * Même API que `src/services/tableauReseauService.js`, avec les chiffres de la
- * maquette validée (https://claude.ai/artifact/EJYZYKpsLNsoNMz1Tk9L8B). Les
- * boutiques arrivent une à une après un court délai, pour que « … » se voie.
- * `?reseau=lecture` reste en lecture ; `?reseau=indisponible` rend NIAOGHO
- * illisible (et le réseau « Incomplet »).
+ * maquette validée (https://claude.ai/artifact/EJYZYKpsLNsoNMz1Tk9L8B), pour la
+ * carte « Paiement des retraits et banque » de la page d'une boutique. Elle
+ * répond après un court délai, pour que « … » se voie ; `?reseau=indisponible`
+ * rend NIAOGHO illisible.
  *
  * Substituée par un alias Vite posé uniquement par `scripts/lib/banc.mjs` ;
  * `preview.html` n'est pas une entrée de build.
@@ -38,9 +38,4 @@ export async function chiffresBoutique(storeId) {
   await attendre(150)
   if (variante === 'indisponible' && storeId === 'c2egf-niaogho') return { ok: false }
   return CHIFFRES[storeId] ?? { ok: false }
-}
-
-export async function chiffresReseau(storeIds, periode, { surBoutique }) {
-  if (variante === 'lecture') return new Promise(() => {})
-  for (const storeId of storeIds) surBoutique(storeId, await chiffresBoutique(storeId))
 }

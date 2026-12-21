@@ -2,9 +2,9 @@ import { badgeDeMoyenne } from './badgeRemboursement.js'
 
 /**
  * Le tableau réseau du patron — la partie PURE : quelles agrégations poser pour
- * une boutique, comment les combiner, le résumé du réseau, les classements
- * (spec docs/superpowers/specs/2026-12-19-tableau-reseau-design.md). Le service
- * les exécute (`services/tableauReseauService.js`) ; TC-551 les exécute sur
+ * une boutique et comment les combiner (spec
+ * docs/superpowers/specs/2026-12-19-tableau-reseau-design.md). Le service les
+ * exécute (`services/tableauReseauService.js`) ; TC-551 les exécute sur
  * l'émulateur. Les deux passent donc par la même arithmétique.
  *
  * ⚠ LA MOYENNE NE COMPTE QUE LES RETRAITS MIS EN ATTENTE PUIS PAYÉS (décision
@@ -16,8 +16,7 @@ import { badgeDeMoyenne } from './badgeRemboursement.js'
  *   jamais les deux : lire `history` puis `drafts` peut en manquer une qui passe
  *   entre les deux, jamais la compter deux fois.
  * ⚠ JAMAIS UN CHIFFRE PARTIEL. Une agrégation en échec rend la boutique
- *   illisible (`{ ok: false }`) ; une boutique illisible ou pas encore lue rend
- *   le réseau incomplet.
+ *   illisible (`{ ok: false }`).
  */
 
 const champDe = (periode) => (periode?.type === 'mois' ? 'mois' : 'jour')
@@ -73,51 +72,6 @@ export function combinerBoutique(resultats, { banque }) {
     paiement: { nombre, sommeMs, ...paiementDe(nombre, sommeMs) },
     banque: banque ? { passages, depots, retraits: passages - depots } : null,
   }
-}
-
-/**
- * « Tout le réseau » : la moyenne pondérée par le nombre de retraits mesurés,
- * et la somme des passages. Entier ou rien.
- *
- * @param {Array<ReturnType<typeof combinerBoutique> | null>} chiffres  `null` = pas encore lue
- */
-export function resumerReseau(chiffres, { banque }) {
-  if (chiffres.some((c) => c && c.ok === false)) return { complet: false, paiement: null, banque: null }
-  const lus = chiffres.filter(Boolean)
-  const nombre = lus.reduce((s, c) => s + c.paiement.nombre, 0)
-  const sommeMs = lus.reduce((s, c) => s + c.paiement.sommeMs, 0)
-  const somme = (cle) => lus.reduce((s, c) => s + (c.banque?.[cle] ?? 0), 0)
-  return {
-    complet: lus.length === chiffres.length,
-    paiement: paiementDe(nombre, sommeMs),
-    banque: banque ? { passages: somme('passages'), depots: somme('depots'), retraits: somme('retraits') } : null,
-  }
-}
-
-const parNom = (a, b) => a.nom.localeCompare(b.nom, 'fr')
-
-/** Une clé de tri : les lignes sans valeur (« — », illisibles, pas lues) vont à la fin. */
-const tris = {
-  paiement: (l) => (l.chiffres?.ok ? l.chiffres.paiement.moyenneMs : null),
-  banque: (l) => (l.chiffres?.ok && l.chiffres.banque ? l.chiffres.banque.passages : null),
-}
-
-/**
- * @param {Array<{id: string, nom: string, chiffres: object|null}>} lignes
- * @param {'nom'|'paiement'|'banque'} tri
- */
-export function classerBoutiques(lignes, tri) {
-  const copie = [...lignes]
-  const valeur = tris[tri]
-  if (!valeur) return copie.sort(parNom)
-  return copie.sort((a, b) => {
-    const va = valeur(a)
-    const vb = valeur(b)
-    if (va === null && vb === null) return parNom(a, b)
-    if (va === null) return 1
-    if (vb === null) return -1
-    return vb - va || parNom(a, b)
-  })
 }
 
 const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`

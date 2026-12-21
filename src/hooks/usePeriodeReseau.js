@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react'
 import { businessDateKey, millisecondsUntilNextBusinessDay } from '../utils/businessDate.js'
-import { derniersMois } from '../utils/derniersMois.js'
 
 /**
- * La période du tableau de bord du patron — « Aujourd'hui » ou un mois —, une
- * seule pour tout l'écran : les totaux du réseau et la carte des boutiques la
- * partagent (spec 2026-12-19-tableau-reseau). Sortie telle quelle de
- * `TotauxReseau`.
+ * La période des totaux du réseau (`TotauxReseau`) : aujourd'hui. Le choix d'un
+ * mois a quitté l'écran au chantier 5 (spec 2026-12-21-credit-et-tableau-patron) ;
+ * le crochet sait encore le tenir, l'écran ne le propose plus.
  *
  * ⚠ « AUJOURD'HUI » SUIT LA JOURNÉE D'EXPLOITATION (`PatronBoutiques`, ronde de
  *   correction I3) : l'écran resté ouvert à minuit passe au jour suivant ; un
@@ -29,8 +27,3 @@ export function usePeriodeReseau() {
   return [periode, setPeriode]
 }
 
-/** « Aujourd'hui », ou le nom du mois (« Novembre 2026 »). */
-export function libelleDePeriode(periode, mois = derniersMois()) {
-  if (periode.type === 'jour') return "Aujourd'hui"
-  return mois.find((m) => m.cle === periode.cle)?.label ?? periode.cle
-}

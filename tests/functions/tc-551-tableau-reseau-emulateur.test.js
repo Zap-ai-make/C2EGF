@@ -4,8 +4,9 @@
  * TC-553 vérifie les appels du service, Firestore simulé. Ici, les requêtes
  * décrites par `requetesBoutique()` — celles que le service exécute — tournent
  * sur l'émulateur (Admin SDK, même garde que TC-485), et leurs réponses
- * passent par `combinerBoutique()` et `resumerReseau()` — la même arithmétique
- * que l'écran.
+ * passent par `combinerBoutique()` — la même arithmétique que l'écran. Le
+ * résumé du réseau (TC-551-04) est parti au chantier 5 avec la carte qui s'en
+ * servait.
  *
  * Spec : docs/superpowers/specs/2026-12-19-tableau-reseau-design.md, « Les
  * chiffres, exactement ».
@@ -13,7 +14,7 @@
 import { describe, it, beforeAll, afterAll, beforeEach, expect } from 'vitest'
 import { initializeApp, getApps, deleteApp } from 'firebase-admin/app'
 import { getFirestore, AggregateField } from 'firebase-admin/firestore'
-import { combinerBoutique, requetesBoutique, resumerReseau } from '../../src/utils/tableauReseau.js'
+import { combinerBoutique, requetesBoutique } from '../../src/utils/tableauReseau.js'
 
 let adminApp
 let db
@@ -91,11 +92,5 @@ describe('TC-551 — les chiffres sur l’émulateur', () => {
     const mars = await chiffres('tr-b', { type: 'mois', cle: '2024-03' })
     expect(mars.banque).toEqual({ passages: 0, depots: 0, retraits: 0 })
     expect(mars.paiement.moyenneMs).toBeNull()
-  })
-
-  it('[TC-551-04] tout le réseau, ce jour-là', async () => {
-    await semer()
-    const reseau = resumerReseau([await chiffres('tr-a', JOUR), await chiffres('tr-b', JOUR)], { banque: true })
-    expect(reseau).toEqual({ complet: true, paiement: { moyenneMs: 3_600_000, badge: 'bon' }, banque: { passages: 2, depots: 1, retraits: 1 } })
   })
 })

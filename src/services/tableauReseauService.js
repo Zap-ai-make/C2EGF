@@ -10,13 +10,10 @@ import { combinerBoutique, requetesBoutique } from '../utils/tableauReseau.js'
  *
  * ⚠ UNE AGRÉGATION, PAS UNE LECTURE PAR LIGNE : chacune est facturée une
  *   lecture par tranche de 1 000 entrées d'index, plus la lecture du profil par
- *   la règle. Trois par boutique (une sans la banque) : ≈ 250 agrégations, soit
- *   ≈ 500 lectures pour 84 boutiques (rester-dans-le-quota-gratuit.md §A9).
- * ⚠ HUIT BOUTIQUES À LA FOIS. Lancer 250 requêtes d'un coup depuis un téléphone
- *   sur un réseau mobile les ferait toutes attendre ; les lignes se remplissent
- *   au fur et à mesure.
- * ⚠ JAMAIS D'EXCEPTION VERS L'ÉCRAN : une agrégation en échec rend sa boutique
- *   illisible (`{ ok: false }`), les autres continuent.
+ *   la règle. Trois par boutique (une sans la banque), lues à l'ouverture de sa
+ *   page seulement depuis le chantier 5 (spec 2026-12-21-credit-et-tableau-patron).
+ * ⚠ JAMAIS D'EXCEPTION VERS L'ÉCRAN : une agrégation en échec rend la boutique
+ *   illisible (`{ ok: false }`).
  */
 
 async function agreger({ chemin, filtres, somme }) {
@@ -51,28 +48,4 @@ export async function chiffresBoutique(storeId, periode, { banque }) {
     groupe.forEach((r, i) => resultats.set(r.cle, reponses[i]))
   }
   return combinerBoutique(resultats, { banque })
-}
-
-/**
- * Lit les boutiques, `simultanees` à la fois, et rend chacune dès qu'elle est lue.
- *
- * ⚠ UNE LECTURE ABANDONNÉE S'ARRÊTE (relecture finale, I-1). Le patron change
- *   de période ou quitte l'onglet : `estVivant()` devient faux, et aucune
- *   boutique n'est plus entamée — sinon chaque abandon paierait toute la file,
- *   et deux lectures se chevaucheraient au-delà de huit boutiques en vol.
- *
- * @param {string[]} storeIds
- * @param {{type: 'jour'|'mois', cle: string}} periode
- * @param {{banque: boolean, simultanees?: number, estVivant?: () => boolean, surBoutique: (storeId: string, chiffres: object) => void}} options
- */
-export async function chiffresReseau(storeIds, periode, { banque, simultanees = 8, estVivant = () => true, surBoutique }) {
-  const file = [...storeIds]
-  const ouvrier = async () => {
-    while (file.length > 0 && estVivant()) {
-      const storeId = file.shift()
-      const chiffres = await chiffresBoutique(storeId, periode, { banque }).catch(() => ({ ok: false }))
-      surBoutique(storeId, chiffres)
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(simultanees, file.length) }, ouvrier))
 }

@@ -524,6 +524,22 @@ passages à la banque, boutique par boutique.
 - Ordre de grandeur : un patron qui lit le jour trois fois et un mois une fois
   par jour, ≈ 2 000 lectures, soit 4 % du quota du réseau.
 
+**Depuis le chantier 5 (2026-12-21, spec
+`docs/superpowers/specs/2026-12-21-credit-et-tableau-patron-design.md`), cette
+carte n'existe plus.** La moyenne et les passages sont dans la page de chaque
+boutique, pour aujourd'hui : 1 à 3 agrégations, soit ≈ 2 à 6 lectures, à
+l'ouverture de la page et à chaque « Actualiser ». Le tableau de bord ne coûte
+plus que ses totaux. La mémoire du téléphone (`localStorage`) est partie avec la
+carte.
+
+### A10. Le crédit d'une boutique, agent par agent (2026-12-21)
+
+Toucher « Crédit » ou « Retraits non payés » sur une carte de l'onglet
+Boutiques lit les opérations non terminées de cette boutique seule
+(`clients/{storeId}/drafts`) : une lecture par opération, quelques dizaines au
+plus, à chaque ouverture de la fenêtre. Rien n'est lu à l'ouverture de l'onglet.
+Aucun index, aucune règle, aucune écriture.
+
 ### Ce que ça donne
 
 | Ouverture d'une session boutique | Lectures |

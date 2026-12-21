@@ -29,8 +29,10 @@ const DOUBLURES = [
   ['services/chiffreAffairesService', 'src/preview-doubles/chiffreAffairesService.js'],
   ['services/journeeBoutiqueService', 'src/preview-doubles/journeeBoutiqueService.js'],
   ['services/boutiquesActives', 'src/preview-doubles/boutiquesActives.js'],
-  // La carte « Boutiques » du gérant : paiement des retraits et banque.
+  // La carte paiement des retraits et banque de la page d'une boutique.
   ['services/tableauReseauService', 'src/preview-doubles/tableauReseauService.js'],
+  // La fenêtre « Crédit » de l'onglet Boutiques : les non terminées d'une boutique.
+  ['services/enAttenteBoutiqueService', 'src/preview-doubles/enAttenteBoutiqueService.js'],
   // La saisie (?espace=saisie) : l'alerte « crédit en cours dans le réseau ».
   ['services/creditsReseauService', 'src/preview-doubles/creditsReseauService.js'],
 ]
