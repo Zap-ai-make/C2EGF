@@ -138,9 +138,10 @@ function NouvelleBoutique({ onCreee }) {
   return (
     <>
       {/* Dans la ligne de la recherche (spec 2026-12-21-disposition-patron) :
-          un bouton plein, le seul geste d'écriture de l'écran, bien visible. */}
-      <div className="flex flex-none items-center justify-end gap-2">
-        {!enLigne && <span className="text-xs text-ink-muted">Connexion requise</span>}
+          un bouton plein, le seul geste d'écriture de l'écran, bien visible.
+          « Connexion requise » passe SOUS le bouton : à côté, il écrasait le
+          champ de recherche à une loupe dans un carré (relecture finale, I-1). */}
+      <div className="flex flex-none flex-col items-end gap-1">
         <button
           type="button"
           onClick={() => setOuvert(true)}
@@ -150,6 +151,7 @@ function NouvelleBoutique({ onCreee }) {
           <Plus className="h-5 w-5" aria-hidden="true" strokeWidth={2.4} />
           Nouvelle boutique
         </button>
+        {!enLigne && <span className="text-sm text-ink-muted">Connexion requise</span>}
       </div>
 
       <Dialog

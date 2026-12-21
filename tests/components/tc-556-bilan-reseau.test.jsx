@@ -154,7 +154,49 @@ describe('TC-556 — la ligne de recherche et les cartes', () => {
     render(<PatronBoutiques />)
     await screen.findByTestId('boutique-s1')
     const ligne = screen.getByTestId('ligne-recherche')
-    expect(within(ligne).getByRole('button', { name: /Nouvelle boutique/ })).toBeDisabled()
-    expect(within(ligne).getByText('Connexion requise')).toBeInTheDocument()
+    const bouton = within(ligne).getByRole('button', { name: /Nouvelle boutique/ })
+    expect(bouton).toBeDisabled()
+    // (relecture I-1) La mention passe SOUS le bouton, en 14 px : à côté, elle
+    // écrasait le champ de recherche à une loupe dans un carré (mesuré à 390 px).
+    const mention = within(ligne).getByText('Connexion requise')
+    expect(mention).toHaveClass('text-sm')
+    expect(bouton.parentElement).toHaveClass('flex-col')
+    expect(bouton.compareDocumentPosition(mention) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('[TC-556-11] (relecture I-3) la recherche reste à l’écran quand on fait défiler les boutiques', async () => {
+    render(<PatronBoutiques />)
+    await screen.findByTestId('boutique-s1')
+    expect(screen.getByTestId('ligne-recherche')).toHaveClass('sticky', '-top-3')
+  })
+})
+
+describe('TC-556 — un bilan incomplet ne passe pas pour complet (relecture I-2)', () => {
+  it('[TC-556-10] toutes les caisses illisibles : « Inconnu », jamais « 0 FCFA » ; en partie : le montant porte « incomplet »', async () => {
+    listNetworkCaisses.mockResolvedValue({ ...CAISSES, sommeStock: 0, sommeLiquidite: 0, illisibles: 3 })
+    const { unmount } = render(<PatronBoutiques />)
+    await screen.findByTestId('boutique-s1')
+    expect(montant('bilan-stock')).toBe('Inconnu')
+    expect(montant('bilan-especes')).toBe('Inconnu')
+    expect(screen.getByTestId('bilan-reseau')).not.toHaveTextContent(/^.*Stock Orange\s*0\sFCFA/)
+    unmount()
+
+    listNetworkCaisses.mockResolvedValue({ ...CAISSES, illisibles: 1 })
+    listArgentDehors.mockResolvedValue({ ...DEHORS, illisibles: 2 })
+    render(<PatronBoutiques />)
+    await screen.findByTestId('boutique-s1')
+    expect(montant('bilan-stock')).toBe(attendu(6000))
+    expect(screen.getByTestId('bilan-stock-incomplet')).toHaveTextContent('incomplet')
+    expect(screen.getByTestId('bilan-especes-incomplet')).toHaveTextContent('incomplet')
+    expect(await screen.findByTestId('bilan-credit-incomplet')).toHaveTextContent('incomplet')
+    expect(screen.getByTestId('bilan-retraits-incomplet')).toHaveTextContent('incomplet')
+    expect(screen.getByTestId('bilan-reserves')).toHaveClass('text-warn')
+  })
+
+  it('[TC-556-12] un bilan complet ne porte aucune mention « incomplet »', async () => {
+    render(<PatronBoutiques />)
+    await screen.findByText(attendu(70000), { selector: '[data-testid="bilan-credit"]', normalizer: (t) => t.replace(/\s/g, ' ') })
+    expect(screen.queryByTestId('bilan-stock-incomplet')).toBeNull()
+    expect(screen.queryByTestId('bilan-credit-incomplet')).toBeNull()
   })
 })

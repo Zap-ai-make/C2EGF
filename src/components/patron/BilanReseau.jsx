@@ -39,14 +39,21 @@ function phrasesReserves(caisses, dehors) {
   return phrases
 }
 
-function Ligne({ libelle, pastille, valeur, testId }) {
+function Ligne({ libelle, pastille, valeur, testId, incomplet = false }) {
   return (
     <div className="flex items-center justify-between gap-3 border-t border-brand-100 py-2.5">
       <dt className="flex min-w-0 flex-1 items-center gap-2 text-[15px] text-ink">
         <span className={`h-2.5 w-2.5 flex-none rounded-full ${pastille}`} aria-hidden="true" />
         {libelle}
       </dt>
-      <dd data-testid={testId} className="whitespace-nowrap text-lg font-extrabold tabular-nums text-ink">{valeur}</dd>
+      <dd className="text-right">
+        <span data-testid={testId} className="block whitespace-nowrap text-lg font-extrabold tabular-nums text-ink">{valeur}</span>
+        {/* Sur le montant lui-même, pas seulement en bas de la carte : un
+            montant incomplet ne doit pas se lire comme un total (relecture I-2). */}
+        {incomplet && (
+          <span data-testid={`${testId}-incomplet`} className="block text-[13px] font-semibold text-warn">incomplet</span>
+        )}
+      </dd>
     </div>
   )
 }
@@ -61,6 +68,13 @@ function Ligne({ libelle, pastille, valeur, testId }) {
 function BilanReseau({ caisses, dehors, dehorsEnVol, dehorsEnEchec }) {
   const dehorsVaut = (cle) => (dehorsEnEchec ? 'Indisponible' : dehorsEnVol || !dehors ? CHARGEMENT : formatCurrency(dehors[cle]))
   const reserves = phrasesReserves(caisses, dehors)
+  // ⚠ AUCUNE CAISSE LUE, AUCUNE SOMME : « 0 FCFA » en gros sur l'écran
+  //   d'ouverture dirait que le réseau n'a rien (relecture finale, I-2) — par
+  //   exemple hors connexion, avec un cache sans soldes.
+  const caissesToutesIllisibles = Boolean(caisses) && caisses.total > 0 && caisses.illisibles >= caisses.total
+  const caissesIncompletes = Boolean(caisses) && caisses.illisibles > 0 && !caissesToutesIllisibles
+  const caisseVaut = (cle) => (!caisses ? CHARGEMENT : caissesToutesIllisibles ? 'Inconnu' : formatCurrency(caisses[cle]))
+  const dehorsIncomplet = Boolean(dehors) && !dehorsEnEchec && dehors.illisibles > 0
 
   return (
     <section data-testid="bilan-reseau" aria-labelledby="titre-bilan-reseau" className="rounded-2xl border border-line bg-surface p-4">
@@ -72,14 +86,14 @@ function BilanReseau({ caisses, dehors, dehorsEnVol, dehorsEnEchec }) {
       </div>
       <dl className="mt-2">
         <Ligne libelle={`Stock ${DEALER_NETWORK}`} pastille="bg-net-orange" testId="bilan-stock"
-          valeur={caisses ? formatCurrency(caisses.sommeStock) : CHARGEMENT} />
+          valeur={caisseVaut('sommeStock')} incomplet={caissesIncompletes} />
         <Ligne libelle="Espèces" pastille="bg-inflow" testId="bilan-especes"
-          valeur={caisses ? formatCurrency(caisses.sommeLiquidite) : CHARGEMENT} />
-        <Ligne libelle="Crédit" pastille="bg-brand-400" testId="bilan-credit" valeur={dehorsVaut('depots')} />
-        <Ligne libelle="Retraits non payés" pastille="bg-outflow" testId="bilan-retraits" valeur={dehorsVaut('retraits')} />
+          valeur={caisseVaut('sommeLiquidite')} incomplet={caissesIncompletes} />
+        <Ligne libelle="Crédit" pastille="bg-brand-400" testId="bilan-credit" valeur={dehorsVaut('depots')} incomplet={dehorsIncomplet} />
+        <Ligne libelle="Retraits non payés" pastille="bg-outflow" testId="bilan-retraits" valeur={dehorsVaut('retraits')} incomplet={dehorsIncomplet} />
       </dl>
       {reserves.length > 0 && (
-        <div data-testid="bilan-reserves" className="mt-2 space-y-1 text-sm text-ink-muted">
+        <div data-testid="bilan-reserves" className="mt-2 space-y-1 text-sm text-warn">
           {reserves.map((phrase) => <p key={phrase}>{phrase}</p>)}
         </div>
       )}

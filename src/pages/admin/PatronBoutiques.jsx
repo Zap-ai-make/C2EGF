@@ -215,7 +215,12 @@ function PatronBoutiques() {
         {/* Hors de la branche chargement/erreur/prêt des caisses : créer une
             boutique ne dépend pas de la lecture des soldes. Une fois la boutique
             arrivée dans l'écoute, la liste est relue par le même `charger()`. */}
-        <div data-testid="ligne-recherche" className="flex items-center gap-2">
+        {/* ⚠ COLLÉE EN HAUT QUAND LA LISTE DÉFILE (relecture finale, I-3) : 84
+            cartes, c'est ~27 écrans ; sans elle, chercher une boutique depuis le
+            bas obligeait à tout remonter. Le bilan, lui, défile. */}
+        {/* `-top-3` : la zone qui défile a 12 px de marge en haut ; collée à
+            `top-0`, la ligne laissait voir un liseré de la carte d'au-dessus. */}
+        <div data-testid="ligne-recherche" className="sticky -top-3 z-10 -mx-3 flex items-start gap-2 bg-canvas px-3 py-2">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
             <input
