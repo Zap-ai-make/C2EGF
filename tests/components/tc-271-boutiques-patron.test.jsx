@@ -80,19 +80,20 @@ describe('TC-271 — les quatre soldes, avec les mots du métier', () => {
     expect(ligne).toHaveTextContent(/500/)
   })
 
-  it('[TC-271-02] le crédit est nommé « argent dehors »', async () => {
+  // Les mots du patron depuis le 2026-12-21 (spec disposition-patron) :
+  // « Crédit » et « Retraits non payés », comme dans le bilan du réseau.
+  it('[TC-271-02] le crédit est nommé « Crédit »', async () => {
     render(<PatronBoutiques />)
     const ligne = await screen.findByTestId('boutique-s1')
     expect(ligne).toHaveTextContent(/crédit/i)
-    expect(ligne).toHaveTextContent(/argent dehors/i)
-    expect(ligne).toHaveTextContent(/70\s?000/)
+    expect(ligne.querySelector('[data-testid="credit-s1"]')).toHaveTextContent(/70\s?000/)
   })
 
-  it('[TC-271-03] le retrait est nommé « clients non payés »', async () => {
+  it('[TC-271-03] le retrait est nommé « Retraits non payés »', async () => {
     render(<PatronBoutiques />)
     const ligne = await screen.findByTestId('boutique-s1')
-    expect(ligne).toHaveTextContent(/clients non payés/i)
-    expect(ligne).toHaveTextContent(/20\s?000/)
+    expect(ligne).toHaveTextContent(/retraits non payés/i)
+    expect(ligne.querySelector('[data-testid="retrait-s1"]')).toHaveTextContent(/20\s?000/)
   })
 
   /**
@@ -138,7 +139,8 @@ describe('TC-271 — une caisse inconnue n’est pas une caisse vide', () => {
       total: 1, sommeStock: 0, sommeLiquidite: 0, illisibles: 1,
     })
     render(<PatronBoutiques />)
-    expect(await screen.findByTestId('somme-caisses')).toHaveTextContent(/incomplèt|1 caisse/i)
+    // La somme vit dans le bilan du réseau ; sa réserve, juste dessous.
+    expect(await screen.findByTestId('bilan-reserves')).toHaveTextContent(/incomplets : 1 caisse illisible/i)
   })
 })
 
@@ -164,9 +166,9 @@ describe('TC-271 — 84 lignes se consultent avec tri et filtre', () => {
   it('[TC-271-09] le total ne bouge pas quand on filtre', async () => {
     render(<PatronBoutiques />)
     await screen.findByTestId('boutique-s1')
-    const avant = screen.getByTestId('somme-caisses').textContent
+    const avant = screen.getByTestId('bilan-stock').textContent + screen.getByTestId('bilan-especes').textContent
     fireEvent.change(screen.getByLabelText(/filtrer les boutiques/i), { target: { value: 'BOUTIQUE 2' } })
-    expect(screen.getByTestId('somme-caisses').textContent).toBe(avant)
+    expect(screen.getByTestId('bilan-stock').textContent + screen.getByTestId('bilan-especes').textContent).toBe(avant)
   })
 })
 
@@ -209,19 +211,18 @@ describe('TC-271 — l’argent dehors annonce quand il est incomplet', () => {
       parBoutique: [], depots: 0, retraits: 0, dehors: 0, illisibles: 3, horsReseau: 2,
     })
     render(<PatronBoutiques />)
-    const note = await screen.findByTestId('somme-dehors')
-    expect(note).toHaveTextContent(/3/)
-    expect(note).toHaveTextContent(/2/)
-    // ⚠ RONDE DE CORRECTION 1 (I2) — ASSERTION POSITIVE AJOUTÉE. Sans elle,
+    const note = await screen.findByTestId('bilan-reserves')
+    // ⚠ RONDE DE CORRECTION 1 (I2) — DES ASSERTIONS POSITIVES. Sans elles,
     //   `/3/` passe sur n'importe quelle chaîne contenant un 3 (« 32 000 FCFA »
     //   par exemple), même une phrase qui affirmerait le contraire du vrai.
-    expect(note).toHaveTextContent(/incomplet/i)
+    expect(note).toHaveTextContent('3 opérations n’ont pas pu être lues')
+    expect(note).toHaveTextContent('2 opérations appartiennent à des boutiques qui ne sont plus en service')
   })
 
   it('[TC-271-14] un agrégat complet ne porte aucune réserve', async () => {
     render(<PatronBoutiques />)
-    const note = await screen.findByTestId('somme-dehors')
-    expect(note).not.toHaveTextContent(/illisible|hors réseau|incompl/i)
+    await screen.findByText(/70\s?000/, { selector: '[data-testid="bilan-credit"]' })
+    expect(screen.queryByTestId('bilan-reserves')).toBeNull()
   })
 })
 
@@ -286,13 +287,13 @@ describe('TC-271 — la somme réseau de l’argent dehors porte le brut, pas le
    *   désigne le brut sur chaque ligne. Ce test verrouille que le total réseau
    *   montre les DEUX bruts, pas un seul chiffre fusionné.
    */
-  it('[TC-271-17] « argent dehors » et « clients non payés » portent chacun leur propre total réseau', async () => {
+  it('[TC-271-17] « Crédit » et « Retraits non payés » portent chacun leur propre total réseau', async () => {
     render(<PatronBoutiques />)
-    const note = await screen.findByTestId('somme-dehors')
-    expect(note).toHaveTextContent(/argent dehors/i)
-    expect(note).toHaveTextContent(/70\s?000/)
-    expect(note).toHaveTextContent(/clients non payés/i)
-    expect(note).toHaveTextContent(/20\s?000/)
+    const bilan = await screen.findByTestId('bilan-reseau')
+    expect(bilan).toHaveTextContent('Crédit')
+    expect(bilan).toHaveTextContent('Retraits non payés')
+    expect(await screen.findByText(/70\s?000/, { selector: '[data-testid="bilan-credit"]' })).toBeInTheDocument()
+    expect(screen.getByTestId('bilan-retraits')).toHaveTextContent(/20\s?000/)
   })
 })
 
@@ -304,7 +305,8 @@ describe('TC-271 — l’état de chargement ne se confond ni avec l’erreur ni
     expect(screen.getByText(/chargement/i)).toBeInTheDocument()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.queryByTestId('boutique-s1')).toBeNull()
-    expect(screen.queryByTestId('somme-caisses')).toBeNull()
+    // Le bilan attend, sans jamais montrer une somme nulle.
+    expect(screen.getByTestId('bilan-stock')).toHaveTextContent('…')
     await act(async () => {
       resoudre({ caisses: [caisse(1)], total: 1, sommeStock: 1000, sommeLiquidite: 500, illisibles: 0 })
     })
@@ -315,10 +317,10 @@ describe('TC-271 — l’état de chargement ne se confond ni avec l’erreur ni
 describe('TC-271 — la somme de l’argent dehors porte sur le réseau, pas sur la vue (ronde de correction 1, M2)', () => {
   it('[TC-271-19] le filtre ne change pas la somme de l’argent dehors', async () => {
     render(<PatronBoutiques />)
-    await screen.findByTestId('boutique-s1')
-    const avant = screen.getByTestId('somme-dehors').textContent
+    await screen.findByText(/70\s?000/, { selector: '[data-testid="bilan-credit"]' })
+    const avant = screen.getByTestId('bilan-credit').textContent + screen.getByTestId('bilan-retraits').textContent
     fireEvent.change(screen.getByLabelText(/filtrer les boutiques/i), { target: { value: 'BOUTIQUE 2' } })
-    expect(screen.getByTestId('somme-dehors').textContent).toBe(avant)
+    expect(screen.getByTestId('bilan-credit').textContent + screen.getByTestId('bilan-retraits').textContent).toBe(avant)
   })
 })
 
@@ -405,14 +407,13 @@ describe('TC-271 — la carte du chiffre d’affaires est partie', () => {
 })
 
 /**
- * Les numéros de chaque boutique, et la date de leur dernier changement
- * (constat SEC-14 de l'audit du 18 novembre 2026). Le patron débloque chez
- * Oxygen un retrait dont le numéro dealer a changé : il doit voir lequel,
- * et quand. Un changement récent, première saisie comprise, ressort en orange.
+ * Les numéros de chaque boutique (constat SEC-14 de l'audit du 18 novembre
+ * 2026). Le patron débloque chez Oxygen un retrait dont le numéro dealer a
+ * changé : il doit voir lequel. Depuis le 2026-12-21 (spec disposition-patron),
+ * plus de date ni de « Orange » : « Flotte … · Dealer … », et un changement de
+ * moins de 7 jours, première saisie comprise, porte l'étiquette « Nouveau numéro ».
  */
 describe('TC-271 — les numéros de la boutique', () => {
-  const deux = (n) => String(n).padStart(2, '0')
-  const jourHeure = (d) => `${deux(d.getDate())}/${deux(d.getMonth() + 1)} à ${deux(d.getHours())}:${deux(d.getMinutes())}`
   const avecNumeros = (numeros) => {
     listNetworkCaisses.mockResolvedValue({
       caisses: [{ ...caisse(1), numeros }, { ...caisse(2), numeros: { flotte: null, dealer: null, modifiesLe: null } }],
@@ -426,11 +427,12 @@ describe('TC-271 — les numéros de la boutique', () => {
     render(<PatronBoutiques />)
     const numeros = await screen.findByTestId('numeros-s1')
     expect(numeros).toHaveTextContent('Flotte 70 11 11 11')
-    expect(numeros).toHaveTextContent('Dealer Orange 76 11 11 11')
-    const date = screen.getByTestId('numeros-date-s1')
+    expect(numeros).toHaveTextContent('Dealer 76 11 11 11')
+    expect(numeros).not.toHaveTextContent('Orange')
+    const etiquette = screen.getByTestId('numero-nouveau-s1')
     // Pas la couleur seule (audit du 14 décembre, UI-09, M-11) : le mot le dit.
-    expect(date).toHaveTextContent(`changés récemment, le ${jourHeure(recent)}`)
-    expect(date).toHaveClass('text-warn')
+    expect(etiquette).toHaveTextContent('Nouveau numéro')
+    expect(etiquette).toHaveClass('text-warn')
   })
 
   it('[TC-271-23] sans numéro, la carte le dit ; un changement ancien ne ressort pas', async () => {
@@ -438,10 +440,10 @@ describe('TC-271 — les numéros de la boutique', () => {
     avecNumeros({ flotte: null, dealer: '76111111', modifiesLe: ancien })
     render(<PatronBoutiques />)
     expect(await screen.findByTestId('numeros-s2')).toHaveTextContent('Numéros non saisis')
-    expect(screen.getByTestId('numeros-s1')).toHaveTextContent('Dealer Orange 76 11 11 11')
+    expect(screen.getByTestId('numeros-s1')).toHaveTextContent('Dealer 76 11 11 11')
     expect(screen.getByTestId('numeros-s1')).not.toHaveTextContent('Flotte')
-    expect(screen.getByTestId('numeros-date-s1')).not.toHaveClass('text-warn')
-    expect(screen.getByTestId('numeros-date-s1')).toHaveTextContent(`changés le ${jourHeure(ancien)}`)
-    expect(screen.getByTestId('numeros-date-s1')).not.toHaveTextContent('récemment')
+    // Un changement de dix jours ne ressort plus, et aucune date ne s'affiche.
+    expect(screen.queryByTestId('numero-nouveau-s1')).toBeNull()
+    expect(screen.getByTestId('boutique-s1')).not.toHaveTextContent(/changés|\d{2}\/\d{2}/)
   })
 })

@@ -137,15 +137,17 @@ function NouvelleBoutique({ onCreee }) {
 
   return (
     <>
-      <div className="flex items-center justify-end gap-2">
+      {/* Dans la ligne de la recherche (spec 2026-12-21-disposition-patron) :
+          un bouton plein, le seul geste d'écriture de l'écran, bien visible. */}
+      <div className="flex flex-none items-center justify-end gap-2">
         {!enLigne && <span className="text-xs text-ink-muted">Connexion requise</span>}
         <button
           type="button"
           onClick={() => setOuvert(true)}
           disabled={!enLigne}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-brand-200 bg-surface px-3 text-sm font-semibold text-brand-500 disabled:opacity-50"
+          className="inline-flex min-h-13 items-center gap-1.5 whitespace-nowrap rounded-xl border border-brand-500 bg-brand-500 px-3.5 text-base font-bold text-white disabled:opacity-50"
         >
-          <Plus className="h-4 w-4" aria-hidden="true" strokeWidth={2} />
+          <Plus className="h-5 w-5" aria-hidden="true" strokeWidth={2.4} />
           Nouvelle boutique
         </button>
       </div>

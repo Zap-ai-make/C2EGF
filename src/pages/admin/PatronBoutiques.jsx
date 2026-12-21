@@ -1,13 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Search } from 'lucide-react'
 import { listNetworkCaisses, listArgentDehors } from '../../services/dealerService.js'
-import { TRIS, TRI_DEFAUT, trierCaisses, filtrerCaisses, triParId } from '../../utils/caissesReseau.js'
+import { TRI_DEFAUT, trierCaisses, filtrerCaisses } from '../../utils/caissesReseau.js'
 import { formatCurrency } from '../../utils/formatCurrency.js'
 import { DEALER_NETWORK } from '../../constants/dealerConstants.js'
 import ErrorState from '../../components/ui/ErrorState.jsx'
 import NouvelleBoutique from '../../components/patron/NouvelleBoutique.jsx'
+import BilanReseau from '../../components/patron/BilanReseau.jsx'
 
 /**
- * L'état des 84 boutiques — quatre chiffres par ligne, et rien de plus.
+ * L'onglet Boutiques — l'écran d'ouverture du patron (spec
+ * 2026-12-21-disposition-patron, maquette validée) : le « Bilan du réseau »,
+ * puis la recherche et « Nouvelle boutique » sur une ligne, puis une carte par
+ * boutique, toujours par nom. Le patron est âgé et sur téléphone : peu
+ * d'éléments, de grands textes, les mots du métier.
+ *
+ * L'état des 84 boutiques — quatre chiffres par carte, et rien de plus.
  *
  * ⚠ LES DEUX SOURCES SONT INDÉPENDANTES, MAIS PAS SYMÉTRIQUES.
  *   Les caisses (stock, espèces) sont la source PRINCIPALE : sans elles, il n'y
@@ -51,67 +59,50 @@ const montantCaisse = (v) => (v === null || v === undefined ? 'Inconnu' : format
 
 /**
  * Les numéros de la boutique, sous son nom : « Flotte 70 11 22 33 · Dealer
- * Orange 76 44 55 66 · changés le 18/11 à 10:42 ».
+ * 76 44 55 66 » — sans date ni nom de réseau (décision de l'utilisateur,
+ * 2026-12-21 : « dealer est suffisant »).
  *
  * ⚠ UN CHANGEMENT RÉCENT RESSORT, PREMIÈRE SAISIE COMPRISE. Le numéro dealer est
  *   celui où les agents envoient leurs unités ; Oxygen retient le premier sans
  *   vérification, et bloque le retrait quand il change jusqu'à ce que le patron
  *   débloque. C'est ici qu'il voit quoi vérifier (constat SEC-14, audit du 18
- *   novembre 2026). Le journal de la boutique, lui, ne lui est pas ouvert.
+ *   novembre 2026). La date a quitté l'écran ; l'étiquette « Nouveau numéro »,
+ *   sept jours durant, garde l'alerte — un mot, pas la couleur seule (audit du
+ *   14 décembre, UI-09, M-11).
  */
 const RECENT_MS = 7 * 24 * 3_600_000
 const enPaires = (numero) => numero.replace(/(\d{2})(?=\d)/g, '$1 ')
-const deuxChiffres = (n) => String(n).padStart(2, '0')
-const jourHeure = (d) => `${deuxChiffres(d.getDate())}/${deuxChiffres(d.getMonth() + 1)} à ${deuxChiffres(d.getHours())}:${deuxChiffres(d.getMinutes())}`
 
 function NumerosBoutique({ storeId, numeros }) {
   const { flotte, dealer, modifiesLe } = numeros ?? {}
   if (!flotte && !dealer) {
-    return <p data-testid={`numeros-${storeId}`} className="mt-0.5 text-xs text-ink-muted">Numéros non saisis</p>
+    return <p data-testid={`numeros-${storeId}`} className="mt-1 text-sm text-ink-muted">Numéros non saisis</p>
   }
   const recent = modifiesLe instanceof Date && Date.now() - modifiesLe.getTime() < RECENT_MS
-  const parties = [flotte && `Flotte ${enPaires(flotte)}`, dealer && `Dealer ${DEALER_NETWORK} ${enPaires(dealer)}`].filter(Boolean)
+  const parties = [flotte && `Flotte ${enPaires(flotte)}`, dealer && `Dealer ${enPaires(dealer)}`].filter(Boolean)
   return (
-    <p data-testid={`numeros-${storeId}`} className="mt-0.5 text-xs tabular-nums text-ink-muted">
-      {parties.join(' · ')}
-      {modifiesLe instanceof Date && (
-        <span data-testid={`numeros-date-${storeId}`} className={recent ? 'font-semibold text-warn' : 'text-ink-muted'}>
-          {/* Le mot, pas la couleur seule (audit du 14 décembre, UI-09, M-11) :
-              c'est le garde-fou de SEC-14, il doit se lire sans voir le jaune. */}
-          {recent ? ` · changés récemment, le ${jourHeure(modifiesLe)}` : ` · changés le ${jourHeure(modifiesLe)}`}
+    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+      <p data-testid={`numeros-${storeId}`} className="text-sm tabular-nums text-ink-muted">{parties.join(' · ')}</p>
+      {recent && (
+        <span data-testid={`numero-nouveau-${storeId}`} className="inline-flex rounded-full bg-warn-soft px-2.5 py-0.5 text-[13px] font-bold text-warn">
+          Nouveau numéro
         </span>
       )}
-    </p>
+    </div>
   )
 }
 
-/** La note d'une somme : rien si elle est complète, sinon ce qui manque. */
-const noteIllisibles = (illisibles) => (
-  illisibles > 0
-    ? ` — incomplète, ${illisibles} caisse${illisibles > 1 ? 's' : ''} illisible${illisibles > 1 ? 's' : ''}`
-    : ''
-)
-
-/**
- * Les deux réserves possibles de l'agrégat réseau, dans les mots que
- * `DehorsParBoutique.jsx:91-104` emploie déjà pour la même réalité — pas un
- * second vocabulaire (« brouillon ») pour ce que l'utilisateur appelle déjà
- * une « opération ».
- */
-
-function reservesDehors(illisibles, horsReseau) {
-  const phrases = []
-  if (illisibles > 0) {
-    phrases.push(illisibles > 1
-      ? `${illisibles} opérations n’ont pas pu être lues : elles n’entrent dans aucun total.`
-      : '1 opération n’a pas pu être lue : elle n’entre dans aucun total.')
-  }
-  if (horsReseau > 0) {
-    phrases.push(horsReseau > 1
-      ? `${horsReseau} opérations appartiennent à des boutiques qui ne sont plus en service : écartées du total, comme leurs caisses le sont.`
-      : '1 opération appartient à une boutique qui n’est plus en service : écartée du total, comme sa caisse l’est.')
-  }
-  return phrases
+/** Une case d'une carte : la pastille et le mot, puis le montant (maquette validée). */
+function Case({ libelle, pastille, children, testId }) {
+  return (
+    <div className="rounded-xl bg-canvas px-2.5 py-2">
+      <dt className="flex items-center gap-1.5 text-[13px] text-ink-muted">
+        <span className={`h-2 w-2 shrink-0 rounded-full ${pastille}`} aria-hidden="true" />
+        {libelle}
+      </dt>
+      <dd data-testid={testId} className="mt-0.5 whitespace-nowrap text-base font-extrabold tabular-nums text-ink">{children}</dd>
+    </div>
+  )
 }
 
 function PatronBoutiques() {
@@ -119,7 +110,6 @@ function PatronBoutiques() {
   const [caissesErreur, setCaissesErreur] = useState(null)
   const [dehors, setDehors] = useState(null)
   const [dehorsEnEchec, setDehorsEnEchec] = useState(false)
-  const [tri, setTri] = useState(TRI_DEFAUT)
   const [filtre, setFiltre] = useState('')
 
   // ⚠ RONDE DE CORRECTION 1 (C2) — UNE RÉFÉRENCE DE MONTAGE PARTAGÉE, PAS UN
@@ -193,9 +183,11 @@ function PatronBoutiques() {
     return index
   }, [dehors])
 
+  // Toujours par nom : le choix du tri a quitté l'écran (décision de
+  // l'utilisateur, 2026-12-21 — « supprime le champ de A à Z »).
   const vues = useMemo(
-    () => trierCaisses(filtrerCaisses(caisses?.caisses ?? [], filtre), tri),
-    [caisses, filtre, tri],
+    () => trierCaisses(filtrerCaisses(caisses?.caisses ?? [], filtre), TRI_DEFAUT),
+    [caisses, filtre],
   )
 
   // Trois états, jamais deux (voir le commentaire d'en-tête, I1) : « en vol »
@@ -210,83 +202,44 @@ function PatronBoutiques() {
           nommer l'écran, erreur et chargement compris. */}
       <h2 className="sr-only">Les boutiques et leurs soldes</h2>
 
-      {/* Hors de la branche chargement/erreur/prêt des caisses : créer une
-          boutique ne dépend pas de la lecture des soldes. Une fois la boutique
-          arrivée dans l'écoute, la liste est relue par le même `charger()`. */}
-      <div className="mx-3 mt-3 flex-none">
-        <NouvelleBoutique onCreee={charger} />
-      </div>
+      {/* Une seule zone qui défile, du bilan à la dernière carte : un patron âgé
+          ne doit pas chercher laquelle des deux zones fait défiler l'écran. */}
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-4 pt-3">
+        {/* ⚠ LE BILAN PORTE SUR LE RÉSEAU, PAS SUR LA VUE : il ne bouge pas quand
+            la recherche réduit la liste (TC-271-09, TC-556-02). Absent quand les
+            caisses n'ont pas pu être lues : l'écran d'erreur dit pourquoi. */}
+        {!caissesErreur && (
+          <BilanReseau caisses={caisses} dehors={dehors} dehorsEnVol={dehorsEnVol} dehorsEnEchec={dehorsEnEchec} />
+        )}
 
-      {caissesErreur ? (
-        <div className="px-4 py-6">
-          <ErrorState message={caissesErreur} onRetry={charger} />
-        </div>
-      ) : !caisses ? (
-        <p className="px-6 py-12 text-center text-ink-muted">Chargement…</p>
-      ) : (
-        <>
-          <div className="flex flex-none gap-2 bg-canvas px-3 pb-1 pt-3">
+        {/* Hors de la branche chargement/erreur/prêt des caisses : créer une
+            boutique ne dépend pas de la lecture des soldes. Une fois la boutique
+            arrivée dans l'écoute, la liste est relue par le même `charger()`. */}
+        <div data-testid="ligne-recherche" className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
             <input
               type="search"
               value={filtre}
               onChange={(e) => setFiltre(e.target.value)}
               aria-label="Filtrer les boutiques"
-              placeholder="Nom de boutique…"
-              className="min-h-11 min-w-0 flex-1 rounded-xl border border-brand-200 bg-surface px-3 text-sm text-ink"
+              placeholder="Chercher"
+              className="min-h-13 w-full rounded-xl border border-line bg-surface pl-10 pr-3 text-base text-ink placeholder:text-ink-muted"
             />
-            <select
-              value={tri}
-              onChange={(e) => setTri(e.target.value)}
-              aria-label="Trier les boutiques"
-              className="min-h-11 max-w-[48%] rounded-xl border border-brand-200 bg-surface px-2 text-sm text-ink"
-            >
-              {TRIS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-            </select>
           </div>
+          <NouvelleBoutique onCreee={charger} />
+        </div>
 
-          {/* ⚠ RONDE DE CORRECTION 1 (I5) — L'ANNONCE VOCALE DE `TRIS` EST
-              RÉUTILISÉE, PAS SEULEMENT LE TABLEAU. `tri.annonce` existe
-              précisément pour qu'un lecteur d'écran sache POURQUOI la liste
-              vient de changer d'ordre — `CaissesReseau.jsx:365-371` le rend
-              déjà ainsi pour le même tri. */}
-          <p role="status" className="sr-only">
-            {`${vues.length} boutique${vues.length > 1 ? 's' : ''} affichée${vues.length > 1 ? 's' : ''}. ${triParId(tri).annonce}.`}
-          </p>
+        {caissesErreur ? (
+          <ErrorState message={caissesErreur} onRetry={charger} />
+        ) : !caisses ? (
+          <p className="px-3 py-10 text-center text-base text-ink-muted">Chargement…</p>
+        ) : (
+          <>
+            <p role="status" className="sr-only">
+              {`${vues.length} boutique${vues.length > 1 ? 's' : ''} affichée${vues.length > 1 ? 's' : ''}, par nom.`}
+            </p>
 
-          {/* ⚠ CETTE SOMME PORTE SUR LE RÉSEAU, PAS SUR LA VUE : elle ne bouge
-              pas quand le filtre réduit la liste affichée (TC-271-09). */}
-          <p
-            data-testid="somme-caisses"
-            className="flex-none bg-canvas px-4 py-2 text-xs font-bold uppercase tracking-wider text-ink-muted tabular-nums"
-          >
-            {`Caisses · ${formatCurrency(caisses.sommeStock + caisses.sommeLiquidite)} sur ${caisses.total}`}
-            {noteIllisibles(caisses.illisibles)}
-          </p>
-
-          {/* ⚠ CORRECTION 2 DU BRIEF, PUIS C1 DE LA RONDE 1 — `illisibles` ET
-              `horsReseau` SONT ANNONCÉS, ET LE NOMBRE AFFICHÉ EST LE BRUT, PAS
-              LE NET. `dehors.dehors` (= dépôts − retraits, `argentDehors.js`)
-              porte le MÊME libellé que `d.depots` affiché deux lignes plus bas
-              sur chaque ligne (« Crédit · argent dehors ») : la même phrase
-              pour deux nombres différents sous-estimait les deux colonnes d'un
-              facteur pouvant dépasser 20 dans un cas réel relevé en relecture.
-              Les deux totaux que le patron a dictés ont donc chacun leur
-              chiffre réseau — pas de net ici. */}
-          <p
-            data-testid="somme-dehors"
-            className="flex-none bg-canvas px-4 pb-2 text-xs font-bold uppercase tracking-wider text-ink-muted tabular-nums"
-          >
-            {dehorsEnEchec
-              ? 'Argent dehors · indisponible.'
-              : dehorsEnVol
-                ? 'Argent dehors · lecture en cours…'
-                : `Crédit · argent dehors · ${formatCurrency(dehors.depots)} — Retrait · clients non payés · ${formatCurrency(dehors.retraits)}`
-                  + (reservesDehors(dehors.illisibles, dehors.horsReseau).length > 0
-                    ? ` — Total incomplet : ${reservesDehors(dehors.illisibles, dehors.horsReseau).join(' ')}`
-                    : '')}
-          </p>
-
-          <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
             {/* ⚠ RONDE DE CORRECTION 1 (I6) — LES DEUX VIDES NE SE CONFONDENT
                 PAS, MÊME DISTINCTION QUE `CaissesReseau.jsx:390-405` : un
                 réseau sans boutique active n'est pas la même situation qu'un
@@ -309,73 +262,41 @@ function PatronBoutiques() {
             ) : (
               // ⚠ RONDE DE CORRECTION 1 (M5) — UN VRAI `<ul>`, PAS UNE PILE DE
               //   `<div>`. `CaissesReseau.jsx:407-411` rend ses 84 lignes de la
-              //   même façon ; chaque carte est un `<li>` direct, pas un `<div>`
-              //   qui romprait la sémantique de liste pour un lecteur d'écran.
-              <ul className="flex flex-col gap-2">
+              //   même façon ; chaque carte est un `<li>` direct.
+              <ul className="flex flex-col gap-2.5">
                 {vues.map((c) => {
                   const d = parBoutique.get(c.storeId)
+                  // ⚠ UNE BOUTIQUE ABSENTE DE `parBoutique` DOIT RÉELLEMENT 0,
+                  //   PAS « INCONNU » (voir `montantCaisse` plus haut) — sauf si
+                  //   la source est en vol ou en échec : « … » puis « — ».
+                  const dehorsDe = (cle) => (dehorsEnEchec ? '—' : dehorsEnVol ? '…' : formatCurrency(d?.[cle] ?? 0))
                   return (
                     <li
                       key={c.storeId}
                       data-testid={`boutique-${c.storeId}`}
-                      className="rounded-xl border border-brand-200 bg-surface px-3 py-2.5"
+                      className="rounded-2xl border border-line bg-surface px-3.5 py-3"
                     >
-                      <p className="font-bold text-ink">{c.name ?? c.storeId}</p>
+                      <p className="text-[17px] font-extrabold text-ink">{c.name ?? c.storeId}</p>
                       <NumerosBoutique storeId={c.storeId} numeros={c.numeros} />
-                      <dl className="mt-2 grid grid-cols-2 gap-1.5 text-sm">
-                        <div className="rounded-lg border border-brand-200 bg-canvas px-2 py-1">
-                          {/* ⚠ CORRECTION 4 DU BRIEF — PASTILLE, PAS BORDURE.
-                              `net-orange` est réservé aux données
-                              (index.css:26-31) ; une bordure de 3 px est du
-                              chrome, interdit. ⚠ RONDE DE CORRECTION 1 (M3) —
-                              LA PASTILLE EST « TOUJOURS DOUBLÉE DU NOM DE
-                              L'OPÉRATEUR EN TOUTES LETTRES » (index.css:30),
-                              pas d'un rond silencieux : `DealerInventoryBar.jsx
-                              :205` écrit déjà `Stock ${DEALER_NETWORKS[0]}`
-                              pour la même donnée. */}
-                          <dt className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-ink-muted">
-                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-net-orange" aria-hidden="true" />
-                            {`Stock ${DEALER_NETWORK}`}
-                          </dt>
-                          <dd className="font-bold tabular-nums text-ink">{montantCaisse(c.stock)}</dd>
-                        </div>
-                        <div className="rounded-lg border border-brand-200 bg-canvas px-2 py-1">
-                          <dt className="text-[9px] font-bold uppercase tracking-wider text-ink-muted">Espèces</dt>
-                          <dd className="font-bold tabular-nums text-ink">{montantCaisse(c.liquidite)}</dd>
-                        </div>
-                        <div className="rounded-lg border border-brand-200 bg-canvas px-2 py-1">
-                          <dt className="text-[9px] font-bold uppercase tracking-wider text-ink-muted">Crédit · argent dehors</dt>
-                          {/* ⚠ UNE BOUTIQUE ABSENTE DE `parBoutique` DOIT
-                              RÉELLEMENT 0, PAS « INCONNU » (voir le commentaire
-                              de `montantCaisse` plus haut) — sauf si la source
-                              est en vol ou en échec, auquel cas on ne sait pas
-                              encore ou plus du tout : « … » puis « — ».
-                              ⚠ RONDE DE CORRECTION 1 (I3) — NI `warn` NI
-                              `danger` NI `outflow` : un dépôt ou un retrait non
-                              terminé n'est ni un seuil bas, ni un échec, ni un
-                              mouvement de caisse (index.css:18-31). Les mots
-                              portent déjà le sens ; `DehorsParBoutique.jsx
-                              :39-47` ne colore ni l'un ni l'autre, même
-                              choix ici. */}
-                          <dd data-testid={`credit-${c.storeId}`} className="font-bold tabular-nums text-ink">
-                            {dehorsEnEchec ? '—' : dehorsEnVol ? '…' : formatCurrency(d?.depots ?? 0)}
-                          </dd>
-                        </div>
-                        <div className="rounded-lg border border-brand-200 bg-canvas px-2 py-1">
-                          <dt className="text-[9px] font-bold uppercase tracking-wider text-ink-muted">Retrait · clients non payés</dt>
-                          <dd data-testid={`retrait-${c.storeId}`} className="font-bold tabular-nums text-ink">
-                            {dehorsEnEchec ? '—' : dehorsEnVol ? '…' : formatCurrency(d?.retraits ?? 0)}
-                          </dd>
-                        </div>
+                      {/* ⚠ CORRECTION 4 DU BRIEF — PASTILLE, PAS BORDURE, ET
+                          TOUJOURS DOUBLÉE DU NOM DE L'OPÉRATEUR (index.css:30).
+                          ⚠ RONDE DE CORRECTION 1 (I3) — LES MONTANTS RESTENT À
+                          L'ENCRE : un crédit ou un retrait non terminé n'est ni un
+                          seuil bas, ni un échec ; la pastille n'est qu'un repère. */}
+                      <dl className="mt-3 grid grid-cols-2 gap-2">
+                        <Case libelle={`Stock ${DEALER_NETWORK}`} pastille="bg-net-orange">{montantCaisse(c.stock)}</Case>
+                        <Case libelle="Espèces" pastille="bg-inflow">{montantCaisse(c.liquidite)}</Case>
+                        <Case libelle="Crédit" pastille="bg-brand-400" testId={`credit-${c.storeId}`}>{dehorsDe('depots')}</Case>
+                        <Case libelle="Retraits non payés" pastille="bg-outflow" testId={`retrait-${c.storeId}`}>{dehorsDe('retraits')}</Case>
                       </dl>
                     </li>
                   )
                 })}
               </ul>
             )}
-          </div>
-        </>
-      )}
+          </>
+        )}
+      </div>
     </div>
   )
 }
