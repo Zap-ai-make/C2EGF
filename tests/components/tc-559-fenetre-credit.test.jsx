@@ -185,6 +185,30 @@ describe('TC-559 — la fenêtre du crédit', () => {
     expect(within(fenetre).queryByText(/VENU/)).toBeNull()
   })
 
+  // Relecture finale, I-1 : la fenêtre restait montée fermée, et sa lecture
+  // précédente passait pour la réponse de la nouvelle ouverture.
+  it('[TC-559-13] rouvrir la même fenêtre relit : « Lecture en cours… », jamais l’ancienne liste', async () => {
+    render(<PatronBoutiques />)
+    let fenetre = await ouvrir('Voir le crédit de BOUTIQUE 1')
+    await within(fenetre).findByText('2 agents')
+    fireEvent.click(within(fenetre).getByRole('button', { name: 'Fermer' }))
+
+    lireEnAttenteBoutique.mockReturnValueOnce(new Promise(() => {}))
+    fenetre = await ouvrir('Voir le crédit de BOUTIQUE 1')
+    expect(within(fenetre).getByText('Lecture en cours…')).toBeInTheDocument()
+    expect(within(fenetre).queryByText('2 agents')).toBeNull()
+  })
+
+  // Relecture finale, M-2 regradé : l'appareil ne garde souvent que la journée
+  // (la page d'une boutique) ; sans crédit dans ce cache, ce n'est pas « rien ».
+  it('[TC-559-14] hors connexion, un cache sans crédit : la liste n’a pas pu être lue, jamais « Rien en attente »', async () => {
+    lireEnAttenteBoutique.mockResolvedValueOnce(lu([LIGNES[3]], false))
+    render(<PatronBoutiques />)
+    const fenetre = await ouvrir('Voir le crédit de BOUTIQUE 1')
+    expect(await within(fenetre).findByText('Hors connexion : la liste n’a pas pu être lue.')).toBeInTheDocument()
+    expect(within(fenetre).queryByText('Rien en attente')).toBeNull()
+  })
+
   it('[TC-559-10] la case dit « — » (somme en échec) : la fenêtre s’ouvre et lit quand même', async () => {
     listArgentDehors.mockRejectedValue(new Error('unavailable'))
     render(<PatronBoutiques />)

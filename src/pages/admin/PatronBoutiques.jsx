@@ -364,7 +364,10 @@ function PatronBoutiques() {
         )}
       </div>
 
-      <FenetreEnAttente boutique={fenetre?.boutique ?? null} sens={fenetre?.sens ?? 'depot'} onClose={() => setFenetre(null)} />
+      {/* ⚠ MONTÉE SEULEMENT OUVERTE (relecture finale, I-1) : toujours montée,
+          elle gardait sa lecture précédente, et rouvrir la même case montrait
+          l'ancienne liste comme la réponse de la nouvelle lecture. */}
+      {fenetre && <FenetreEnAttente boutique={fenetre.boutique} sens={fenetre.sens} onClose={() => setFenetre(null)} />}
     </div>
   )
 }

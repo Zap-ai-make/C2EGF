@@ -56,6 +56,7 @@ function FenetreEnAttente({ boutique, sens, onClose }) {
   const textes = TEXTES[sens] ?? TEXTES.depot
   const vue = lecture?.cle === cle ? lecture : null
   const relire = () => setEssai((n) => n + 1)
+  const groupe = vue && !vue.erreur ? regrouperEnAttente(vue.lignes, sens, vue.maintenant) : null
 
   let corps
   if (!vue) {
@@ -67,9 +68,10 @@ function FenetreEnAttente({ boutique, sens, onClose }) {
         <Reessayer onClick={relire} />
       </div>
     )
-  } else if (!vue.depuisServeur && vue.lignes.length === 0) {
-    // Rien gardé sur l'appareil, et pas de réseau : ce n'est pas une boutique
-    // sans crédit, c'est une liste qu'on n'a pas pu lire.
+  } else if (!vue.depuisServeur && groupe.agents.length === 0) {
+    // Rien de CE SENS gardé sur l'appareil, et pas de réseau : ce n'est pas une
+    // boutique sans crédit, c'est une liste qu'on n'a pas pu lire. Le cache
+    // n'a souvent que la journée (la page de la boutique) — relecture finale, M-2.
     corps = (
       <div className="flex flex-wrap items-center gap-3 py-6">
         <p className="text-base font-semibold text-ink">Hors connexion : la liste n’a pas pu être lue.</p>
@@ -77,7 +79,7 @@ function FenetreEnAttente({ boutique, sens, onClose }) {
       </div>
     )
   } else {
-    const { agents, total, illisibles } = regrouperEnAttente(vue.lignes, sens, vue.maintenant)
+    const { agents, total, illisibles } = groupe
     corps = (
       <>
         {!vue.depuisServeur && (
