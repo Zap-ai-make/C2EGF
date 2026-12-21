@@ -103,6 +103,8 @@ function PatronJourneeBoutique() {
         misAJour={lignes.luA}
         titre={boutique.nom}
         avertissement={depuisCache ? 'Hors connexion : chiffres gardés sur cet appareil.' : undefined}
+        // Pas de « 5 meilleurs » pour le patron (décision du 2026-12-21).
+        classements={false}
       />
     )
   }

@@ -26,8 +26,11 @@ const dateDuJour = (maintenant) => {
  * @param {Date} [misAJour] l'instant de la lecture, quand elle est unique (gérant) ;
  *   sans lui, les données sont en direct et « mis à jour à » suit `maintenant`.
  * @param {string} [avertissement] une alerte à lire avant les chiffres
+ * @param {boolean} [classements=true] les quatre « 5 meilleurs » (la caissière seulement)
  */
-function TableauJournee({ journee, maintenant, misAJour, titre, avertissement }) {
+// `classements` : le patron ne les voit plus (spec 2026-12-21-disposition-patron) ;
+// la caissière, si — valeur par défaut inchangée.
+function TableauJournee({ journee, maintenant, misAJour, titre, avertissement, classements = true }) {
   const vide = journee.depots.nombre + journee.retraits.nombre + journee.autres.nombre === 0
 
   return (
@@ -41,7 +44,7 @@ function TableauJournee({ journee, maintenant, misAJour, titre, avertissement })
       )}
       <Journee journee={journee} />
       <ActiviteHeures parHeure={journee.parHeure} maintenant={maintenant} />
-      <Classements classements={journee.classements} />
+      {classements && <Classements classements={journee.classements} />}
     </div>
   )
 }

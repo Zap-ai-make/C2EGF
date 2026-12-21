@@ -223,7 +223,7 @@ function BoutiquesReseau({ boutiques, filtre = '', periode, libellePeriode }) {
       </div>
 
       <div role="group" aria-label="Classer les boutiques" className="flex flex-wrap items-center gap-1.5 px-4 pb-3">
-        <span className="mr-0.5 text-[13px] text-ink-muted">Classer</span>
+        <span className="mr-0.5 text-sm text-ink-muted">Classer</span>
         {choix.map(([cle, libelle]) => (
           <button
             key={cle}
@@ -231,7 +231,7 @@ function BoutiquesReseau({ boutiques, filtre = '', periode, libellePeriode }) {
             data-testid={`classer-${cle}`}
             aria-pressed={triEffectif === cle}
             onClick={() => setTri(cle)}
-            className={`min-h-11 rounded-lg border px-3 text-[13px] font-bold focus-visible:outline-2 focus-visible:outline-brand-400 ${
+            className={`min-h-11 rounded-lg border px-3 text-sm font-bold focus-visible:outline-2 focus-visible:outline-brand-400 ${
               triEffectif === cle ? 'border-brand-500 bg-brand-500 text-white' : 'border-line bg-surface text-ink'
             }`}
           >
@@ -244,7 +244,7 @@ function BoutiquesReseau({ boutiques, filtre = '', periode, libellePeriode }) {
         <p className="border-t border-line px-4 py-3 text-sm text-ink-muted">Hors connexion : les chiffres reviendront avec le réseau.</p>
       ) : (
         <>
-          <div aria-hidden="true" className={`${colonnes(banque)} bg-brand-100 px-4 py-2 text-xs font-bold leading-snug text-ink-muted`}>
+          <div aria-hidden="true" className={`${colonnes(banque)} bg-brand-100 px-4 py-2 text-sm font-bold leading-snug text-ink-muted`}>
             <span>Moyenne des paiements de retrait</span>
             {banque && <span data-testid="entete-banque" className="text-right">Banque</span>}
           </div>

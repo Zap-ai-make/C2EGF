@@ -45,6 +45,9 @@ const DONNEES = {
   niaogho: lu(19_200_000, 'tresMauvais', 1, 1),
 }
 const JOUR = () => ({ type: 'jour', cle: businessDateKey() })
+// Une lecture d'AUJOURD'HUI à « h 05 » : une date fixe passait pour « un autre
+// jour » dès le lendemain, et l'en-tête dit alors la date (relecture I-3).
+const aujourdhuiA05 = () => { const d = new Date(); d.setMinutes(5, 0, 0); return d.getTime() }
 
 const repondre = (donnees = DONNEES) => chiffresReseau.mockImplementation(async (ids, _periode, { surBoutique }) => {
   for (const id of ids) surBoutique(id, donnees[id])
@@ -173,7 +176,7 @@ describe('TC-554 — la mémoire et le quota', () => {
     expect(chiffresReseau).not.toHaveBeenCalled()
     sansMemoire.unmount()
 
-    ecrireMemoire(businessDateKey(), { luLe: new Date('2026-12-19T09:05:00Z').getTime(), chiffres: DONNEES }, businessDateKey())
+    ecrireMemoire(businessDateKey(), { luLe: aujourdhuiA05(), chiffres: DONNEES }, businessDateKey())
     afficher()
     expect(within(ligne('BOBO')).getByText('45 min')).toBeInTheDocument()
     expect(screen.getByText(/^Aujourd'hui · à \d{1,2} h 05$/)).toBeInTheDocument()
@@ -234,7 +237,7 @@ describe('TC-554 — relecture finale', () => {
   })
 
   it('[TC-554-16] (I-4) un « Actualiser » qui échoue garde la mémoire et son heure', async () => {
-    const neufHeures = new Date('2026-12-19T09:05:00Z').getTime()
+    const neufHeures = aujourdhuiA05()
     ecrireMemoire(businessDateKey(), { luLe: neufHeures, chiffres: DONNEES }, businessDateKey())
     repondre({ bobo: { ok: false }, kaya: { ok: false }, niaogho: { ok: false } })
     afficher()
