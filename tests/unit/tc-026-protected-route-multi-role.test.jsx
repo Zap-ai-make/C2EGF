@@ -162,6 +162,8 @@ const renderRoute = (initialPath = '/') =>
           }
         />
         <Route path="/admin" element={<div data-testid="admin-space">ESPACE ADMIN</div>} />
+        {/* L’arrivée du patron depuis le 2026-12-21 (spec disposition-patron). */}
+        <Route path="/admin/boutiques" element={<div data-testid="admin-space">ESPACE ADMIN</div>} />
         <Route path="/dealer" element={<div data-testid="dealer-space">ESPACE DEALER</div>} />
       </Routes>
     </MemoryRouter>
@@ -266,7 +268,7 @@ describe('TC-026 — ProtectedRoute : comportement par rôle', () => {
   // 7. system_manager → redirigé vers /admin (plus de page d'attente)
   // =========================================================================
 
-  it('7. system_manager sur route boutique → redirigé vers /admin', () => {
+  it('7. system_manager sur route boutique → redirigé vers /admin/boutiques', () => {
     useAuth.mockReturnValue(systemManagerCtx())
     renderRoute()
 
@@ -363,6 +365,8 @@ describe('TC-026 — ProtectedRoute : comportement par rôle', () => {
             }
           />
           <Route path="/admin" element={<div data-testid="admin-space">ESPACE ADMIN</div>} />
+          {/* L’arrivée du patron depuis le 2026-12-21 (spec disposition-patron). */}
+          <Route path="/admin/boutiques" element={<div data-testid="admin-space">ESPACE ADMIN</div>} />
           <Route path="/dealer" element={<div data-testid="dealer-space">ESPACE DEALER</div>} />
         </Routes>
       </MemoryRouter>
