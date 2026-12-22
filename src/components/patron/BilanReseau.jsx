@@ -7,9 +7,13 @@ import { DEALER_NETWORK } from '../../constants/dealerConstants.js'
  * chiffre, en gros (spec 2026-12-21-disposition-patron ; maquette validée). Le
  * patron est âgé et sur téléphone : le business d'abord, d'un coup d'œil.
  *
- * ⚠ AUCUNE LECTURE DE PLUS : ce sont les deux sommes que `PatronBoutiques`
- *   lit déjà (`listNetworkCaisses`, `listArgentDehors`). Elles portent sur tout
- *   le réseau, jamais sur la recherche.
+ * ⚠ AUCUNE LECTURE DE PLUS : ce sont les deux sources que `PatronBoutiques`
+ *   lit déjà (`listNetworkCaisses`, `listArgentDehors`). Elles portent sur le
+ *   réseau, jamais sur la recherche.
+ * ⚠ SEULEMENT LES BOUTIQUES QUI ONT TRAVAILLÉ CES DERNIÈRES 24 H (spec
+ *   2026-12-22-boutiques-actives) : `bilan` vient de `bilanDesActives`, et une
+ *   boutique inactive n'y apporte rien — ni stock, ni espèces, ni crédit, ni
+ *   retraits. La pastille « 80/87 boutiques » dit combien comptent.
  * ⚠ AUCUN ÉTAT NE RESSEMBLE À UN ZÉRO (en-tête de `PatronBoutiques.jsx`) :
  *   « … » tant que la lecture n'a pas répondu, « Indisponible » quand elle a
  *   échoué, et la réserve dite en toutes lettres quand une somme est incomplète.
@@ -20,10 +24,10 @@ import { DEALER_NETWORK } from '../../constants/dealerConstants.js'
 
 const CHARGEMENT = '…'
 
-function phrasesReserves(caisses, dehors) {
+function phrasesReserves(bilan, dehors) {
   const phrases = []
-  if (caisses?.illisibles > 0) {
-    const n = caisses.illisibles
+  if (bilan?.illisibles > 0) {
+    const n = bilan.illisibles
     phrases.push(`Stock et espèces incomplets : ${n} caisse${n > 1 ? 's' : ''} illisible${n > 1 ? 's' : ''}.`)
   }
   if (dehors?.illisibles > 0) {
@@ -60,30 +64,34 @@ function Ligne({ libelle, pastille, valeur, testId, incomplet = false }) {
 
 /**
  * @param {object} p
- * @param {object|null} p.caisses        la réponse de `listNetworkCaisses`, `null` en lecture
+ * @param {object|null} p.bilan          `bilanDesActives(...)`, `null` tant que les caisses sont en lecture
  * @param {object|null} p.dehors         la réponse de `listArgentDehors`, `null` en lecture ou en échec
  * @param {boolean} p.dehorsEnVol
  * @param {boolean} p.dehorsEnEchec
  */
-function BilanReseau({ caisses, dehors, dehorsEnVol, dehorsEnEchec }) {
-  const dehorsVaut = (cle) => (dehorsEnEchec ? 'Indisponible' : dehorsEnVol || !dehors ? CHARGEMENT : formatCurrency(dehors[cle]))
-  const reserves = phrasesReserves(caisses, dehors)
+function BilanReseau({ bilan, dehors, dehorsEnVol, dehorsEnEchec }) {
+  const dehorsVaut = (cle) => (dehorsEnEchec ? 'Indisponible' : dehorsEnVol || !dehors || !bilan ? CHARGEMENT : formatCurrency(bilan[cle]))
+  const reserves = phrasesReserves(bilan, dehors)
   // ⚠ AUCUNE CAISSE LUE, AUCUNE SOMME : « 0 FCFA » en gros sur l'écran
   //   d'ouverture dirait que le réseau n'a rien (relecture finale, I-2) — par
   //   exemple hors connexion, avec un cache sans soldes.
-  const caissesToutesIllisibles = Boolean(caisses) && caisses.total > 0 && caisses.illisibles >= caisses.total
-  const caissesIncompletes = Boolean(caisses) && caisses.illisibles > 0 && !caissesToutesIllisibles
-  const caisseVaut = (cle) => (!caisses ? CHARGEMENT : caissesToutesIllisibles ? 'Inconnu' : formatCurrency(caisses[cle]))
+  const caissesToutesIllisibles = Boolean(bilan) && bilan.comptees > 0 && bilan.illisibles >= bilan.comptees
+  const caissesIncompletes = Boolean(bilan) && bilan.illisibles > 0 && !caissesToutesIllisibles
+  const caisseVaut = (cle) => (!bilan ? CHARGEMENT : caissesToutesIllisibles ? 'Inconnu' : formatCurrency(bilan[cle]))
   const dehorsIncomplet = Boolean(dehors) && !dehorsEnEchec && dehors.illisibles > 0
 
   return (
     <section data-testid="bilan-reseau" aria-labelledby="titre-bilan-reseau" className="rounded-2xl border border-line bg-surface p-4">
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex items-center justify-between gap-2">
         <h2 id="titre-bilan-reseau" className="text-xl font-extrabold text-brand-500">Bilan du réseau</h2>
-        {caisses && (
-          <p className="text-sm text-ink-muted">{`${caisses.total} boutique${caisses.total > 1 ? 's' : ''}`}</p>
+        {bilan && (
+          <span data-testid="bilan-comptees" className="inline-flex flex-none items-baseline gap-1 rounded-full bg-success-soft px-3 py-1 text-base font-extrabold tabular-nums text-success">
+            {`${bilan.comptees}/${bilan.total}`}{' '}
+            <span className="text-[13px] font-bold">{bilan.total > 1 ? 'boutiques' : 'boutique'}</span>
+          </span>
         )}
       </div>
+      <p className="mt-1 text-[13px] text-ink-muted">Comptées : les boutiques qui ont travaillé ces dernières 24 h</p>
       <dl className="mt-2">
         <Ligne libelle={`Stock ${DEALER_NETWORK}`} pastille="bg-net-orange" testId="bilan-stock"
           valeur={caisseVaut('sommeStock')} incomplet={caissesIncompletes} />

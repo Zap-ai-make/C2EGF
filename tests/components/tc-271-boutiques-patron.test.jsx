@@ -30,7 +30,10 @@ vi.mock('../../src/services/chiffreAffairesService.js', () => ({
 
 const { default: PatronBoutiques } = await import('../../src/pages/admin/PatronBoutiques.jsx')
 
-const caisse = (i) => ({ storeId: 's' + i, name: 'BOUTIQUE ' + i, stock: 1000 * i, liquidite: 500 * i })
+// Actives par défaut : depuis le chantier 6 (spec 2026-12-22-boutiques-actives),
+// le bilan ne compte que les boutiques qui ont bougé ces dernières 24 h.
+const actif = () => new Date(Date.now() - 3_600_000)
+const caisse = (i) => ({ storeId: 's' + i, name: 'BOUTIQUE ' + i, stock: 1000 * i, liquidite: 500 * i, derniereActivite: actif() })
 
 beforeEach(() => {
   listNetworkCaisses.mockReset()
@@ -135,7 +138,8 @@ describe('TC-271 — une caisse inconnue n’est pas une caisse vide', () => {
 
   it('[TC-271-06] la somme annonce qu’elle est incomplète', async () => {
     listNetworkCaisses.mockResolvedValue({
-      caisses: [{ storeId: 's9', name: 'SANS SOLDE', stock: null, liquidite: null }],
+      // Active (elle a bougé), mais ses soldes sont illisibles.
+      caisses: [{ storeId: 's9', name: 'SANS SOLDE', stock: null, liquidite: null, derniereActivite: actif() }],
       total: 1, sommeStock: 0, sommeLiquidite: 0, illisibles: 1,
     })
     render(<PatronBoutiques />)

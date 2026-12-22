@@ -21,7 +21,14 @@ const { default: PatronBoutiques } = await import('../../src/pages/admin/PatronB
 const { formatCurrency } = await import('../../src/utils/formatCurrency.js')
 
 const JOUR = 24 * 3_600_000
-const caisse = (i, extra = {}) => ({ storeId: 's' + i, name: 'BOUTIQUE ' + i, stock: 1000 * i, liquidite: 500 * i, ...extra })
+// Actives par défaut (chantier 6, spec 2026-12-22) : le bilan ne compte que les
+// boutiques qui ont bougé ces dernières 24 h (TC-563 en tient le détail).
+const caisse = (i, extra = {}) => ({
+  storeId: 's' + i, name: 'BOUTIQUE ' + i, stock: 1000 * i, liquidite: 500 * i,
+  derniereActivite: new Date(Date.now() - 3_600_000), ...extra,
+})
+// Une caisse illisible l'est vraiment : le bilan se calcule sur les caisses.
+const illisible = (i) => caisse(i, { stock: null, liquidite: null })
 const CAISSES = {
   caisses: [caisse(3), caisse(1), caisse(2)], total: 3,
   sommeStock: 6000, sommeLiquidite: 3000, illisibles: 0,
@@ -50,7 +57,7 @@ describe('TC-556 — le bilan du réseau', () => {
     render(<PatronBoutiques />)
     const bilan = await screen.findByTestId('bilan-reseau')
     expect(within(bilan).getByText('Bilan du réseau')).toBeInTheDocument()
-    expect(within(bilan).getByText('3 boutiques')).toBeInTheDocument()
+    expect((await within(bilan).findByTestId('bilan-comptees')).textContent.replace(/\s+/g, ' ').trim()).toBe('3/3 boutiques')
     for (const libelle of ['Stock Orange', 'Espèces', 'Crédit', 'Retraits non payés']) {
       expect(within(bilan).getByText(libelle)).toBeInTheDocument()
     }
@@ -95,7 +102,7 @@ describe('TC-556 — le bilan du réseau', () => {
   })
 
   it('[TC-556-08] un bilan incomplet le dit, sous les chiffres', async () => {
-    listNetworkCaisses.mockResolvedValue({ ...CAISSES, illisibles: 1 })
+    listNetworkCaisses.mockResolvedValue({ ...CAISSES, caisses: [caisse(3), caisse(1), illisible(2)] })
     listArgentDehors.mockResolvedValue({ ...DEHORS, illisibles: 2 })
     render(<PatronBoutiques />)
     const reserves = await screen.findByTestId('bilan-reserves')
@@ -173,7 +180,7 @@ describe('TC-556 — la ligne de recherche et les cartes', () => {
 
 describe('TC-556 — un bilan incomplet ne passe pas pour complet (relecture I-2)', () => {
   it('[TC-556-10] toutes les caisses illisibles : « Inconnu », jamais « 0 FCFA » ; en partie : le montant porte « incomplet »', async () => {
-    listNetworkCaisses.mockResolvedValue({ ...CAISSES, sommeStock: 0, sommeLiquidite: 0, illisibles: 3 })
+    listNetworkCaisses.mockResolvedValue({ ...CAISSES, caisses: [illisible(1), illisible(2), illisible(3)] })
     const { unmount } = render(<PatronBoutiques />)
     await screen.findByTestId('boutique-s1')
     expect(montant('bilan-stock')).toBe('Inconnu')
@@ -181,11 +188,11 @@ describe('TC-556 — un bilan incomplet ne passe pas pour complet (relecture I-2
     expect(screen.getByTestId('bilan-reseau')).not.toHaveTextContent(/^.*Stock Orange\s*0\sFCFA/)
     unmount()
 
-    listNetworkCaisses.mockResolvedValue({ ...CAISSES, illisibles: 1 })
+    listNetworkCaisses.mockResolvedValue({ ...CAISSES, caisses: [caisse(3), caisse(1), illisible(2)] })
     listArgentDehors.mockResolvedValue({ ...DEHORS, illisibles: 2 })
     render(<PatronBoutiques />)
     await screen.findByTestId('boutique-s1')
-    expect(montant('bilan-stock')).toBe(attendu(6000))
+    expect(montant('bilan-stock')).toBe(attendu(4000))
     expect(screen.getByTestId('bilan-stock-incomplet')).toHaveTextContent('incomplet')
     expect(screen.getByTestId('bilan-especes-incomplet')).toHaveTextContent('incomplet')
     expect(await screen.findByTestId('bilan-credit-incomplet')).toHaveTextContent('incomplet')

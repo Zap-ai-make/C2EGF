@@ -8,6 +8,7 @@ import ErrorState from '../../components/ui/ErrorState.jsx'
 import NouvelleBoutique from '../../components/patron/NouvelleBoutique.jsx'
 import BilanReseau from '../../components/patron/BilanReseau.jsx'
 import FenetreEnAttente from '../../components/patron/FenetreEnAttente.jsx'
+import { aTravaille, bilanDesActives, rienDepuis } from '../../utils/activiteBoutiques.js'
 
 /**
  * L'onglet Boutiques — l'écran d'ouverture du patron (spec
@@ -121,15 +122,15 @@ function NumerosBoutique({ storeId, numeros }) {
  * posé dans le `dd` pour garder un `dl` valide ; il porte un nom entier
  * (« Voir le crédit de C2EGF OUAGA ») et ne change pas le texte du montant.
  */
-function Case({ libelle, pastille, children, testId, onOuvrir, nomOuvrir, testIdOuvrir }) {
+function Case({ libelle, pastille, children, testId, onOuvrir, nomOuvrir, testIdOuvrir, attenue = false }) {
   return (
-    <div className="relative rounded-xl bg-canvas px-2.5 py-2">
+    <div className={`relative rounded-xl px-2.5 py-2 ${attenue ? 'bg-surface' : 'bg-canvas'}`}>
       <dt className="flex items-center gap-1.5 text-[13px] text-ink-muted">
         <span className={`h-2 w-2 shrink-0 rounded-full ${pastille}`} aria-hidden="true" />
         {libelle}
         {onOuvrir && <span aria-hidden="true" className="ml-auto text-base font-bold leading-none text-brand-400">›</span>}
       </dt>
-      <dd data-testid={testId} className="mt-0.5 whitespace-nowrap text-base font-extrabold tabular-nums text-ink">
+      <dd data-testid={testId} className={`mt-0.5 whitespace-nowrap text-base font-extrabold tabular-nums ${attenue ? 'text-ink-muted' : 'text-ink'}`}>
         {children}
         {onOuvrir && (
           <button
@@ -145,6 +146,69 @@ function Case({ libelle, pastille, children, testId, onOuvrir, nomOuvrir, testId
   )
 }
 
+/**
+ * La carte d'une boutique. Avec `rienDepuis`, elle est SANS MOUVEMENT depuis
+ * 24 h : bordure pointillée, montants en gris, et l'étiquette qui dit depuis
+ * quand (maquette du chantier 6). Ses cases s'ouvrent toujours.
+ */
+function CarteBoutique({ c, parBoutique, dehorsEnVol, dehorsEnEchec, ouvrir, rienDepuis = null }) {
+  const inactive = rienDepuis !== null
+  const nom = c.name ?? c.storeId
+  const d = parBoutique.get(c.storeId)
+  // ⚠ UNE BOUTIQUE ABSENTE DE `parBoutique` DOIT RÉELLEMENT 0, PAS « INCONNU »
+  //   (voir `montantCaisse` plus haut) — sauf si la source est en vol ou en
+  //   échec : « … » puis « — ».
+  const dehorsDe = (cle) => (dehorsEnEchec ? '—' : dehorsEnVol ? '…' : formatCurrency(d?.[cle] ?? 0))
+  return (
+    <li
+      data-testid={`boutique-${c.storeId}`}
+      className={`rounded-2xl border px-3.5 py-3 ${inactive ? 'border-dashed border-line bg-canvas' : 'border-line bg-surface'}`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <p className={`min-w-0 text-[17px] font-extrabold ${inactive ? 'text-ink-muted' : 'text-ink'}`}>{nom}</p>
+        {inactive && (
+          <span className="inline-flex flex-none whitespace-nowrap rounded-full bg-warn-soft px-2.5 py-0.5 text-[13px] font-bold text-warn">
+            {rienDepuis}
+          </span>
+        )}
+      </div>
+      <NumerosBoutique storeId={c.storeId} numeros={c.numeros} />
+      {/* ⚠ CORRECTION 4 DU BRIEF — PASTILLE, PAS BORDURE, ET TOUJOURS DOUBLÉE
+          DU NOM DE L'OPÉRATEUR (index.css:30).
+          ⚠ RONDE DE CORRECTION 1 (I3) — LES MONTANTS RESTENT À L'ENCRE : un
+          crédit ou un retrait non terminé n'est ni un seuil bas, ni un échec ;
+          la pastille n'est qu'un repère. */}
+      <dl className="mt-3 grid grid-cols-2 gap-2">
+        <Case libelle={`Stock ${DEALER_NETWORK}`} pastille="bg-net-orange" attenue={inactive}>{montantCaisse(c.stock)}</Case>
+        <Case libelle="Espèces" pastille="bg-inflow" attenue={inactive}>{montantCaisse(c.liquidite)}</Case>
+        {/* Ouvrables même en « … » ou « — » : la fenêtre lit de son côté. */}
+        <Case
+          libelle="Crédit"
+          pastille="bg-brand-400"
+          testId={`credit-${c.storeId}`}
+          onOuvrir={() => ouvrir(c, 'depot')}
+          nomOuvrir={`Voir le crédit de ${nom}`}
+          testIdOuvrir={`ouvrir-credit-${c.storeId}`}
+          attenue={inactive}
+        >
+          {dehorsDe('depots')}
+        </Case>
+        <Case
+          libelle="Retraits non payés"
+          pastille="bg-outflow"
+          testId={`retrait-${c.storeId}`}
+          onOuvrir={() => ouvrir(c, 'retrait')}
+          nomOuvrir={`Voir les retraits non payés de ${nom}`}
+          testIdOuvrir={`ouvrir-retrait-${c.storeId}`}
+          attenue={inactive}
+        >
+          {dehorsDe('retraits')}
+        </Case>
+      </dl>
+    </li>
+  )
+}
+
 function PatronBoutiques() {
   const [caisses, setCaisses] = useState(null)
   const [caissesErreur, setCaissesErreur] = useState(null)
@@ -153,6 +217,8 @@ function PatronBoutiques() {
   const [filtre, setFiltre] = useState('')
   // La fenêtre « Crédit » ou « Retraits non payés » ouverte, ou `null`.
   const [fenetre, setFenetre] = useState(null)
+  // L'instant où les caisses sont arrivées : la référence des « 24 h ».
+  const [luA, setLuA] = useState(null)
 
   // ⚠ RONDE DE CORRECTION 1 (C2) — UNE RÉFÉRENCE DE MONTAGE PARTAGÉE, PAS UN
   //   DRAPEAU FERMÉ PAR TENTATIVE. La version précédente rouvrait l'effet via
@@ -210,7 +276,11 @@ function PatronBoutiques() {
     setDehors(null)
     setDehorsEnEchec(false)
     listNetworkCaisses()
-      .then((r) => { if (recevable()) setCaisses(r) })
+      .then((r) => {
+        if (!recevable()) return
+        setCaisses(r)
+        setLuA(Date.now())
+      })
       .catch((err) => { if (recevable()) setCaissesErreur(err?.message || 'Erreur de chargement.') })
     listArgentDehors()
       .then((r) => { if (recevable()) setDehors(r) })
@@ -237,6 +307,28 @@ function PatronBoutiques() {
   // « en échec » une fois le refus reçu ; sinon prêt, avec de vrais montants.
   const dehorsEnVol = !dehors && !dehorsEnEchec
 
+  // ⚠ SEULES COMPTENT LES BOUTIQUES QUI ONT TRAVAILLÉ CES DERNIÈRES 24 H (spec
+  //   2026-12-22-boutiques-actives) : le bilan n'en prend qu'elles, et la liste
+  //   range les autres en bas. L'heure de référence est celle de la lecture
+  //   (`luA`) : une boutique ne change pas de groupe sous les yeux du patron.
+  const bilan = useMemo(
+    () => (caisses && luA !== null ? bilanDesActives(caisses.caisses, dehors, luA) : null),
+    [caisses, dehors, luA],
+  )
+  const [actives, inactives] = useMemo(() => {
+    const oui = []
+    const non = []
+    for (const c of vues) (aTravaille(c, luA) ? oui : non).push(c)
+    return [oui, non]
+  }, [vues, luA])
+
+  const propsCarte = {
+    parBoutique,
+    dehorsEnVol,
+    dehorsEnEchec,
+    ouvrir: (c, sens) => setFenetre({ boutique: { storeId: c.storeId, nom: c.name ?? c.storeId }, sens }),
+  }
+
   return (
     <div data-testid="patron-boutiques" className="flex h-full min-h-0 flex-col">
       {/* Titre muet : la page n'a pas de bandeau visuel (téléphone d'abord, le
@@ -251,7 +343,7 @@ function PatronBoutiques() {
             la recherche réduit la liste (TC-271-09, TC-556-02). Absent quand les
             caisses n'ont pas pu être lues : l'écran d'erreur dit pourquoi. */}
         {!caissesErreur && (
-          <BilanReseau caisses={caisses} dehors={dehors} dehorsEnVol={dehorsEnVol} dehorsEnEchec={dehorsEnEchec} />
+          <BilanReseau bilan={bilan} dehors={dehors} dehorsEnVol={dehorsEnVol} dehorsEnEchec={dehorsEnEchec} />
         )}
 
         {/* Hors de la branche chargement/erreur/prêt des caisses : créer une
@@ -306,59 +398,30 @@ function PatronBoutiques() {
                   « {filtre} » ne correspond à aucune des {caisses.caisses.length} boutiques du réseau.
                 </p>
               </div>
-            ) : (
+            ) : actives.length > 0 && (
               // ⚠ RONDE DE CORRECTION 1 (M5) — UN VRAI `<ul>`, PAS UNE PILE DE
               //   `<div>`. `CaissesReseau.jsx:407-411` rend ses 84 lignes de la
               //   même façon ; chaque carte est un `<li>` direct.
               <ul className="flex flex-col gap-2.5">
-                {vues.map((c) => {
-                  const d = parBoutique.get(c.storeId)
-                  // ⚠ UNE BOUTIQUE ABSENTE DE `parBoutique` DOIT RÉELLEMENT 0,
-                  //   PAS « INCONNU » (voir `montantCaisse` plus haut) — sauf si
-                  //   la source est en vol ou en échec : « … » puis « — ».
-                  const dehorsDe = (cle) => (dehorsEnEchec ? '—' : dehorsEnVol ? '…' : formatCurrency(d?.[cle] ?? 0))
-                  return (
-                    <li
-                      key={c.storeId}
-                      data-testid={`boutique-${c.storeId}`}
-                      className="rounded-2xl border border-line bg-surface px-3.5 py-3"
-                    >
-                      <p className="text-[17px] font-extrabold text-ink">{c.name ?? c.storeId}</p>
-                      <NumerosBoutique storeId={c.storeId} numeros={c.numeros} />
-                      {/* ⚠ CORRECTION 4 DU BRIEF — PASTILLE, PAS BORDURE, ET
-                          TOUJOURS DOUBLÉE DU NOM DE L'OPÉRATEUR (index.css:30).
-                          ⚠ RONDE DE CORRECTION 1 (I3) — LES MONTANTS RESTENT À
-                          L'ENCRE : un crédit ou un retrait non terminé n'est ni un
-                          seuil bas, ni un échec ; la pastille n'est qu'un repère. */}
-                      <dl className="mt-3 grid grid-cols-2 gap-2">
-                        <Case libelle={`Stock ${DEALER_NETWORK}`} pastille="bg-net-orange">{montantCaisse(c.stock)}</Case>
-                        <Case libelle="Espèces" pastille="bg-inflow">{montantCaisse(c.liquidite)}</Case>
-                        {/* Ouvrables même en « … » ou « — » : la fenêtre lit de son côté. */}
-                        <Case
-                          libelle="Crédit"
-                          pastille="bg-brand-400"
-                          testId={`credit-${c.storeId}`}
-                          onOuvrir={() => setFenetre({ boutique: { storeId: c.storeId, nom: c.name ?? c.storeId }, sens: 'depot' })}
-                          nomOuvrir={`Voir le crédit de ${c.name ?? c.storeId}`}
-                          testIdOuvrir={`ouvrir-credit-${c.storeId}`}
-                        >
-                          {dehorsDe('depots')}
-                        </Case>
-                        <Case
-                          libelle="Retraits non payés"
-                          pastille="bg-outflow"
-                          testId={`retrait-${c.storeId}`}
-                          onOuvrir={() => setFenetre({ boutique: { storeId: c.storeId, nom: c.name ?? c.storeId }, sens: 'retrait' })}
-                          nomOuvrir={`Voir les retraits non payés de ${c.name ?? c.storeId}`}
-                          testIdOuvrir={`ouvrir-retrait-${c.storeId}`}
-                        >
-                          {dehorsDe('retraits')}
-                        </Case>
-                      </dl>
-                    </li>
-                  )
-                })}
+                {actives.map((c) => (
+                  <CarteBoutique key={c.storeId} c={c} {...propsCarte} />
+                ))}
               </ul>
+            )}
+            {/* Les boutiques sans mouvement depuis 24 h : en bas, grisées,
+                hors du bilan (spec 2026-12-22-boutiques-actives, maquette). */}
+            {inactives.length > 0 && (
+              <section aria-labelledby="titre-sans-mouvement" className="space-y-2.5 pt-1">
+                <h3 id="titre-sans-mouvement" className="flex items-center gap-2 px-1 text-sm font-extrabold uppercase tracking-wide text-warn">
+                  <span aria-hidden="true" className="h-2.5 w-2.5 flex-none rounded-full bg-warn" />
+                  {`Sans mouvement depuis 24 h (${inactives.length})`}
+                </h3>
+                <ul className="flex flex-col gap-2.5">
+                  {inactives.map((c) => (
+                    <CarteBoutique key={c.storeId} c={c} {...propsCarte} rienDepuis={rienDepuis(c.derniereActivite, luA)} />
+                  ))}
+                </ul>
+              </section>
             )}
           </>
         )}
