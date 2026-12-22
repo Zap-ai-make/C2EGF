@@ -65,33 +65,55 @@ function Ligne({ libelle, pastille, valeur, testId, incomplet = false }) {
 /**
  * @param {object} p
  * @param {object|null} p.bilan          `bilanDesActives(...)`, `null` tant que les caisses sont en lecture
+ * @param {boolean} [p.horsConnexion]    les soldes viennent du cache : toutes les boutiques comptent
  * @param {object|null} p.dehors         la réponse de `listArgentDehors`, `null` en lecture ou en échec
  * @param {boolean} p.dehorsEnVol
  * @param {boolean} p.dehorsEnEchec
  */
-function BilanReseau({ bilan, dehors, dehorsEnVol, dehorsEnEchec }) {
-  const dehorsVaut = (cle) => (dehorsEnEchec ? 'Indisponible' : dehorsEnVol || !dehors || !bilan ? CHARGEMENT : formatCurrency(bilan[cle]))
+function BilanReseau({ bilan, horsConnexion = false, dehors, dehorsEnVol, dehorsEnEchec }) {
+  // ⚠ PERSONNE N'A TRAVAILLÉ CES DERNIÈRES 24 H : « — » et une phrase, jamais
+  //   « 0 FCFA » en gros, qui ferait lire un réseau vide (relecture finale du
+  //   chantier 6, I-1).
+  const aucune = Boolean(bilan) && !horsConnexion && bilan.total > 0 && bilan.comptees === 0
+  const dehorsVaut = (cle) => {
+    if (dehorsEnEchec) return 'Indisponible'
+    if (dehorsEnVol || !dehors || !bilan) return CHARGEMENT
+    return aucune ? '—' : formatCurrency(bilan[cle])
+  }
   const reserves = phrasesReserves(bilan, dehors)
   // ⚠ AUCUNE CAISSE LUE, AUCUNE SOMME : « 0 FCFA » en gros sur l'écran
   //   d'ouverture dirait que le réseau n'a rien (relecture finale, I-2) — par
   //   exemple hors connexion, avec un cache sans soldes.
   const caissesToutesIllisibles = Boolean(bilan) && bilan.comptees > 0 && bilan.illisibles >= bilan.comptees
   const caissesIncompletes = Boolean(bilan) && bilan.illisibles > 0 && !caissesToutesIllisibles
-  const caisseVaut = (cle) => (!bilan ? CHARGEMENT : caissesToutesIllisibles ? 'Inconnu' : formatCurrency(bilan[cle]))
+  const caisseVaut = (cle) => {
+    if (!bilan) return CHARGEMENT
+    if (aucune) return '—'
+    return caissesToutesIllisibles ? 'Inconnu' : formatCurrency(bilan[cle])
+  }
   const dehorsIncomplet = Boolean(dehors) && !dehorsEnEchec && dehors.illisibles > 0
 
   return (
     <section data-testid="bilan-reseau" aria-labelledby="titre-bilan-reseau" className="rounded-2xl border border-line bg-surface p-4">
       <div className="flex items-center justify-between gap-2">
         <h2 id="titre-bilan-reseau" className="text-xl font-extrabold text-brand-500">Bilan du réseau</h2>
-        {bilan && (
+        {bilan && !horsConnexion && (
           <span data-testid="bilan-comptees" className="inline-flex flex-none items-baseline gap-1 rounded-full bg-success-soft px-3 py-1 text-base font-extrabold tabular-nums text-success">
             {`${bilan.comptees}/${bilan.total}`}{' '}
             <span className="text-[13px] font-bold">{bilan.total > 1 ? 'boutiques' : 'boutique'}</span>
           </span>
         )}
       </div>
-      <p className="mt-1 text-[13px] text-ink-muted">Comptées : les boutiques qui ont travaillé ces dernières 24 h</p>
+      {horsConnexion ? (
+        <p data-testid="bilan-hors-connexion" role="alert" className="mt-2 rounded-lg bg-warn-soft px-3 py-2 text-sm font-semibold text-warn">
+          Hors connexion : soldes gardés sur cet appareil, toutes les boutiques comptées.
+        </p>
+      ) : (
+        <p className="mt-1 text-[13px] text-ink-muted">Comptées : les boutiques qui ont travaillé ces dernières 24 h</p>
+      )}
+      {aucune && (
+        <p className="mt-2 rounded-lg bg-warn-soft px-3 py-2 text-sm font-semibold text-warn">Aucune boutique n’a travaillé ces dernières 24 h.</p>
+      )}
       <dl className="mt-2">
         <Ligne libelle={`Stock ${DEALER_NETWORK}`} pastille="bg-net-orange" testId="bilan-stock"
           valeur={caisseVaut('sommeStock')} incomplet={caissesIncompletes} />

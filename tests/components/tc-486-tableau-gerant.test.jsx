@@ -149,6 +149,16 @@ describe('TC-486 — les totaux du réseau', () => {
     expect(within(carte).queryByText('tout le réseau')).toBeNull()
   })
 
+  // Relecture finale du chantier 6, I-1 : des soldes venus du cache ne disent
+  // pas qui a travaillé ces dernières 24 h.
+  it('[TG-14] soldes du cache : « tout le réseau », jamais « 0/3 boutiques »', async () => {
+    listNetworkCaisses.mockResolvedValue({ ...CAISSES, depuisCache: true })
+    afficher('/admin/tableau-de-bord')
+    expect(await screen.findByText(feuille('48 260 000 F'))).toBeInTheDocument()
+    expect(await screen.findByText('tout le réseau')).toBeInTheDocument()
+    expect(screen.queryByTestId('totaux-comptees')).toBeNull()
+  })
+
   it('[TG-13] les caisses illisibles : « tout le réseau », et le chiffre d’affaires reste', async () => {
     listNetworkCaisses.mockRejectedValue(new Error('panne'))
     afficher('/admin/tableau-de-bord')

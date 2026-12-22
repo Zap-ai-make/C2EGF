@@ -272,6 +272,10 @@ export async function listNetworkCaisses({ network = DEALER_NETWORK } = {}) {
       sommeStock: caisses.reduce((s, c) => s + (c.stock ?? 0), 0),
       sommeLiquidite: caisses.reduce((s, c) => s + (c.liquidite ?? 0), 0),
       illisibles,
+      // Hors connexion, `getDocs` répond avec le cache de l'appareil, sans
+      // lever : des soldes parfois vieux de plusieurs jours. Le patron n'y juge
+      // pas « les 24 dernières heures » (relecture finale du chantier 6, I-1).
+      depuisCache: balancesSnap.metadata?.fromCache === true,
     }
   } catch (err) {
     throw mapFirestoreError(err)

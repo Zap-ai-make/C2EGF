@@ -30,11 +30,14 @@ export function aTravaille(caisse, maintenant) {
  * @param {object[]} caisses  la liste de `listNetworkCaisses`
  * @param {object|null} dehors  la réponse de `listArgentDehors`, `null` tant qu'elle manque
  * @param {number} maintenant  l'instant de la lecture, en millisecondes
+ * @param {{ toutes?: boolean }} [options]  `toutes` : chaque caisse compte — des
+ *   soldes venus du cache de l'appareil ne disent pas qui a travaillé ces
+ *   dernières 24 h (relecture finale du chantier 6, I-1)
  * @returns {{ comptees: number, total: number, sommeStock: number, sommeLiquidite: number,
  *   illisibles: number, depots: number|null, retraits: number|null }}
  */
-export function bilanDesActives(caisses, dehors, maintenant) {
-  const actives = (caisses ?? []).filter((c) => aTravaille(c, maintenant))
+export function bilanDesActives(caisses, dehors, maintenant, { toutes = false } = {}) {
+  const actives = (caisses ?? []).filter((c) => toutes || aTravaille(c, maintenant))
   const ids = new Set(actives.map((c) => c.storeId))
   const dehorsDesActives = (dehors?.parBoutique ?? []).filter((l) => ids.has(l.storeId))
   const somme = (lignes, cle) => lignes.reduce((s, l) => s + (l[cle] ?? 0), 0)

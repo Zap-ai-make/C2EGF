@@ -311,16 +311,21 @@ function PatronBoutiques() {
   //   2026-12-22-boutiques-actives) : le bilan n'en prend qu'elles, et la liste
   //   range les autres en bas. L'heure de référence est celle de la lecture
   //   (`luA`) : une boutique ne change pas de groupe sous les yeux du patron.
+  // ⚠ SAUF SUR DES SOLDES DU CACHE (relecture finale, I-1) : hors connexion, ils
+  //   peuvent dater de plusieurs jours ; jugés contre l'heure qu'il est, ils
+  //   feraient « 0/84 boutiques · 0 FCFA ». Toutes comptent alors, et le bilan
+  //   le dit.
+  const horsConnexion = caisses?.depuisCache === true
   const bilan = useMemo(
-    () => (caisses && luA !== null ? bilanDesActives(caisses.caisses, dehors, luA) : null),
-    [caisses, dehors, luA],
+    () => (caisses && luA !== null ? bilanDesActives(caisses.caisses, dehors, luA, { toutes: horsConnexion }) : null),
+    [caisses, dehors, luA, horsConnexion],
   )
   const [actives, inactives] = useMemo(() => {
     const oui = []
     const non = []
-    for (const c of vues) (aTravaille(c, luA) ? oui : non).push(c)
+    for (const c of vues) (horsConnexion || aTravaille(c, luA) ? oui : non).push(c)
     return [oui, non]
-  }, [vues, luA])
+  }, [vues, luA, horsConnexion])
 
   const propsCarte = {
     parBoutique,
@@ -343,7 +348,7 @@ function PatronBoutiques() {
             la recherche réduit la liste (TC-271-09, TC-556-02). Absent quand les
             caisses n'ont pas pu être lues : l'écran d'erreur dit pourquoi. */}
         {!caissesErreur && (
-          <BilanReseau bilan={bilan} dehors={dehors} dehorsEnVol={dehorsEnVol} dehorsEnEchec={dehorsEnEchec} />
+          <BilanReseau bilan={bilan} horsConnexion={horsConnexion} dehors={dehors} dehorsEnVol={dehorsEnVol} dehorsEnEchec={dehorsEnEchec} />
         )}
 
         {/* Hors de la branche chargement/erreur/prêt des caisses : créer une

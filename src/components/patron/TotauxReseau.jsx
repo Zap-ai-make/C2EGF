@@ -81,8 +81,11 @@ function TotauxReseau() {
     let vivant = true
     setBoutiques(undefined)
     listNetworkCaisses()
-      .then(({ caisses }) => {
+      .then(({ caisses, depuisCache }) => {
         if (!vivant) return
+        // Des soldes du cache ne disent pas qui a travaillé ces dernières 24 h
+        // (relecture finale du chantier 6, I-1) : « tout le réseau », comme avant.
+        if (depuisCache) { setBoutiques(null); return }
         const maintenant = Date.now()
         setBoutiques({ comptees: caisses.filter((c) => aTravaille(c, maintenant)).length, total: caisses.length })
       })

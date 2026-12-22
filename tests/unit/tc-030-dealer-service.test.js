@@ -887,4 +887,17 @@ describe('listNetworkCaisses', () => {
 
     expect(caisses.map((c) => c.derniereActivite)).toEqual([hier, null, null, null])
   })
+
+  // Relecture finale du chantier 6, I-1 : hors connexion, les soldes viennent du
+  // cache de l'appareil, parfois vieux de plusieurs jours. L'écran doit le savoir
+  // pour ne pas juger « 24 h » sur des dates anciennes.
+  it('[CAI-11] dit si les soldes viennent du cache de l’appareil', async () => {
+    mocks.lireBoutiquesActives.mockResolvedValue(makeStoresSnap([{ id: 'store-a', name: 'A' }]).docs)
+    mocks.getDocs.mockResolvedValueOnce({ ...makeBalancesSnap([]), metadata: { fromCache: true } })
+    expect((await listNetworkCaisses()).depuisCache).toBe(true)
+    mocks.getDocs.mockResolvedValueOnce({ ...makeBalancesSnap([]), metadata: { fromCache: false } })
+    expect((await listNetworkCaisses()).depuisCache).toBe(false)
+    mocks.getDocs.mockResolvedValueOnce(makeBalancesSnap([]))
+    expect((await listNetworkCaisses()).depuisCache).toBe(false)
+  })
 })

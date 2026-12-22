@@ -114,3 +114,44 @@ describe('TC-563 — les boutiques sans mouvement', () => {
     expect(screen.queryByRole('heading', { name: /Sans mouvement/ })).toBeNull()
   })
 })
+
+// Relecture finale du chantier 6, I-1 : jamais un « 0 FCFA » qui ment.
+describe('TC-563 — hors connexion, et personne n’a travaillé', () => {
+  const sansZero = () => {
+    for (const id of ['bilan-stock', 'bilan-especes']) expect(montant(id)).not.toBe(argent(0))
+  }
+
+  it('[TC-563-06] soldes du cache : la règle des 24 h ne s’applique pas, toutes comptent, et l’écran le dit', async () => {
+    listNetworkCaisses.mockResolvedValue({
+      caisses: [caisse(1, 3 * JOUR), caisse(2, 4 * JOUR)], total: 2, sommeStock: 0, sommeLiquidite: 0, illisibles: 0, depuisCache: true,
+    })
+    render(<PatronBoutiques />)
+    await screen.findByTestId('boutique-s2')
+    expect(screen.getByTestId('bilan-hors-connexion')).toHaveTextContent('Hors connexion : soldes gardés sur cet appareil, toutes les boutiques comptées.')
+    expect(screen.queryByTestId('bilan-comptees')).toBeNull()
+    expect(montant('bilan-stock')).toBe(argent(3000))
+    expect(screen.queryByRole('heading', { name: /Sans mouvement/ })).toBeNull()
+  })
+
+  it('[TC-563-07] cache sans soldes : « Inconnu », jamais « 0 FCFA »', async () => {
+    const sansSolde = (i) => ({ storeId: 's' + i, name: 'BOUTIQUE ' + i, stock: null, liquidite: null, derniereActivite: null })
+    listNetworkCaisses.mockResolvedValue({
+      caisses: [sansSolde(1), sansSolde(2)], total: 2, sommeStock: 0, sommeLiquidite: 0, illisibles: 2, depuisCache: true,
+    })
+    render(<PatronBoutiques />)
+    await screen.findByTestId('boutique-s2')
+    expect(montant('bilan-stock')).toBe('Inconnu')
+    expect(montant('bilan-especes')).toBe('Inconnu')
+  })
+
+  it('[TC-563-08] en ligne, aucune boutique n’a travaillé : « — » et la phrase, jamais « 0 FCFA »', async () => {
+    avecCaisses([caisse(1, 3 * JOUR), caisse(2, 5 * JOUR)])
+    render(<PatronBoutiques />)
+    await screen.findByTestId('boutique-s2')
+    expect(espaces(screen.getByTestId('bilan-comptees').textContent)).toBe('0/2 boutiques')
+    expect(screen.getByText('Aucune boutique n’a travaillé ces dernières 24 h.')).toBeInTheDocument()
+    sansZero()
+    expect(montant('bilan-stock')).toBe('—')
+    expect(await screen.findByText('—', { selector: '[data-testid="bilan-credit"]' })).toBeInTheDocument()
+  })
+})
