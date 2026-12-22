@@ -728,7 +728,7 @@ function makeBalancesSnap(entries) {
   return {
     docs: entries.map(e => ({
       ref: { parent: { parent: e.storeId === null ? null : { id: e.storeId } } },
-      data: () => ({ balances: e.balances }),
+      data: () => ({ balances: e.balances, ...('updatedAt' in e ? { updatedAt: e.updatedAt } : {}) }),
     })),
   }
 }
@@ -864,5 +864,27 @@ describe('listNetworkCaisses', () => {
 
     expect(caisses[0].numeros).toEqual({ flotte: '70111111', dealer: '76111111', modifiesLe: le18 })
     expect(caisses[1].numeros).toEqual({ flotte: null, dealer: null, modifiesLe: null })
+  })
+
+  // Chantier 6 (spec 2026-12-22-boutiques-actives) : le patron ne compte que les
+  // boutiques qui ont travaillé ces dernières 24 h. La date est celle de la
+  // dernière réécriture des soldes — le document déjà lu, aucune lecture de plus.
+  it('[CAI-10] chaque caisse porte la date de son dernier mouvement, ou null', async () => {
+    const hier = new Date(2026, 11, 21, 18, 5)
+    mocks.lireBoutiquesActives.mockResolvedValueOnce(makeStoresSnap([
+      { id: 'store-a', name: 'A' },
+      { id: 'store-b', name: 'B' },
+      { id: 'store-c', name: 'C' },
+      { id: 'store-d', name: 'D' },
+    ]).docs)
+    mocks.getDocs.mockResolvedValueOnce(makeBalancesSnap([
+      { storeId: 'store-a', balances: orange(1, 2), updatedAt: { toDate: () => hier } },
+      { storeId: 'store-b', balances: orange(1, 2) },
+      { storeId: 'store-c', balances: orange(1, 2), updatedAt: 'hier' },
+    ]))
+
+    const { caisses } = await listNetworkCaisses()
+
+    expect(caisses.map((c) => c.derniereActivite)).toEqual([hier, null, null, null])
   })
 })

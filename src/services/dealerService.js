@@ -222,9 +222,16 @@ export async function listNetworkCaisses({ network = DEALER_NETWORK } = {}) {
     // l'identifiant de la boutique se lit sur le grand-parent du document,
     // `clients/{storeId}/networkBalances/current`.
     const soldes = new Map()
+    // La date de la dernière réécriture des soldes : chaque opération la pose.
+    // Le patron ne compte que les boutiques qui ont bougé ces dernières 24 h
+    // (spec 2026-12-22-boutiques-actives) ; le dealer n'en fait rien.
+    const mouvements = new Map()
     balancesSnap.docs.forEach((d) => {
       const storeId = d.ref.parent.parent?.id
-      if (storeId) soldes.set(storeId, d.data()?.balances?.[network] ?? null)
+      if (!storeId) return
+      soldes.set(storeId, d.data()?.balances?.[network] ?? null)
+      const date = d.data()?.updatedAt?.toDate?.()
+      mouvements.set(storeId, date instanceof Date && !Number.isNaN(date.getTime()) ? date : null)
     })
 
     // ⚠ On part des BOUTIQUES ACTIVES, pas des soldes. Le groupe rend aussi les
@@ -250,6 +257,7 @@ export async function listNetworkCaisses({ network = DEALER_NETWORK } = {}) {
         // somme doit pouvoir refuser de se prononcer.
         stock: readAmount(solde?.stock),
         liquidite: readAmount(solde?.liquidite),
+        derniereActivite: mouvements.get(d.id) ?? null,
       }
     })
 
