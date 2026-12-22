@@ -1062,17 +1062,25 @@ redéployé pour le chiffre d'affaires** : il remarche dès que les index sont
    ```powershell
    npx firebase deploy --only firestore:indexes --project production
    ```
-   La commande va proposer de SUPPRIMER des index. **Répondre oui seulement si la
-   liste est exactement ces six-là**, sur `history` ET `drafts` (portée groupe de
-   collections) :
+   **Lancer la commande depuis `C:\Users\X1 Carbon\Desktop\c2egf.log`**, à jour
+   de `feat/espace-patron`. Elle doit finir par « Deploy complete! » ; une
+   erreur rouge veut dire que rien n'a été créé.
+
+   La commande peut proposer de SUPPRIMER des index. **Répondre oui seulement si
+   chacun de la liste est l'un de ceux-ci**, sur `history` ou `drafts` (portée
+   groupe de collections) :
    - `statut` + `createdAt` ;
    - `type` + `createdAt` ;
-   - `type` + `statut` + `createdAt`.
+   - `type` + `statut` + `createdAt` ;
+   - `type` + `statut` + `createdAt` + `montant` (le premier ordre de ce §, que la
+     production a refusé le 2026-12-22 : elle veut `statut` avant `type`).
 
    S'il y en a un autre dans la liste, répondre non : rien ne casse, les anciens
    restent simplement en place.
-2. **Attendre qu'ils soient « Activés »** (console Firebase › Firestore › Index),
-   quelques minutes.
+2. **Attendre qu'ils soient « Activés »** (console Firebase › Firestore › Index).
+   Tant qu'ils sont « en cours de création », la console du navigateur dit
+   « That index is currently building » ; « You can create it here » veut dire
+   que l'index n'existe pas — le déploiement n'a pas eu lieu.
 3. **Essai :**
    - ouvrir le tableau de bord du patron : le chiffre d'affaires, les dépôts et
      les retraits s'affichent ;

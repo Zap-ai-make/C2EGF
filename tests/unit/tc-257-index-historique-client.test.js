@@ -178,8 +178,8 @@ describe('TC-257 — une requête, un index', () => {
         { fieldPath: 'montant', order: 'ASCENDING' },
       ]),
       JSON.stringify([
-        { fieldPath: 'type', order: 'ASCENDING' },
         { fieldPath: 'statut', order: 'ASCENDING' },
+        { fieldPath: 'type', order: 'ASCENDING' },
         { fieldPath: 'createdAt', order: 'ASCENDING' },
         { fieldPath: 'montant', order: 'ASCENDING' },
       ]),

@@ -132,10 +132,11 @@ describe('TC-272 — les trois index existent réellement (ronde de correction 1
    *   production et `chiffreAffaires` rend `{ total: null, incomplet: false }`
    *   à chaque ouverture.
    */
-  it('[TC-272-11b] l’index {type, statut, createdAt, montant} existe (sert les six intersections)', () => {
+  // L'ordre est celui que la production a réclamé le 2026-12-22 : `statut` puis `type`.
+  it('[TC-272-11b] l’index {statut, type, createdAt, montant} existe (sert les six intersections)', () => {
     expect(composite([
-      { fieldPath: 'type', order: 'ASCENDING' },
       { fieldPath: 'statut', order: 'ASCENDING' },
+      { fieldPath: 'type', order: 'ASCENDING' },
       { fieldPath: 'createdAt', order: 'ASCENDING' },
       { fieldPath: 'montant', order: 'ASCENDING' },
     ])).toBe(true)

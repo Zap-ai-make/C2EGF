@@ -17,16 +17,18 @@ import { requetesBoutique } from '../../src/utils/tableauReseau.js'
 const { indexes } = JSON.parse(readFileSync(new URL('../../firestore.indexes.json', import.meta.url), 'utf8'))
 
 /**
- * Un index couvre une forme quand ses champs commencent par les champs
- * d'égalité (dans n'importe quel ordre), puis le champ d'intervalle s'il y en a
+ * Un index couvre une forme quand ses champs sont, DANS CET ORDRE, les champs
+ * d'égalité dans l'ordre de la requête, puis le champ d'intervalle s'il y en a
  * un, puis le champ sommé.
+ *
+ * ⚠ L'ORDRE DES ÉGALITÉS COMPTE. Le 2026-12-22, la production a refusé
+ *   `statut == … ET type == …` et réclamé l'index (statut, type, createdAt,
+ *   montant) : le fichier portait (type, statut, …). Firestore a été lu au mot.
  */
 const couvre = (index, { equalites, intervalle, somme }) => {
   const champs = index.fields.map((f) => f.fieldPath)
-  const tete = champs.slice(0, equalites.length)
-  if (tete.length !== equalites.length || !equalites.every((e) => tete.includes(e))) return false
-  const attendu = [...(intervalle ? [intervalle] : []), somme]
-  return attendu.every((champ, i) => champs[equalites.length + i] === champ)
+  const attendu = [...equalites, ...(intervalle ? [intervalle] : []), somme]
+  return champs.length === attendu.length && attendu.every((champ, i) => champs[i] === champ)
 }
 const couverte = (liste, forme) => liste.some((index) => index.collectionGroup === forme.groupe
   && index.queryScope === forme.portee
@@ -36,7 +38,8 @@ const decrire = (forme) => `${forme.portee} ${forme.groupe} [${forme.equalites.j
 const formesDuTotal = () => requetesTotaux().map((r) => ({
   portee: 'COLLECTION_GROUP',
   groupe: r.groupe,
-  equalites: [r.type && 'type', r.statut && 'statut'].filter(Boolean),
+  // L'ordre des clauses de `agregerTotaux` : `statut`, puis `type`.
+  equalites: [r.statut && 'statut', r.type && 'type'].filter(Boolean),
   intervalle: 'createdAt',
   somme: 'montant',
 }))
