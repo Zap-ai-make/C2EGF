@@ -3,6 +3,7 @@ import { estTransfertArgent } from './transfertArgent.js'
 import { estBanque } from './banque.js'
 import { nomDeLigne } from './helpers.js'
 import { instantDeDepart } from './attente.js'
+import { BORNES_BADGE_MS } from './badgeRemboursement.js'
 
 /**
  * Le crédit et les retraits non payés d'UNE boutique, agent par agent : ce que
@@ -19,11 +20,17 @@ import { instantDeDepart } from './attente.js'
  *   dit, plutôt qu'un total faux en silence.
  */
 
-/** Au-delà, l'ancienneté s'écrit en ambre : l'agent doit depuis plus d'un jour. */
-export const ANCIEN_MS = 24 * 3_600_000
-
 const MINUTE = 60_000
 const HEURE = 60 * MINUTE
+const JOUR = 24 * HEURE
+
+/**
+ * Au-delà, un agent est « En retard » (spec 2026-12-22-boutiques-actives §1) :
+ *   · un crédit, après un jour ;
+ *   · un retrait non payé, après 2 h — là où le badge de paiement d'un retrait
+ *     devient « Mauvais » : l'agent attend son argent au comptoir.
+ */
+export const SEUILS_RETARD_MS = Object.freeze({ depot: JOUR, retrait: BORNES_BADGE_MS[2] })
 
 const fini = (v) => typeof v === 'number' && Number.isFinite(v)
 const typeNormalise = (v) => String(v ?? '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -77,11 +84,11 @@ export function regrouperEnAttente(lignes, sens, maintenant) {
   return { agents, total, illisibles }
 }
 
-/** « depuis 40 min », « depuis 5 h », « depuis 2 jours » ; rien sans date. */
-export function depuisEnClair(ms) {
+/** L'ancienneté dans sa pastille : « 40 min », « 5 h », « 2 jours » ; rien sans date. */
+export function ageCourt(ms) {
   if (ms === null || ms === undefined || !Number.isFinite(ms)) return ''
-  if (ms < HEURE) return `depuis ${Math.max(1, Math.floor(ms / MINUTE))} min`
-  if (ms < ANCIEN_MS) return `depuis ${Math.floor(ms / HEURE)} h`
-  const jours = Math.floor(ms / ANCIEN_MS)
-  return `depuis ${jours} jour${jours > 1 ? 's' : ''}`
+  if (ms < HEURE) return `${Math.max(1, Math.floor(ms / MINUTE))} min`
+  if (ms < JOUR) return `${Math.floor(ms / HEURE)} h`
+  const jours = Math.floor(ms / JOUR)
+  return `${jours} jour${jours > 1 ? 's' : ''}`
 }

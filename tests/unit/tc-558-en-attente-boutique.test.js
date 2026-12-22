@@ -18,7 +18,8 @@ vi.mock('firebase/firestore', () => ({
 }))
 vi.mock('../../src/config/firebase.js', () => ({ db: {} }))
 
-const { ANCIEN_MS, depuisEnClair, regrouperEnAttente } = await import('../../src/utils/enAttenteBoutique.js')
+const { SEUILS_RETARD_MS, ageCourt, regrouperEnAttente } = await import('../../src/utils/enAttenteBoutique.js')
+const { BORNES_BADGE_MS } = await import('../../src/utils/badgeRemboursement.js')
 const { lireEnAttenteBoutique } = await import('../../src/services/enAttenteBoutiqueService.js')
 const { aggregateOutstandingDrafts } = await import('../../functions/src/dealerMetrics/listOutstandingDrafts.js')
 
@@ -115,14 +116,19 @@ describe('TC-558 — les règles de la fenêtre', () => {
     expect(r.agents.at(-1).depuisMs).toBeNull()
   })
 
-  it('[TC-558-09] l’ancienneté en mots', () => {
-    expect(depuisEnClair(30_000)).toBe('depuis 1 min')
-    expect(depuisEnClair(40 * MINUTE)).toBe('depuis 40 min')
-    expect(depuisEnClair(5 * HEURE + 59 * MINUTE)).toBe('depuis 5 h')
-    expect(depuisEnClair(26 * HEURE)).toBe('depuis 1 jour')
-    expect(depuisEnClair(50 * HEURE)).toBe('depuis 2 jours')
-    expect(depuisEnClair(null)).toBe('')
-    expect(ANCIEN_MS).toBe(24 * HEURE)
+  // Chantier 6 (spec 2026-12-22 §1) : l'ancienneté tient dans une pastille.
+  it('[TC-558-09] l’ancienneté en court', () => {
+    expect(ageCourt(30_000)).toBe('1 min')
+    expect(ageCourt(40 * MINUTE)).toBe('40 min')
+    expect(ageCourt(5 * HEURE + 59 * MINUTE)).toBe('5 h')
+    expect(ageCourt(26 * HEURE)).toBe('1 jour')
+    expect(ageCourt(50 * HEURE)).toBe('2 jours')
+    expect(ageCourt(null)).toBe('')
+  })
+
+  it('[TC-558-12] « en retard » : au-delà d’un jour pour le crédit, de 2 h pour un retrait non payé', () => {
+    expect(SEUILS_RETARD_MS).toEqual({ depot: 24 * HEURE, retrait: BORNES_BADGE_MS[2] })
+    expect(BORNES_BADGE_MS[2]).toBe(2 * HEURE)
   })
 
   it('[TC-558-11] le total de la fenêtre égale celui de la case (même jeu, mêmes règles que la callable)', () => {

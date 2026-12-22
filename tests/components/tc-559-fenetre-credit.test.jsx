@@ -42,7 +42,7 @@ const LIGNES = [
   op('d2', 'Dépôt', 50000, 'k1', 'Hamado', 'KABORE', '45441020', 3 * HEURE),
   op('d3', 'Dépôt', 125000, 'k2', 'Salif', 'OUEDRAOGO', '45117788', 5 * HEURE),
   op('d1', 'Dépôt', 200000, 'k1', 'Hamado', 'KABORE', '45441020', 50 * HEURE),
-  op('d4', 'Retrait', 80000, 'k3', 'Fatimata', 'SANA', '45229031', 2 * HEURE),
+  op('d4', 'Retrait', 80000, 'k3', 'Fatimata', 'SANA', '45229031', 3 * HEURE),
 ]
 const lu = (lignes, depuisServeur = true) => ({ lignes, depuisServeur })
 
@@ -65,7 +65,6 @@ const ouvrir = async (nom) => {
   fireEvent.click(await screen.findByRole('button', { name: nom }))
   return screen.findByRole('dialog')
 }
-const lignesAffichees = (fenetre) => within(fenetre).getAllByRole('listitem').map((li) => espaces(li.textContent))
 
 describe('TC-559 — la fenêtre du crédit', () => {
   it('[TC-559-01] rien n’est lu tant que le patron ne touche pas une case', async () => {
@@ -75,37 +74,53 @@ describe('TC-559 — la fenêtre du crédit', () => {
     expect(lireEnAttenteBoutique).not.toHaveBeenCalled()
   })
 
-  it('[TC-559-02] « Crédit » : les agents de la boutique, le plus ancien d’abord', async () => {
+  // Chantier 6 (spec 2026-12-22 §1, maquette) : qui doit à qui en une phrase, le
+  // total en gros sur un bandeau, puis « En retard » avant « Récents ».
+  it('[TC-559-02] « Crédit » : la phrase, le total, puis les agents en retard avant les récents', async () => {
     render(<PatronBoutiques />)
     const fenetre = await ouvrir('Voir le crédit de BOUTIQUE 1')
     expect(within(fenetre).getByRole('heading', { name: 'Crédit' })).toBeInTheDocument()
-    expect(within(fenetre).getByText('BOUTIQUE 1 · dépôts non terminés')).toBeInTheDocument()
-    expect(await within(fenetre).findByText('2 agents')).toBeInTheDocument()
+    expect(within(fenetre).getByText('BOUTIQUE 1')).toBeInTheDocument()
+    expect(await within(fenetre).findByText('2 agents doivent à la boutique')).toBeInTheDocument()
     expect(espaces(within(fenetre).getByTestId('fenetre-total').textContent)).toBe(argent(375000))
-    const lignes = lignesAffichees(fenetre)
-    expect(lignes).toHaveLength(2)
-    expect(lignes[0]).toContain('Hamado KABORE')
-    expect(lignes[0]).toContain('Code 45441020 · 2 opérations')
-    expect(lignes[0]).toContain(argent(250000))
-    expect(lignes[0]).toContain('depuis 2 jours')
-    expect(lignes[1]).toContain('Salif OUEDRAOGO')
-    expect(lignes[1]).toContain('depuis 5 h')
-    expect(lignes[1]).not.toContain('opérations')
-    expect(within(fenetre).getByText('depuis 2 jours')).toHaveClass('text-warn')
-    expect(within(fenetre).getByText('depuis 5 h')).not.toHaveClass('text-warn')
+    expect(within(fenetre).getByText('1 en retard')).toBeInTheDocument()
+    expect(within(fenetre).getByText('1 récent')).toBeInTheDocument()
+
+    const retard = within(fenetre).getByRole('region', { name: 'En retard · plus d’un jour' })
+    const recents = within(fenetre).getByRole('region', { name: 'Récents · moins d’un jour' })
+    expect(retard.compareDocumentPosition(recents) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const kabore = espaces(within(retard).getByRole('listitem').textContent)
+    expect(kabore).toContain('Hamado KABORE')
+    expect(kabore).toContain('Code 45441020 · 2 opérations')
+    expect(kabore).toContain(argent(250000))
+    expect(within(retard).getByText('2 jours')).toHaveClass('text-danger')
+    const ouedraogo = espaces(within(recents).getByRole('listitem').textContent)
+    expect(ouedraogo).toContain('Salif OUEDRAOGO')
+    expect(ouedraogo).not.toContain('opérations')
+    expect(within(recents).getByText('5 h')).not.toHaveClass('text-danger')
     expect(lireEnAttenteBoutique).toHaveBeenCalledWith('s1')
   })
 
-  it('[TC-559-03] « Retraits non payés » : les retraits seuls', async () => {
+  it('[TC-559-03] « Retraits non payés » : la boutique doit payer ; au-delà de 2 h, en retard', async () => {
     render(<PatronBoutiques />)
     const fenetre = await ouvrir('Voir les retraits non payés de BOUTIQUE 1')
     expect(within(fenetre).getByRole('heading', { name: 'Retraits non payés' })).toBeInTheDocument()
-    expect(within(fenetre).getByText('BOUTIQUE 1 · retraits à payer')).toBeInTheDocument()
-    expect(await within(fenetre).findByText('1 agent')).toBeInTheDocument()
-    const lignes = lignesAffichees(fenetre)
-    expect(lignes).toHaveLength(1)
-    expect(lignes[0]).toContain('Fatimata SANA')
-    expect(lignes[0]).toContain(argent(80000))
+    expect(await within(fenetre).findByText('La boutique doit payer 1 agent')).toBeInTheDocument()
+    const retard = within(fenetre).getByRole('region', { name: 'En retard · plus de 2 h' })
+    const sana = espaces(within(retard).getByRole('listitem').textContent)
+    expect(sana).toContain('Fatimata SANA')
+    expect(sana).toContain(argent(80000))
+    expect(within(fenetre).queryByRole('region', { name: /Récents/ })).toBeNull()
+  })
+
+  it('[TC-559-15] un groupe vide ne s’affiche pas, ni sa pastille', async () => {
+    lireEnAttenteBoutique.mockResolvedValueOnce(lu([LIGNES[0], LIGNES[1]]))
+    render(<PatronBoutiques />)
+    const fenetre = await ouvrir('Voir le crédit de BOUTIQUE 1')
+    await within(fenetre).findByText('2 agents doivent à la boutique')
+    expect(within(fenetre).queryByRole('region', { name: /En retard/ })).toBeNull()
+    expect(within(fenetre).queryByText(/en retard$/)).toBeNull()
+    expect(within(fenetre).getByText('2 récents')).toBeInTheDocument()
   })
 
   it('[TC-559-04] en vol : « Lecture en cours… », jamais un zéro', async () => {
@@ -124,7 +139,7 @@ describe('TC-559 — la fenêtre du crédit', () => {
     expect(await within(fenetre).findByText('La liste n’a pas pu être lue')).toBeInTheDocument()
     expect(within(fenetre).queryByText('Rien en attente')).toBeNull()
     fireEvent.click(within(fenetre).getByRole('button', { name: 'Réessayer' }))
-    expect(await within(fenetre).findByText('2 agents')).toBeInTheDocument()
+    expect(await within(fenetre).findByText('2 agents doivent à la boutique')).toBeInTheDocument()
     expect(lireEnAttenteBoutique).toHaveBeenCalledTimes(2)
   })
 
@@ -139,7 +154,7 @@ describe('TC-559 — la fenêtre du crédit', () => {
     const deuxieme = render(<PatronBoutiques />)
     fenetre = await ouvrir('Voir le crédit de BOUTIQUE 1')
     expect(await within(fenetre).findByText('Hors connexion : liste gardée sur cet appareil.')).toBeInTheDocument()
-    expect(within(fenetre).getByText('2 agents')).toBeInTheDocument()
+    expect(within(fenetre).getByText('2 agents doivent à la boutique')).toBeInTheDocument()
     deuxieme.unmount()
 
     lireEnAttenteBoutique.mockResolvedValueOnce(lu([], false))
@@ -178,10 +193,10 @@ describe('TC-559 — la fenêtre du crédit', () => {
     fireEvent.click(within(fenetre).getByRole('button', { name: 'Fermer' }))
 
     fenetre = await ouvrir('Voir les retraits non payés de BOUTIQUE 1')
-    expect(await within(fenetre).findByText('1 agent')).toBeInTheDocument()
+    expect(await within(fenetre).findByText('La boutique doit payer 1 agent')).toBeInTheDocument()
     repondre(lu([op('z', 'Retrait', 999000, 'kz', 'Tard', 'VENU', '4599', HEURE)]))
     await new Promise((r) => setTimeout(r, 0))
-    expect(within(fenetre).getByText('1 agent')).toBeInTheDocument()
+    expect(within(fenetre).getByText('La boutique doit payer 1 agent')).toBeInTheDocument()
     expect(within(fenetre).queryByText(/VENU/)).toBeNull()
   })
 
@@ -190,13 +205,13 @@ describe('TC-559 — la fenêtre du crédit', () => {
   it('[TC-559-13] rouvrir la même fenêtre relit : « Lecture en cours… », jamais l’ancienne liste', async () => {
     render(<PatronBoutiques />)
     let fenetre = await ouvrir('Voir le crédit de BOUTIQUE 1')
-    await within(fenetre).findByText('2 agents')
+    await within(fenetre).findByText('2 agents doivent à la boutique')
     fireEvent.click(within(fenetre).getByRole('button', { name: 'Fermer' }))
 
     lireEnAttenteBoutique.mockReturnValueOnce(new Promise(() => {}))
     fenetre = await ouvrir('Voir le crédit de BOUTIQUE 1')
     expect(within(fenetre).getByText('Lecture en cours…')).toBeInTheDocument()
-    expect(within(fenetre).queryByText('2 agents')).toBeNull()
+    expect(within(fenetre).queryByText('2 agents doivent à la boutique')).toBeNull()
   })
 
   // Relecture finale, M-2 regradé : l'appareil ne garde souvent que la journée
@@ -214,7 +229,7 @@ describe('TC-559 — la fenêtre du crédit', () => {
     render(<PatronBoutiques />)
     await screen.findByTestId('boutique-s1')
     const fenetre = await ouvrir('Voir le crédit de BOUTIQUE 1')
-    expect(await within(fenetre).findByText('2 agents')).toBeInTheDocument()
+    expect(await within(fenetre).findByText('2 agents doivent à la boutique')).toBeInTheDocument()
   })
 })
 

@@ -58,6 +58,8 @@ const CIBLES_FOCUSABLES = [
  * qu'un téléphone ouvre sous le pouce (le crédit d'une boutique, côté patron).
  * `fermerEnClair` écrit « Fermer » au lieu de la croix : un patron âgé cherche
  * un mot, pas un pictogramme. Même variante que `cote`, mêmes garanties.
+ * `icone` pose une tuile devant le titre (la flèche du crédit, chantier 6) ;
+ * sans elle, l'en-tête est celui d'avant.
  */
 /**
  * Les fenêtres ouvertes, la plus récente en dernier.
@@ -71,7 +73,7 @@ const pile = []
 // l'élément d'origine de celle du dessus a disparu.
 const panneauxOuverts = new Map()
 
-function Dialog({ open, onClose, title, description, children, footer, testId, largeur = 'max-w-md', spacious = false, cote = false, bas = false, fermerEnClair = false }) {
+function Dialog({ open, onClose, title, description, children, footer, testId, largeur = 'max-w-md', spacious = false, cote = false, bas = false, fermerEnClair = false, icone = null }) {
   const panneau = useRef(null)
   const corps = useRef(null)
   const focusPrecedent = useRef(null)
@@ -195,6 +197,13 @@ function Dialog({ open, onClose, title, description, children, footer, testId, l
 
   if (!open) return null
 
+  const titre = (
+    <div className="min-w-0">
+      <h2 id={titleId} className={`${bas ? 'text-xl font-extrabold text-brand-500' : `${spacious ? 'text-2xl' : 'text-base'} font-semibold text-ink`}`}>{title}</h2>
+      {description && <p id={descriptionId} className={`mt-0.5 ${spacious ? 'text-base' : 'text-sm'} text-ink-muted`}>{description}</p>}
+    </div>
+  )
+
   /**
    * LE DIALOGUE SORT DE L'ARBRE OU IL EST ÉCRIT.
    *
@@ -230,10 +239,7 @@ function Dialog({ open, onClose, title, description, children, footer, testId, l
             : `max-h-full w-full ${largeur} overflow-y-auto rounded-xl border border-line bg-surface shadow-xl focus:outline-none`}
       >
         <div className={`flex items-start justify-between gap-4 ${bas ? 'px-4 pt-4 pb-2' : `border-b border-line ${spacious ? 'px-7 py-5' : 'px-5 py-4'}`}`}>
-          <div className="min-w-0">
-            <h2 id={titleId} className={`${bas ? 'text-xl font-extrabold text-brand-500' : `${spacious ? 'text-2xl' : 'text-base'} font-semibold text-ink`}`}>{title}</h2>
-            {description && <p id={descriptionId} className={`mt-0.5 ${spacious ? 'text-base' : 'text-sm'} text-ink-muted`}>{description}</p>}
-          </div>
+          {icone ? <div className="flex min-w-0 items-center gap-3">{icone}{titre}</div> : titre}
           <button
             type="button"
             onClick={onClose}

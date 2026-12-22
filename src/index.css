@@ -65,6 +65,8 @@
   /* Retrait : l'agent repart avec des espèces, la liquidité sort. */
   --color-outflow:      #8a3324;
   --color-outflow-soft: #fbecea;
+  /* La fin du dégradé de la fenêtre « Retraits non payés » (chantier 6). */
+  --color-outflow-deep: #5a1f15;
   /* Remboursement au siège : ni entrée ni sortie d'un client, l'argent de
      l'agent transite vers le siège. Bleu ciel, choisi par l'utilisateur ; le
      plus clair qui tienne AA sur sa propre teinte douce (4,64:1). */
