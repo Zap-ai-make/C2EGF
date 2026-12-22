@@ -159,18 +159,29 @@ describe('TC-257 — une requête, un index', () => {
         { fieldPath: 'clientId', order: 'ASCENDING' },
         { fieldPath: 'updatedAt', order: 'ASCENDING' },
       ]),
+      // Les totaux du réseau (chiffreAffairesService.js) : depuis le chantier 6
+      // (spec 2026-12-22), chaque index porte AUSSI `montant`, le champ sommé —
+      // sans lui, Firestore refuse `sum()` en production (TC-562). Ils
+      // remplacent les trois d'avant, qui n'avaient pas `montant`.
+      JSON.stringify([
+        { fieldPath: 'createdAt', order: 'ASCENDING' },
+        { fieldPath: 'montant', order: 'ASCENDING' },
+      ]),
       JSON.stringify([
         { fieldPath: 'statut', order: 'ASCENDING' },
         { fieldPath: 'createdAt', order: 'ASCENDING' },
+        { fieldPath: 'montant', order: 'ASCENDING' },
       ]),
       JSON.stringify([
         { fieldPath: 'type', order: 'ASCENDING' },
         { fieldPath: 'createdAt', order: 'ASCENDING' },
+        { fieldPath: 'montant', order: 'ASCENDING' },
       ]),
       JSON.stringify([
         { fieldPath: 'type', order: 'ASCENDING' },
         { fieldPath: 'statut', order: 'ASCENDING' },
         { fieldPath: 'createdAt', order: 'ASCENDING' },
+        { fieldPath: 'montant', order: 'ASCENDING' },
       ]),
       // Le rythme du client : les lignes supprimées et annulées de la période,
       // retirées du compte (listClientHistory.js, `lireStatistiques`) — TC-535-04.

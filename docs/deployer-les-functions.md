@@ -1037,6 +1037,53 @@ passages monte de 1. Annuler la ligne, « Actualiser » : il redescend.
 
 Coût : docs/rester-dans-le-quota-gratuit.md §A9.
 
+## 28. Les index des sommes : le chiffre d'affaires du réseau et la carte d'une boutique
+
+Spec : `docs/superpowers/specs/2026-12-22-boutiques-actives-et-credit-lisible-design.md` §4.
+
+**Ce que ça règle :**
+- le tableau de bord du patron disait « Chiffre indisponible » en permanence ;
+- la carte « Paiement des retraits et banque » d'une boutique pouvait dire
+  « Indisponible ».
+
+**La cause :** Firestore calcule une somme (`sum()`) dans un index. Il faut donc
+un index qui porte les champs filtrés ET le champ sommé. Les nôtres n'avaient pas
+le champ sommé. L'émulateur des tests n'applique aucun index : seule la
+production échouait.
+
+Aucune function, aucune règle. **Le front en ligne n'a pas besoin d'être
+redéployé pour le chiffre d'affaires** : il remarche dès que les index sont
+« Activés ».
+
+**Dans cet ordre :**
+
+1. **Les index** — onze de plus. Six anciens sont remplacés par leur version avec
+   `montant` :
+   ```powershell
+   npx firebase deploy --only firestore:indexes --project production
+   ```
+   La commande va proposer de SUPPRIMER des index. **Répondre oui seulement si la
+   liste est exactement ces six-là**, sur `history` ET `drafts` (portée groupe de
+   collections) :
+   - `statut` + `createdAt` ;
+   - `type` + `createdAt` ;
+   - `type` + `statut` + `createdAt`.
+
+   S'il y en a un autre dans la liste, répondre non : rien ne casse, les anciens
+   restent simplement en place.
+2. **Attendre qu'ils soient « Activés »** (console Firebase › Firestore › Index),
+   quelques minutes.
+3. **Essai :**
+   - ouvrir le tableau de bord du patron : le chiffre d'affaires, les dépôts et
+     les retraits s'affichent ;
+   - ouvrir une boutique : la carte « Paiement des retraits et banque » se
+     remplit.
+
+**Si « Chiffre indisponible » reste** une fois les index activés, ouvrir le site
+sur un ordinateur, en patron. Dans la console du navigateur (F12), la ligne
+`[totauxReseau] agrégat indisponible` donne l'erreur exacte. Un index manquant y
+donne même le lien qui le crée.
+
 ---
 
 ## Ce qu'il n'y a PAS à déployer

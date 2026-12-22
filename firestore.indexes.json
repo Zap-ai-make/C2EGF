@@ -332,8 +332,17 @@
       "collectionGroup": "history",
       "queryScope": "COLLECTION_GROUP",
       "fields": [
+        { "fieldPath": "createdAt", "order": "ASCENDING" },
+        { "fieldPath": "montant", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "history",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
         { "fieldPath": "statut", "order": "ASCENDING" },
-        { "fieldPath": "createdAt", "order": "ASCENDING" }
+        { "fieldPath": "createdAt", "order": "ASCENDING" },
+        { "fieldPath": "montant", "order": "ASCENDING" }
       ]
     },
     {
@@ -341,7 +350,8 @@
       "queryScope": "COLLECTION_GROUP",
       "fields": [
         { "fieldPath": "type", "order": "ASCENDING" },
-        { "fieldPath": "createdAt", "order": "ASCENDING" }
+        { "fieldPath": "createdAt", "order": "ASCENDING" },
+        { "fieldPath": "montant", "order": "ASCENDING" }
       ]
     },
     {
@@ -350,7 +360,16 @@
       "fields": [
         { "fieldPath": "type", "order": "ASCENDING" },
         { "fieldPath": "statut", "order": "ASCENDING" },
-        { "fieldPath": "createdAt", "order": "ASCENDING" }
+        { "fieldPath": "createdAt", "order": "ASCENDING" },
+        { "fieldPath": "montant", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "drafts",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        { "fieldPath": "createdAt", "order": "ASCENDING" },
+        { "fieldPath": "montant", "order": "ASCENDING" }
       ]
     },
     {
@@ -358,7 +377,8 @@
       "queryScope": "COLLECTION_GROUP",
       "fields": [
         { "fieldPath": "statut", "order": "ASCENDING" },
-        { "fieldPath": "createdAt", "order": "ASCENDING" }
+        { "fieldPath": "createdAt", "order": "ASCENDING" },
+        { "fieldPath": "montant", "order": "ASCENDING" }
       ]
     },
     {
@@ -366,7 +386,8 @@
       "queryScope": "COLLECTION_GROUP",
       "fields": [
         { "fieldPath": "type", "order": "ASCENDING" },
-        { "fieldPath": "createdAt", "order": "ASCENDING" }
+        { "fieldPath": "createdAt", "order": "ASCENDING" },
+        { "fieldPath": "montant", "order": "ASCENDING" }
       ]
     },
     {
@@ -375,7 +396,33 @@
       "fields": [
         { "fieldPath": "type", "order": "ASCENDING" },
         { "fieldPath": "statut", "order": "ASCENDING" },
-        { "fieldPath": "createdAt", "order": "ASCENDING" }
+        { "fieldPath": "createdAt", "order": "ASCENDING" },
+        { "fieldPath": "montant", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "history",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "statsMesure.type", "order": "ASCENDING" },
+        { "fieldPath": "statsMesure.jour", "order": "ASCENDING" },
+        { "fieldPath": "statsMesure.ms", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "history",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "passageBanque.jour", "order": "ASCENDING" },
+        { "fieldPath": "passageBanque.depot", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "drafts",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "passageBanque.jour", "order": "ASCENDING" },
+        { "fieldPath": "passageBanque.depot", "order": "ASCENDING" }
       ]
     }
   ],

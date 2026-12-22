@@ -103,17 +103,23 @@ describe('TC-272 — les trois index existent réellement (ronde de correction 1
     && i.queryScope === 'COLLECTION_GROUP'
     && JSON.stringify(i.fields) === JSON.stringify(fields))
 
-  it('[TC-272-10] l’index {statut, createdAt} existe (sert les soustractions Annulée/Supprimée)', () => {
+  // ⚠ DEPUIS LE CHANTIER 6 (spec 2026-12-22), CHAQUE INDEX PORTE AUSSI
+  //   `montant` : Firestore calcule `sum()` dans l'index, et le refusait en
+  //   production sans lui — « Chiffre indisponible » pour toujours, le scénario
+  //   même que ce bloc voulait empêcher. TC-562 vérifie toutes les formes.
+  it('[TC-272-10] l’index {statut, createdAt, montant} existe (sert les soustractions Annulée/Supprimée)', () => {
     expect(composite([
       { fieldPath: 'statut', order: 'ASCENDING' },
       { fieldPath: 'createdAt', order: 'ASCENDING' },
+      { fieldPath: 'montant', order: 'ASCENDING' },
     ])).toBe(true)
   })
 
-  it('[TC-272-11] l’index {type, createdAt} existe (sert les soustractions Ravitaillement/Retour/Clôture)', () => {
+  it('[TC-272-11] l’index {type, createdAt, montant} existe (sert les soustractions Ravitaillement/Retour/Clôture)', () => {
     expect(composite([
       { fieldPath: 'type', order: 'ASCENDING' },
       { fieldPath: 'createdAt', order: 'ASCENDING' },
+      { fieldPath: 'montant', order: 'ASCENDING' },
     ])).toBe(true)
   })
 
@@ -126,11 +132,12 @@ describe('TC-272 — les trois index existent réellement (ronde de correction 1
    *   production et `chiffreAffaires` rend `{ total: null, incomplet: false }`
    *   à chaque ouverture.
    */
-  it('[TC-272-11b] l’index {type, statut, createdAt} existe (sert les six intersections)', () => {
+  it('[TC-272-11b] l’index {type, statut, createdAt, montant} existe (sert les six intersections)', () => {
     expect(composite([
       { fieldPath: 'type', order: 'ASCENDING' },
       { fieldPath: 'statut', order: 'ASCENDING' },
       { fieldPath: 'createdAt', order: 'ASCENDING' },
+      { fieldPath: 'montant', order: 'ASCENDING' },
     ])).toBe(true)
   })
 })
