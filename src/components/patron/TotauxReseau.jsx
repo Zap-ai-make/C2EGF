@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { totauxReseau } from '../../services/chiffreAffairesService.js'
+import { listNetworkCaisses } from '../../services/dealerService.js'
+import { aTravaille } from '../../utils/activiteBoutiques.js'
 import { usePeriodeReseau } from '../../hooks/usePeriodeReseau.js'
 import { formatFrancs, pluriel } from '../tableauDeBord/format.js'
 
@@ -21,6 +23,11 @@ import { formatFrancs, pluriel } from '../tableauDeBord/format.js'
  *   ferait lire au patron que son réseau n'a pas travaillé.
  * ⚠ TOUJOURS AUJOURD'HUI, MÊME APRÈS MINUIT : `usePeriodeReseau` passe au jour
  *   suivant quand l'écran reste ouvert.
+ * ⚠ « 80/87 BOUTIQUES » (spec 2026-12-22-boutiques-actives §3) : celles qui ont
+ *   bougé ces dernières 24 h, lues sur leurs soldes (≈ 90 lectures). Le chiffre
+ *   d'affaires n'en dépend pas : une boutique qui a travaillé aujourd'hui a
+ *   forcément bougé, et une inactive y compte déjà 0. Sans ce compte, la carte
+ *   dit « tout le réseau », comme avant.
  */
 const enLigne = () => typeof navigator === 'undefined' || navigator.onLine !== false
 
@@ -46,6 +53,8 @@ function TotauxReseau() {
   const [totaux, setTotaux] = useState(null)
   const [horsLigne, setHorsLigne] = useState(() => !enLigne())
   const [essai, setEssai] = useState(0)
+  // undefined = en lecture, null = illisible, sinon { comptees, total }.
+  const [boutiques, setBoutiques] = useState(undefined)
 
   useEffect(() => {
     const suivre = () => setHorsLigne(!enLigne())
@@ -66,6 +75,20 @@ function TotauxReseau() {
       .catch(() => { if (vivant) setTotaux({ ca: null, depots: null, retraits: null, incomplet: false }) })
     return () => { vivant = false }
   }, [periode, horsLigne, essai])
+
+  useEffect(() => {
+    if (horsLigne) return undefined
+    let vivant = true
+    setBoutiques(undefined)
+    listNetworkCaisses()
+      .then(({ caisses }) => {
+        if (!vivant) return
+        const maintenant = Date.now()
+        setBoutiques({ comptees: caisses.filter((c) => aTravaille(c, maintenant)).length, total: caisses.length })
+      })
+      .catch(() => { if (vivant) setBoutiques(null) })
+    return () => { vivant = false }
+  }, [horsLigne])
 
   let corps
   if (horsLigne) {
@@ -107,9 +130,21 @@ function TotauxReseau() {
 
   return (
     <section aria-label="Totaux du réseau" className="rounded-xl border border-line bg-surface p-4">
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex items-center justify-between gap-2">
         <h3 className="text-xl font-extrabold text-brand-500">Aujourd'hui</h3>
-        <p className="text-sm text-ink-muted">tout le réseau</p>
+        {horsLigne || boutiques === null ? (
+          <p className="text-sm text-ink-muted">tout le réseau</p>
+        ) : (
+          <span data-testid="totaux-comptees" className="inline-flex flex-none items-baseline gap-1 rounded-full bg-success-soft px-3 py-1 text-base font-extrabold tabular-nums text-success">
+            {boutiques ? `${boutiques.comptees}/${boutiques.total}` : '…'}
+            {boutiques && (
+              <>
+                {' '}
+                <span className="text-[13px] font-bold">{boutiques.total > 1 ? 'boutiques' : 'boutique'}</span>
+              </>
+            )}
+          </span>
+        )}
       </div>
       {corps}
     </section>

@@ -17,10 +17,13 @@ vi.mock('../../src/services/boutiquesActives.js', () => ({ lireBoutiquesActives:
 // La carte paiement et banque d'une boutique (TC-560) lit ses chiffres à part :
 // ici, ils restent en lecture.
 vi.mock('../../src/services/tableauReseauService.js', () => ({ chiffresBoutique: vi.fn(() => new Promise(() => {})) }))
+// Les caisses donnent la pastille « 2/3 boutiques » (chantier 6, spec 2026-12-22).
+vi.mock('../../src/services/dealerService.js', () => ({ listNetworkCaisses: vi.fn() }))
 
 import { totauxReseau } from '../../src/services/chiffreAffairesService.js'
 import { lireJourneeBoutique } from '../../src/services/journeeBoutiqueService.js'
 import { lireBoutiquesActives } from '../../src/services/boutiquesActives.js'
+import { listNetworkCaisses } from '../../src/services/dealerService.js'
 import { businessDateKey } from '../../src/utils/businessDate.js'
 import PatronTableauDeBord from '../../src/pages/admin/PatronTableauDeBord.jsx'
 import PatronJourneeBoutique from '../../src/pages/admin/PatronJourneeBoutique.jsx'
@@ -54,7 +57,19 @@ const BOUTIQUES = [
   { id: 'koupela', data: () => ({ name: 'C2EGF KOUPELA' }) },
 ]
 
+const HEURE = 3_600_000
+const CAISSES = {
+  caisses: [
+    { storeId: 'ouaga', derniereActivite: new Date(Date.now() - HEURE) },
+    { storeId: 'koupela', derniereActivite: new Date(Date.now() - 2 * HEURE) },
+    { storeId: 'kaya', derniereActivite: new Date(Date.now() - 72 * HEURE) },
+  ],
+  total: 3,
+}
+const espaces = (t) => t.replace(/\s+/g, ' ').trim()
+
 beforeEach(() => {
+  listNetworkCaisses.mockResolvedValue(CAISSES)
   localStorage.clear()
   lireBoutiquesActives.mockResolvedValue(BOUTIQUES)
   totauxReseau.mockResolvedValue(TOTAUX)
@@ -65,12 +80,11 @@ afterEach(() => vi.restoreAllMocks())
 describe('TC-486 — les totaux du réseau', () => {
   // Chantier 5 (spec 2026-12-21-credit-et-tableau-patron §2) : une carte épurée,
   // toujours aujourd'hui, le nombre de dépôts et de retraits sous leur montant.
-  it('[TG-01] aujourd’hui, tout le réseau : chiffre d’affaires, dépôts et retraits, avec leur nombre', async () => {
+  it('[TG-01] aujourd’hui : chiffre d’affaires, dépôts et retraits, avec leur nombre', async () => {
     afficher('/admin/tableau-de-bord')
     expect(await screen.findByText(feuille('48 260 000 F'))).toBeInTheDocument()
     const carte = screen.getByRole('region', { name: 'Totaux du réseau' })
     expect(within(carte).getByRole('heading', { name: "Aujourd'hui" })).toBeInTheDocument()
-    expect(within(carte).getByText('tout le réseau')).toBeInTheDocument()
     expect(within(carte).getByText("Chiffre d'affaires")).toBeInTheDocument()
     expect(within(carte).getByText(feuille('28 010 000 F'))).toBeInTheDocument()
     expect(within(carte).getByText('612 dépôts')).toBeInTheDocument()
@@ -117,6 +131,30 @@ describe('TC-486 — les totaux du réseau', () => {
     afficher('/admin/tableau-de-bord')
     expect(await screen.findByText('Hors connexion : les totaux reviendront avec le réseau.')).toBeInTheDocument()
     expect(totauxReseau).not.toHaveBeenCalled()
+    expect(listNetworkCaisses).not.toHaveBeenCalled()
+    expect(screen.getByText('tout le réseau')).toBeInTheDocument()
+  })
+
+  // Chantier 6 (spec 2026-12-22-boutiques-actives §3) : combien de boutiques ont
+  // travaillé ces dernières 24 h, à la place de « tout le réseau ».
+  it('[TG-12] « 2/3 boutiques » : celles qui ont bougé ces dernières 24 h', async () => {
+    listNetworkCaisses.mockReturnValueOnce(new Promise(() => {}))
+    const { unmount } = afficher('/admin/tableau-de-bord')
+    expect(espaces((await screen.findByTestId('totaux-comptees')).textContent)).toBe('…')
+    unmount()
+
+    afficher('/admin/tableau-de-bord')
+    const carte = screen.getByRole('region', { name: 'Totaux du réseau' })
+    await waitFor(() => expect(espaces(within(carte).getByTestId('totaux-comptees').textContent)).toBe('2/3 boutiques'))
+    expect(within(carte).queryByText('tout le réseau')).toBeNull()
+  })
+
+  it('[TG-13] les caisses illisibles : « tout le réseau », et le chiffre d’affaires reste', async () => {
+    listNetworkCaisses.mockRejectedValue(new Error('panne'))
+    afficher('/admin/tableau-de-bord')
+    expect(await screen.findByText(feuille('48 260 000 F'))).toBeInTheDocument()
+    expect(await screen.findByText('tout le réseau')).toBeInTheDocument()
+    expect(screen.queryByTestId('totaux-comptees')).toBeNull()
   })
 
   it('[TG-05] chercher une boutique, puis l’ouvrir', async () => {
