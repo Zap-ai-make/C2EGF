@@ -68,6 +68,18 @@ function numerosDe(i) {
   }
 }
 
+/**
+ * Le dernier mouvement de chaque boutique (spec 2026-12-22-boutiques-actives) :
+ * presque toutes ont travaillé il y a moins d'une heure ; une sur onze n'a rien
+ * fait depuis trois jours, et la onzième n'a jamais bougé — pour voir
+ * « 75/84 boutiques » et la rubrique « Sans mouvement depuis 24 h ».
+ */
+function activiteDe(i) {
+  if (i === 10) return null
+  if (i % 11 === 5) return new Date(Date.now() - 3 * 24 * 3_600_000 - 3_600_000)
+  return new Date(Date.now() - 40 * 60_000)
+}
+
 const boutiques = Array.from({ length: 84 }, (_, i) => {
   const base = LOCALITES[i % LOCALITES.length]
   const nom = i < LOCALITES.length ? base : `${base} ${Math.floor(i / LOCALITES.length) + 1}`
@@ -127,6 +139,7 @@ export async function listNetworkCaisses() {
     stock: muet && MUETTES.has(i) ? null : b.stock,
     liquidite: muet && MUETTES.has(i) ? null : b.liquidite,
     numeros: numerosDe(i),
+    derniereActivite: activiteDe(i),
   }))
 
   return {
@@ -194,10 +207,12 @@ export const subscribeDealerRequests = ({ onUpdate }) => {
 const dehorsVariante =
   new URLSearchParams(globalThis.location?.search ?? '').get('dehors') ?? 'garni'
 
-export async function listArgentDehors({ boutiques = [] } = {}) {
+export async function listArgentDehors({ boutiques: fournies = [] } = {}) {
   if (dehorsVariante === 'erreur') throw new Error('Accès refusé. Vérifiez vos permissions.')
 
-  const source = boutiques.length ? boutiques : []
+  // Le vrai service envoie lui-même les boutiques actives : appelée sans liste
+  // (l'onglet Boutiques du patron), la doublure prend celles du banc.
+  const source = fournies.length ? fournies : boutiques.map((b) => ({ storeId: b.id, name: b.name }))
   const parBoutique = []
   let depots = 0
   let retraits = 0

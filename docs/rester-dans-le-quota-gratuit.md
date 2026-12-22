@@ -540,6 +540,19 @@ Boutiques lit les opérations non terminées de cette boutique seule
 plus, à chaque ouverture de la fenêtre. Rien n'est lu à l'ouverture de l'onglet.
 Aucun index, aucune règle, aucune écriture.
 
+### A11. Les boutiques qui ont travaillé ces dernières 24 h (2026-12-22)
+
+Spec : `docs/superpowers/specs/2026-12-22-boutiques-actives-et-credit-lisible-design.md`.
+
+- **Onglet Boutiques : rien de plus.** La date du dernier mouvement
+  (`networkBalances/current.updatedAt`) est dans le document de soldes que
+  `listNetworkCaisses` lit déjà.
+- **Tableau de bord : ≈ 90 lectures à l'ouverture**, pour la pastille
+  « 80/87 boutiques ». Elle relit les documents de soldes, autant que l'onglet
+  Boutiques. Rien hors connexion.
+- **Les index des sommes** (guide §28) ne changent pas le nombre de lectures :
+  une agrégation reste facturée une lecture par tranche de 1 000 entrées d'index.
+
 ### Ce que ça donne
 
 | Ouverture d'une session boutique | Lectures |
