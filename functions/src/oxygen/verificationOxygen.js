@@ -1,0 +1,144 @@
+/**
+ * verificationOxygen.js — la forme de ce qu'Oxygen envoie pour « Vérifier mon
+ * compte », avant toute lecture en base.
+ *
+ * Contrat : C:\dev\oxygen\docs\contrats\liaison-agent.md, version 8, §11.2
+ * (`deposerLecture`) et §11.4 (`poserPositions`) ; contrat des demandes,
+ * version 14, §15.2 (le badge d'un gérant).
+ *
+ * Chaque fonction rend `{ ok: true, … }` ou `{ ok: false, message }`, comme
+ * `positionSaisie` : le point d'entrée transforme le refus en 400, une forme
+ * fausse étant une panne de l'appelant, pas un refus métier.
+ *
+ * PUR : aucun Firebase.
+ */
+
+import { positionSaisie } from '../boutiques/position.js'
+import { FORMAT_CODE_SIM } from './simsOxygen.js'
+
+const CLES_LECTURE = Object.freeze(['nom', 'prenoms', 'numero', 'naissance', 'expiration', 'controlesJustes', 'lignePleine', 'luLe'])
+const CLES_DECLARE = Object.freeze(['quartier', 'numeroPersonnel', 'whatsapp'])
+const CLES_POSITION = Object.freeze(['lat', 'lng', 'precisionM', 'accordLe'])
+
+/** Majuscules sans accents et espaces : la ligne 3 de la bande, `<` devenus des espaces. */
+const FORMAT_NOM = /^[A-Z ]{1,80}$/
+const FORMAT_PRENOMS = /^[A-Z ]{0,80}$/
+/** Le numéro du document lu sur la bande, protégé par son chiffre de contrôle. */
+const FORMAT_NUMERO = /^[A-Z0-9]{5,20}$/
+/** Des chiffres, `+` permis en tête, 8 à 15 caractères en tout. */
+const FORMAT_TELEPHONE = /^(?=.{8,15}$)\+?[0-9]+$/
+const QUARTIER_MAX = 60
+const POSITIONS_MAX = 10
+const PRECISION_MAX = 10_000
+const STATUTS = Object.freeze(['verifie', 'nonVerifie'])
+
+const refus = (message) => ({ ok: false, message })
+
+const estObjetSimple = (valeur) => valeur !== null && typeof valeur === 'object' && !Array.isArray(valeur)
+
+/** Les clés de l'objet sont-elles toutes permises ? */
+const clesPermises = (objet, permises) => Object.keys(objet).every((cle) => permises.includes(cle))
+
+const estInstant = (valeur) => Number.isSafeInteger(valeur) && valeur > 0
+
+/** `AAAA-MM-JJ`, et une date qui existe : ni 30 février, ni 13e mois. */
+function estDate(valeur) {
+  if (typeof valeur !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(valeur)) return false
+  const [a, m, j] = valeur.split('-').map(Number)
+  const date = new Date(Date.UTC(a, m - 1, j))
+  return date.getUTCFullYear() === a && date.getUTCMonth() === m - 1 && date.getUTCDate() === j
+}
+
+const estTelephone = (valeur) => typeof valeur === 'string' && FORMAT_TELEPHONE.test(valeur)
+
+/**
+ * La lecture de la CNIB du patron et ce qu'il déclare (§11.2). Rendues telles
+ * qu'arrivées : `declare` absent vaut `{}`.
+ */
+export function lectureRecue(corps) {
+  const { lecture, declare = {} } = corps ?? {}
+  if (!estObjetSimple(lecture) || !clesPermises(lecture, CLES_LECTURE)) return refus('Lecture invalide.')
+  const { nom, prenoms, numero, naissance, expiration, controlesJustes, lignePleine, luLe } = lecture
+  if (typeof nom !== 'string' || !FORMAT_NOM.test(nom)) return refus('Nom invalide.')
+  if (typeof prenoms !== 'string' || !FORMAT_PRENOMS.test(prenoms)) return refus('Prénoms invalides.')
+  if (typeof numero !== 'string' || !FORMAT_NUMERO.test(numero)) return refus('Numéro invalide.')
+  if (naissance !== undefined && !estDate(naissance)) return refus('Date de naissance invalide.')
+  if (!estDate(expiration)) return refus('Date d’expiration invalide.')
+  if (typeof controlesJustes !== 'boolean' || typeof lignePleine !== 'boolean') return refus('Lecture invalide.')
+  if (!estInstant(luLe)) return refus('Heure de lecture invalide.')
+
+  if (!estObjetSimple(declare) || !clesPermises(declare, CLES_DECLARE)) return refus('Déclaration invalide.')
+  const { quartier, numeroPersonnel, whatsapp } = declare
+  if (quartier !== undefined && (typeof quartier !== 'string' || !quartier.trim() || quartier.length > QUARTIER_MAX)) {
+    return refus('Quartier invalide.')
+  }
+  if (numeroPersonnel !== undefined && !estTelephone(numeroPersonnel)) return refus('Numéro personnel invalide.')
+  if (whatsapp !== undefined && !estTelephone(whatsapp)) return refus('WhatsApp invalide.')
+
+  return { ok: true, lecture, declare }
+}
+
+/**
+ * Une position de point de vente : `null`, ou ses coordonnées arrondies à six
+ * décimales (les bornes et le refus de (0, 0) sont ceux des boutiques).
+ */
+function positionRecue(position) {
+  if (position === null) return { ok: true, position: null }
+  if (!estObjetSimple(position) || !clesPermises(position, CLES_POSITION)) return refus('Position invalide.')
+  const { lat, lng, precisionM, accordLe } = position
+  const bornee = positionSaisie({ lat, lng, source: 'appareil' })
+  if (!bornee.ok) return refus('Position invalide.')
+  if (precisionM !== undefined && !(Number.isInteger(precisionM) && precisionM >= 1 && precisionM <= PRECISION_MAX)) {
+    return refus('Précision invalide.')
+  }
+  if (!estInstant(accordLe)) return refus('Accord invalide.')
+  return {
+    ok: true,
+    position: { lat: bornee.position.lat, lng: bornee.position.lng, ...(precisionM !== undefined ? { precisionM } : {}), accordLe },
+  }
+}
+
+/**
+ * Les positions d'un envoi (§11.4) : 1 à 10 SIM, chacune une fois.
+ *
+ * ⚠ `envoyeLe` EST FIXÉ PAR OXYGEN À LA PREMIÈRE TENTATIVE : c'est lui, et non
+ *   l'ordre d'arrivée, qui empêche une retentative tardive d'écraser une
+ *   position plus récente.
+ */
+export function positionsRecues(corps) {
+  const { envoyeLe, positions } = corps ?? {}
+  if (!estInstant(envoyeLe)) return refus('Heure d’envoi invalide.')
+  if (!Array.isArray(positions) || positions.length < 1 || positions.length > POSITIONS_MAX) return refus('Positions invalides.')
+
+  const codes = new Set()
+  const rendues = []
+  for (const entree of positions) {
+    if (!estObjetSimple(entree) || !clesPermises(entree, ['code', 'position']) || !('position' in entree)) {
+      return refus('Positions invalides.')
+    }
+    if (typeof entree.code !== 'string' || !FORMAT_CODE_SIM.test(entree.code)) return refus('Code invalide.')
+    if (codes.has(entree.code)) return refus('Code en double.')
+    codes.add(entree.code)
+    const lue = positionRecue(entree.position)
+    if (!lue.ok) return lue
+    rendues.push({ code: entree.code, position: lue.position })
+  }
+  return { ok: true, envoyeLe, positions: rendues }
+}
+
+/**
+ * Le badge d'une gérante ou d'un gérant (contrat des demandes v14 §15.2) :
+ * tiré du scan seul, il n'a qu'une forme.
+ */
+export function verificationGerantRecue(valeur) {
+  if (!estObjetSimple(valeur) || !clesPermises(valeur, ['statut', 'base'])) return refus('Vérification invalide.')
+  if (!STATUTS.includes(valeur.statut) || valeur.base !== 'pieceSeule') return refus('Vérification invalide.')
+  return { ok: true, verification: { statut: valeur.statut, base: 'pieceSeule' } }
+}
+
+/** Deux positions de SIM identiques ? `null` vaut `null` ; rien gardé ne vaut pas `null`. */
+export function memePositionSim(a, b) {
+  if (a === null || b === null) return a === b
+  if (!estObjetSimple(a) || !estObjetSimple(b)) return false
+  return CLES_POSITION.every((cle) => a[cle] === b[cle])
+}
