@@ -74,7 +74,7 @@ qui passe entre Oxygen et le CRM.
 
 ---
 
-### Tâche 1 : le calcul du statut, en deux copies (TC-564)
+### Task 1: le calcul du statut, en deux copies (TC-564)
 
 **Files :**
 - Create : `src/utils/verificationCompte.js`
@@ -158,7 +158,7 @@ qui passe entre Oxygen et le CRM.
 - [ ] **Étape 5 : commit.**
   `feat(verification): le statut d'une fiche, en deux jumeaux (TC-564)`.
 
-### Tâche 2 : la forme de ce qu'Oxygen envoie (pur)
+### Task 2: la forme de ce qu'Oxygen envoie (pur)
 
 **Files :**
 - Create : `functions/src/oxygen/verificationOxygen.js`
@@ -218,7 +218,7 @@ qui passe entre Oxygen et le CRM.
 
 - [ ] **Étape 5 : commit.** `feat(oxygen): la forme d'une lecture et des positions (TC-565)`.
 
-### Tâche 3 : le répertoire des numéros, l'annuaire, le statut côté serveur (TC-570, TC-340)
+### Task 3: le répertoire des numéros, l'annuaire, le statut côté serveur (TC-570, TC-340)
 
 **Files :**
 - Create : `functions/src/clients/identitesClients.js`
@@ -276,7 +276,7 @@ qui passe entre Oxygen et le CRM.
 - [ ] **Étape 5 : commit.**
   `feat(verification): le répertoire des numéros d'identité, et oxygen dans l'annuaire (TC-570)`.
 
-### Tâche 4 : `deposerLecture` et `verification` dans `lireActivite` (TC-565, TC-567)
+### Task 4: `deposerLecture` et `verification` dans `lireActivite` (TC-565, TC-567)
 
 **Files :**
 - Modify : `functions/src/oxygen/pointEntreeOxygen.js` : l'action
@@ -321,7 +321,7 @@ qui passe entre Oxygen et le CRM.
 - [ ] **Étape 5 : commit.**
   `feat(oxygen): deposerLecture, et le statut dans lireActivite (liaison v8 §11.2, §11.5)`.
 
-### Tâche 5 : `poserPositions` (TC-566)
+### Task 5: `poserPositions` (TC-566)
 
 **Files :**
 - Modify : `functions/src/oxygen/pointEntreeOxygen.js` (l'action
@@ -358,7 +358,7 @@ qui passe entre Oxygen et le CRM.
 - [ ] **Étape 5 : commit.**
   `feat(oxygen): poserPositions, une position par SIM (liaison v8 §11.4)`.
 
-### Tâche 6 : le badge de qui demande (TC-568)
+### Task 6: le badge de qui demande (TC-568)
 
 **Files :**
 - Modify : `functions/src/oxygen/pointEntreeOxygen.js` (`validerDemandeur`,
@@ -401,7 +401,7 @@ qui passe entre Oxygen et le CRM.
 - [ ] **Étape 5 : commit.**
   `feat(oxygen): le badge de qui demande, figé (demandes v14 §15)`.
 
-### Tâche 7 : une SIM déplacée ou retirée perd sa position (TC-569)
+### Task 7: une SIM déplacée ou retirée perd sa position (TC-569)
 
 **Files :**
 - Modify : `functions/src/clients/commandeSim.js`
@@ -431,7 +431,7 @@ qui passe entre Oxygen et le CRM.
 - [ ] **Étape 5 : commit.**
   `feat(sims): une SIM qui change de fiche perd sa position (TC-569)`.
 
-### Tâche 8 : les règles Firestore (TC-571)
+### Task 8: les règles Firestore (TC-571)
 
 **Files :**
 - Modify : `firestore.rules` (`champsSimsServeur` vers la ligne 139, et les
@@ -462,7 +462,7 @@ qui passe entre Oxygen et le CRM.
 - [ ] **Étape 5 : commit.**
   `feat(regles): le bloc oxygen, écrit par le serveur seul (TC-571)`.
 
-### Tâche 9 : le badge dans la liste et le formulaire de transaction (TC-572)
+### Task 9: le badge dans la liste et le formulaire de transaction (TC-572)
 
 **Files :**
 - Create : `src/components/clients/BadgeVerification.jsx`
@@ -512,7 +512,7 @@ qui passe entre Oxygen et le CRM.
 - [ ] **Étape 5 : commit.**
   `feat(clients): le badge Vérifié dans la liste et la saisie (TC-572)`.
 
-### Tâche 10 : le bloc Oxygen dans la fiche et la position des SIM (TC-572)
+### Task 10: le bloc Oxygen dans la fiche et la position des SIM (TC-572)
 
 **Files :**
 - Create : `src/components/clients/BlocOxygen.jsx`
@@ -548,7 +548,7 @@ qui passe entre Oxygen et le CRM.
 
 - [ ] **Étape 5 : commit.** `feat(clients): le bloc Oxygen de la fiche (TC-572)`.
 
-### Tâche 11 : la pastille « Faite par » (TC-438, TC-572)
+### Task 11: la pastille « Faite par » (TC-438, TC-572)
 
 **Files :**
 - Modify : `src/utils/demandesAgent.js` (`ligneDeDemande` garde
@@ -570,7 +570,7 @@ qui passe entre Oxygen et le CRM.
 
 - [ ] **Étape 5 : commit.** `feat(caisse): la pastille de qui demande dit s'il est vérifié (TC-438)`.
 
-### Tâche 12 : le remplissage du répertoire et la réunion des fiches (TC-573, TC-476)
+### Task 12: le remplissage du répertoire et la réunion des fiches (TC-573, TC-476)
 
 **Files :**
 - Create : `scripts/lib/identitesClients.mjs`
@@ -600,7 +600,7 @@ qui passe entre Oxygen et le CRM.
 - [ ] **Étape 5 : commit.**
   `feat(scripts): remplir le répertoire des numéros ; la réunion épargne les fiches Oxygen (TC-573)`.
 
-### Tâche 13 : la mise en service et la vérification finale
+### Task 13: la mise en service et la vérification finale
 
 **Files :**
 - Modify : `docs/deployer-les-functions.md`, nouvelle section « 29. Vérifier

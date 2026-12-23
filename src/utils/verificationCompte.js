@@ -1,0 +1,119 @@
+/**
+ * verificationCompte.js — le statut « Vérifié / Non vérifié » d'une fiche.
+ *
+ * Contrat : C:\dev\oxygen\docs\contrats\liaison-agent.md, version 8, §11.3.
+ * Spec : docs/superpowers/specs/2026-12-23-verifier-mon-compte-design.md §6.2.
+ *
+ * Le CRM compare la DERNIÈRE lecture de CNIB déposée par Oxygen avec la fiche
+ * TELLE QU'ELLE EST au moment du calcul : une correction de la fiche peut faire
+ * monter le statut, une erreur le faire descendre. Rien n'est stocké : il se
+ * recalcule à chaque lecture.
+ *
+ * ⚠ « VÉRIFIÉ » N'EST JAMAIS APPROXIMATIF. Une plateforme de la police se
+ *   branchera sur ces données (lutte contre l'arnaque, BLCC) : un « non
+ *   vérifié » de trop est sans danger, un « vérifié » de trop ne l'est pas.
+ *   D'où l'égalité stricte des numéros, sans repli O/0 ni lettre manquante.
+ *
+ * ⚠ CE MODULE A UNE JUMELLE : `functions/src/clients/verificationCompte.js`. Les functions
+ *   sont un paquet à part et ne lisent pas `src/`. Le serveur rend ce statut à
+ *   Oxygen, l'écran le montre à la caisse : s'ils divergeaient, la caisse
+ *   montrerait un badge que le serveur ne rend pas. TC-564 les fait tourner
+ *   sur les mêmes cas.
+ *
+ * PUR : aucun React, aucun Firebase.
+ */
+
+import { cleNumeroIdentite } from './agentFields.js'
+import { simsDe } from './simsFiche.js'
+
+export { cleNumeroIdentite }
+
+/** Les raisons, dans l'ordre où elles s'évaluent : la première qui échoue est rendue. */
+export const RAISONS_VERIFICATION = Object.freeze([
+  'aucuneLecture', 'controleFaux', 'pieceExpiree', 'numeroSurAutreFiche',
+  'aucunNumeroSurFiche', 'numeroDifferent', 'nomDifferent', 'positionManquante',
+])
+
+/**
+ * Une valeur portée par trois fiches ou plus est du remplissage, pas une
+ * personne (même seuil que `agentFields.js`, relecture du plan 9, M-7).
+ */
+export const SEUIL_REMPLISSAGE_IDENTITE = 3
+
+const BASE = 'pieceEtFiche'
+
+const texte = (valeur) => String(valeur ?? '').trim()
+
+/** Les mots d'un nom : sans accents, en majuscules, ceux d'une lettre retirés. */
+export function motsDuNom(valeur) {
+  return texte(valeur)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z]+/g, ' ')
+    .split(' ')
+    .filter((mot) => mot.length > 1)
+}
+
+/**
+ * Le nom lu sur la bande concorde-t-il avec la fiche ?
+ *
+ * Tous les mots du nom (N) sont sur la fiche, et au moins un des prénoms (P),
+ * nom et prénom de la fiche confondus : l'inversion ne compte pas, les mots en
+ * trop sur la fiche non plus (une consigne écrite dans le nom, un prénom omis).
+ * Sans prénoms lus, N seul ; sans nom lu, jamais.
+ *
+ * ⚠ LIGNE PLEINE : la bande coupe à 30 caractères. Le DERNIER mot lu peut être
+ *   tronqué ; il compte alors s'il commence un mot de la fiche.
+ */
+export function nomConcorde({ nom, prenoms, lignePleine } = {}, fiche = {}) {
+  const n = motsDuNom(nom)
+  const p = motsDuNom(prenoms)
+  if (n.length === 0) return false
+  const f = new Set([...motsDuNom(fiche?.nom), ...motsDuNom(fiche?.prenom)])
+  const dernier = lignePleine === true ? (p.length ? p[p.length - 1] : n[n.length - 1]) : null
+  const present = (mot) => f.has(mot) || (mot === dernier && [...f].some((m) => m.startsWith(mot)))
+  return n.every(present) && (p.length === 0 || p.some(present))
+}
+
+/** Le jour d'un instant, en UTC — l'heure du Burkina Faso. */
+export const jourUTC = (ms) => new Date(ms).toISOString().slice(0, 10)
+
+const non = (raison) => ({ statut: 'nonVerifie', raison, base: BASE })
+
+/**
+ * Le statut d'une fiche.
+ *
+ * @param {object} p
+ * @param {object} p.fiche              la fiche, AVEC son `id`
+ * @param {string[]} p.porteursLu       les fiches qui portent le numéro lu
+ * @param {string[]|null} p.porteursFiche  celles qui portent le numéro de la
+ *   fiche, quand il diffère du numéro lu (le seuil de remplissage)
+ * @param {string} p.aujourdhui         `AAAA-MM-JJ`, en UTC
+ * @returns {{ statut: 'verifie'|'nonVerifie', raison?: string, base: 'pieceEtFiche' }}
+ */
+export function statutVerification({ fiche, porteursLu = [], porteursFiche = null, aujourdhui } = {}) {
+  const lecture = fiche?.oxygen?.lecture
+  if (!lecture || typeof lecture !== 'object') return non('aucuneLecture')
+  if (lecture.controlesJustes !== true) return non('controleFaux')
+  // Sans date d'expiration lisible, la pièce ne vaut pas : jamais « vérifié » à peu près.
+  if (typeof lecture.expiration !== 'string' || aujourdhui > lecture.expiration) return non('pieceExpiree')
+
+  const cleLue = cleNumeroIdentite(lecture.numero)
+  const lu = Array.isArray(porteursLu) ? porteursLu : []
+  const autres = lu.filter((id) => id !== fiche.id)
+  if (cleLue && lu.length < SEUIL_REMPLISSAGE_IDENTITE && autres.length > 0) return non('numeroSurAutreFiche')
+
+  const cleFiche = cleNumeroIdentite(fiche.numeroIdentite)
+  const porteurs = cleFiche === cleLue ? lu : (Array.isArray(porteursFiche) ? porteursFiche : [])
+  if (!cleFiche || porteurs.length >= SEUIL_REMPLISSAGE_IDENTITE) return non('aucunNumeroSurFiche')
+  if (cleFiche !== cleLue) return non('numeroDifferent')
+
+  if (!nomConcorde(lecture, fiche)) return non('nomDifferent')
+
+  // Les SIM ACTUELLES seulement : une SIM partie ne compte plus.
+  const positions = fiche.oxygen.positions ?? {}
+  if (simsDe(fiche).some((sim) => !positions[sim.id]?.position)) return non('positionManquante')
+
+  return { statut: 'verifie', base: BASE }
+}
