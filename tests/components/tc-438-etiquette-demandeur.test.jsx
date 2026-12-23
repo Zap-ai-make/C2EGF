@@ -75,3 +75,39 @@ describe('TC-438 — l\'étiquette du demandeur', () => {
     expect(within(screen.getByTestId('bandeau-r1')).getByText('Awa Ouédraogo · Gérante')).toBeInTheDocument()
   })
 })
+
+describe('TC-438 — le badge de qui demande (vérifier mon compte, demandes v14 §15)', () => {
+  const VERIFIE = { statut: 'verifie', base: 'pieceEtFiche' }
+  const PATRON = { compte: 'ox-p', personne: 'p-0', nom: 'Issa Ouedraogo', titre: 'Patron' }
+
+  it('[TC-438-20] la ligne garde le badge bien formé, et lui seul', () => {
+    expect(ligneDeDemande('d1', donnees({ demandeur: { ...PATRON, verification: VERIFIE } })).demandeur)
+      .toEqual({ nom: 'Issa Ouedraogo', titre: 'Patron', verification: VERIFIE })
+    expect(ligneDeDemande('d1', donnees({ demandeur: { ...PATRON, verification: { statut: 'oui', base: 'pieceEtFiche' } } })).demandeur)
+      .toEqual({ nom: 'Issa Ouedraogo', titre: 'Patron' })
+  })
+
+  it('[TC-438-21] vérifié, non vérifié, ou rien : l’icône et le texte lu, dans la pastille', () => {
+    const marque = () => screen.getByTestId('demande-agent-d1').querySelector('[data-badge-demandeur]')
+
+    const { unmount } = ligne({ demandeur: { ...PATRON, verification: VERIFIE } })
+    expect(within(screen.getByTestId('demande-agent-d1')).getByText('Patron')).toBeInTheDocument()
+    expect(marque().getAttribute('data-badge-demandeur')).toBe('verifie')
+    expect(marque().textContent).toContain('vérifié')
+    expect(marque().querySelector('svg').getAttribute('aria-hidden')).toBe('true')
+    unmount()
+
+    const second = ligne({ demandeur: { ...PATRON, verification: { statut: 'nonVerifie', base: 'pieceSeule' } } })
+    expect(marque().getAttribute('data-badge-demandeur')).toBe('nonVerifie')
+    expect(marque().textContent).toContain('non vérifié')
+    second.unmount()
+
+    ligne({ demandeur: PATRON })
+    expect(marque()).toBeNull()
+  })
+
+  it('[TC-438-22] sur le bandeau d’un remboursement aussi', () => {
+    render(<table><tbody><BandeauRemboursement cle="b" nom="OUEDRAOGO Issa" demandeur={{ nom: 'Issa', titre: 'Patron', verification: VERIFIE }} /></tbody></table>)
+    expect(screen.getByTestId('bandeau-b').querySelector('[data-badge-demandeur="verifie"]')).not.toBeNull()
+  })
+})

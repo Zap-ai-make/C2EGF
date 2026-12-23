@@ -1,6 +1,6 @@
-import { CornerDownRight, Smartphone } from 'lucide-react'
+import { BadgeCheck, CornerDownRight, ShieldQuestion, Smartphone } from 'lucide-react'
 import { attenteDe } from '../../utils/attente.js'
-import { estRemboursement, etiquetteDemandeur } from '../../utils/demandesAgent.js'
+import { badgeDemandeur, estRemboursement, etiquetteDemandeur } from '../../utils/demandesAgent.js'
 import { getClientName, formatTransactionDateTime } from '../../utils/helpers.js'
 
 /**
@@ -93,7 +93,27 @@ function EtiquetteDemandeur({ demandeur, surBandeau = false }) {
   if (!texte) return null
   const couleurs = surBandeau ? 'bg-white/20 text-white' : 'bg-agent/10 text-agent'
   return (
-    <span className={`ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-bold ${couleurs}`}>{texte}</span>
+    <span className={`ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-bold ${couleurs}`}>
+      {texte}
+      <MarqueVerification verification={badgeDemandeur(demandeur?.verification)} />
+    </span>
+  )
+}
+
+/**
+ * Le badge de qui demande (v14 §15), figé à l'arrivée de la demande : les
+ * mêmes icônes que le badge de la fiche ; le texte lu dit le statut, l'icône
+ * est muette. Rien sans badge (une demande d'avant la v14).
+ */
+function MarqueVerification({ verification }) {
+  if (!verification) return null
+  const verifie = verification.statut === 'verifie'
+  const Icone = verifie ? BadgeCheck : ShieldQuestion
+  return (
+    <span data-badge-demandeur={verification.statut} className={`ml-1 inline-flex items-center ${verifie ? '' : 'opacity-70'}`}>
+      <Icone className="h-3.5 w-3.5" aria-hidden="true" />
+      <span className="sr-only">{verifie ? ' · vérifié' : ' · non vérifié'}</span>
+    </span>
   )
 }
 

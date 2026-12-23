@@ -49,6 +49,16 @@ export function etiquetteDemandeur(demandeur) {
 }
 
 /**
+ * Le badge de qui demande (contrat demande-operation v14 §15.2), figé à
+ * l'arrivée de la demande : `{ statut, base }`, ou `null` s'il est absent ou
+ * mal formé.
+ */
+export function badgeDemandeur(verification) {
+  const { statut, base } = verification ?? {}
+  return ['verifie', 'nonVerifie'].includes(statut) && ['pieceSeule', 'pieceEtFiche'].includes(base) ? { statut, base } : null
+}
+
+/**
  * Qui a demandé, pour le bandeau d'un cadre de remboursements : la même
  * personne pour chaque demande, ou `null`. Deux personnes sur la même ligne
  * (une par mode) : le bandeau ne choisit pas, chaque demande dit la sienne.
@@ -82,9 +92,11 @@ const enDate = (valeur) => {
  */
 export function ligneDeDemande(id, donnees) {
   const nature = donnees.nature ?? NATURES_DEMANDE.OPERATION
-  // Le nom et le titre seulement : le reste de `demandeur` n'a rien à faire à l'écran.
+  // Le nom, le titre et le badge (v14 §15) seulement : le reste de `demandeur`
+  // n'a rien à faire à l'écran.
+  const badge = badgeDemandeur(donnees.demandeur?.verification)
   const demandeur = etiquetteDemandeur(donnees.demandeur)
-    ? { nom: donnees.demandeur.nom ?? '', titre: donnees.demandeur.titre }
+    ? { nom: donnees.demandeur.nom ?? '', titre: donnees.demandeur.titre, ...(badge ? { verification: badge } : {}) }
     : null
   return {
     id,
