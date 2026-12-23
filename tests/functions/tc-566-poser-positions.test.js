@@ -120,14 +120,38 @@ describe('TC-566 — poserPositions', () => {
     expect((await journal()).map((e) => e.appliquee).sort()).toEqual([false, true])
   })
 
-  it('[TC-566-04] la même position renvoyée : rien n’est écrit', async () => {
+  it('[TC-566-04] le même envoi renvoyé : rien n’est écrit', async () => {
     const liaison = await relie()
     await poser(liaison, [{ code: '1234567', position: POS }], { envoyeLe: T0 - 1000 })
     const avant = await fiche()
     maintenantMs = T0 + 60_000
-    await poser(liaison, [{ code: '1234567', position: POS }], { envoyeLe: T0 })
+    await poser(liaison, [{ code: '1234567', position: POS }], { envoyeLe: T0 - 1000 })
     expect((await fiche()).updatedAt).toEqual(avant.updatedAt)
     expect(await journal()).toHaveLength(1)
+  })
+
+  it('[TC-566-04b] la même position, envoyée plus tard : seule l’heure d’envoi avance, sans journal', async () => {
+    const liaison = await relie()
+    await poser(liaison, [{ code: '1234567', position: POS }], { envoyeLe: T0 - 1000 })
+    await poser(liaison, [{ code: '1234567', position: POS }], { envoyeLe: T0 })
+    expect((await fiche()).oxygen.positions.principale).toMatchObject({ position: POS, envoyeLe: T0 })
+    expect(await journal()).toHaveLength(1)
+  })
+
+  it('[TC-566-09] null (t1), null (t3), puis une position en retard (t2) : elle ne passe pas', async () => {
+    const liaison = await relie()
+    await poser(liaison, [{ code: '1234567', position: null }], { envoyeLe: T0 - 3000 })
+    await poser(liaison, [{ code: '1234567', position: null }], { envoyeLe: T0 - 1000 })
+    await poser(liaison, [{ code: '1234567', position: POS }], { envoyeLe: T0 - 2000 })
+    expect((await fiche()).oxygen.positions.principale).toMatchObject({ position: null, envoyeLe: T0 - 1000 })
+  })
+
+  it('[TC-566-10] deux codes pour la même SIM (code et numéro agent) : 400, rien n’est écrit', async () => {
+    const liaison = await relie()
+    const { statut } = await poser(liaison, [{ code: '1234567', position: POS }, { code: '70112233', position: null }])
+    expect(statut).toBe(400)
+    expect((await fiche()).oxygen).toBeUndefined()
+    expect(await journal()).toEqual([])
   })
 
   it('[TC-566-05] « plus de position » : gardé avec son envoi, le statut redescend', async () => {

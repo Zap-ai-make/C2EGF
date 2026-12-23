@@ -1397,9 +1397,14 @@ async function poserPositions(corps, { db, Timestamp, maintenant, oxygen }) {
     const { liaison, ficheRef, fiche } = contexte
 
     const visees = []
+    const simsVues = new Set()
     for (const { code, position } of recues.positions) {
       const sim = simDeCode(fiche, code)
       if (!sim) return { ok: false, raison: 'code_inconnu', code }
+      // Le code ET le numéro agent d'une même SIM : deux positions pour elle,
+      // dont une seule survivrait. Une forme fausse, comme un code en double.
+      if (simsVues.has(sim.id)) invalide('SIM en double.')
+      simsVues.add(sim.id)
       visees.push({ sim, code, position })
     }
 
@@ -1412,7 +1417,13 @@ async function poserPositions(corps, { db, Timestamp, maintenant, oxygen }) {
         entrees.push({ simId: sim.id, code, position, appliquee: false })
         continue
       }
-      if (gardee && memePositionSim(gardee.position, position)) continue
+      if (gardee && memePositionSim(gardee.position, position)) {
+        // ⚠ LA MÊME POSITION, ENVOYÉE PLUS TARD, FAIT AVANCER `envoyeLe` (sans
+        //   journal : rien n'a changé). Sans cela, un « plus de position » (t1)
+        //   confirmé à t3 laisserait passer une position en retard datée t2.
+        if (recues.envoyeLe > gardee.envoyeLe) nouvelles[sim.id] = { ...gardee, envoyeLe: recues.envoyeLe }
+        continue
+      }
       nouvelles[sim.id] = { position, envoyeLe: recues.envoyeLe, recuLe: ms }
       entrees.push({ simId: sim.id, code, position, appliquee: true })
     }
