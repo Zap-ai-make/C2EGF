@@ -1417,11 +1417,14 @@ async function poserPositions(corps, { db, Timestamp, maintenant, oxygen }) {
       // Les identifiants de la SIM AUJOURD'HUI : une position ne compte que pour
       // eux (`positionValable`). Une correction de code la rend caduque.
       const identifiants = identifiantsDeSim(sim)
-      if (gardee && gardee.envoyeLe > recues.envoyeLe) {
+      const memesIdentifiants = gardee?.sim?.codeAgent === identifiants.codeAgent && gardee?.sim?.numeroAgent === identifiants.numeroAgent
+      // ⚠ SOUS D'AUTRES IDENTIFIANTS, IL FAUT UN ENVOI STRICTEMENT PLUS RÉCENT : le
+      //   même envoi rejoué après une correction de code reprendrait sinon les
+      //   nouveaux identifiants pour une position prise sous les anciens.
+      if (gardee && (gardee.envoyeLe > recues.envoyeLe || (!memesIdentifiants && gardee.envoyeLe === recues.envoyeLe))) {
         entrees.push({ simId: sim.id, code, position, appliquee: false })
         continue
       }
-      const memesIdentifiants = gardee?.sim?.codeAgent === identifiants.codeAgent && gardee?.sim?.numeroAgent === identifiants.numeroAgent
       if (gardee && memesIdentifiants && memePositionSim(gardee.position, position)) {
         // ⚠ LA MÊME POSITION, ENVOYÉE PLUS TARD, FAIT AVANCER `envoyeLe` (sans
         //   journal : rien n'a changé). Sans cela, un « plus de position » (t1)

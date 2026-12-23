@@ -161,6 +161,16 @@ describe('TC-566 — poserPositions', () => {
     expect((await fiche()).oxygen.positions.principale.sim).toEqual({ codeAgent: '1234567', numeroAgent: '70112244' })
   })
 
+  it('[TC-566-12] le même envoi rejoué après une correction du numéro : refusé, la position reste caduque', async () => {
+    const liaison = await relie()
+    await deposer(liaison)
+    await poser(liaison, [{ code: '1234567', position: POS }], { envoyeLe: T0 - 1000 })
+    await db.doc('globalClients/f-awa').update({ numeroAgent: '70112244' })
+    const rejeu = await poser(liaison, [{ code: '1234567', position: POS }], { envoyeLe: T0 - 1000 })
+    expect(rejeu.corps.verification).toMatchObject({ statut: 'nonVerifie', raison: 'positionManquante' })
+    expect((await fiche()).oxygen.positions.principale.sim).toEqual({ codeAgent: '1234567', numeroAgent: '70112233' })
+  })
+
   it('[TC-566-10] deux codes pour la même SIM (code et numéro agent) : 400, rien n’est écrit', async () => {
     const liaison = await relie()
     const { statut } = await poser(liaison, [{ code: '1234567', position: POS }, { code: '70112233', position: null }])
