@@ -23,6 +23,7 @@ import { DemandesAgentContext } from './context/demandesAgentContexte.js'
 import { AuthContext } from './context/AuthContext.jsx'
 import { ThemeProvider } from './context/ThemeContext.jsx'
 import BandeauMarque from './components/BandeauMarque.jsx'
+import DetailsFichePanel from './components/clients/DetailsFichePanel.jsx'
 import { THEMES } from './constants/themes.js'
 import { STORE_NAV_ITEMS } from './constants/navigation.js'
 import { getAvailableActions, getTransactionStyles } from './utils/helpers.js'
@@ -908,6 +909,34 @@ function PosteStatistiques() {
   )
 }
 
+/**
+ * La fiche d'un agent qui a scanné sa CNIB (vérifier mon compte, spec
+ * 2026-12-23) : le badge en tête, le bloc Oxygen, la position de chaque SIM.
+ * `?espace=fiche` : non vérifié (le numéro de la fiche diffère) ; `&etat=verifie`.
+ */
+function PosteFiche() {
+  const verifie = new URLSearchParams(globalThis.location?.search ?? '').get('etat') === 'verifie'
+  const T = Date.UTC(2026, 11, 23, 10)
+  const pos = (codeAgent) => ({ position: { lat: 12.371234, lng: -1.524321, accordLe: T }, envoyeLe: T, recuLe: T, sim: { codeAgent, numeroAgent: '' } })
+  const fiche = {
+    id: 'f-banc', nom: 'TRAORE', prenom: 'Awa', numeroIdentite: verifie ? 'B12345678' : 'B 1234-5679',
+    numeroPersonnel: '70112233', codeAgent: '1234567', numeroAgent: '',
+    sims: [
+      { id: 'principale', codeAgent: '1234567', numeroAgent: '', localite: 'Tanghin', agentCommercial: 'OUEDRAOGO Paul', registeredStoreId: 'a', registeredStoreName: 'C2EGF OUAGA', dateAjout: '01/12/2026' },
+      { id: 's2', codeAgent: '7654321', numeroAgent: '', localite: 'Gounghin', agentCommercial: 'OUEDRAOGO Paul', registeredStoreId: 'a', registeredStoreName: 'C2EGF OUAGA', dateAjout: '02/12/2026' },
+    ],
+    oxygen: {
+      lecture: { nom: 'TRAORE', prenoms: 'AWA MARIAM', numero: 'B12345678', naissance: '1990-05-14', expiration: '2030-01-01', controlesJustes: true, lignePleine: false, luLe: T, recuLe: T },
+      declare: { quartier: 'Tanghin', numeroPersonnel: '70112233', whatsapp: '+22670112233' },
+      positions: verifie ? { principale: pos('1234567'), s2: pos('7654321') } : { principale: pos('1234567') },
+    },
+  }
+  const verification = verifie
+    ? { statut: 'verifie', base: 'pieceEtFiche' }
+    : { statut: 'nonVerifie', raison: 'numeroDifferent', base: 'pieceEtFiche' }
+  return <DetailsFichePanel fiche={fiche} verification={verification} onClose={() => {}} codeLiaison={false} />
+}
+
 const espace = new URLSearchParams(globalThis.location?.search ?? '').get('espace')
 
 createRoot(document.getElementById('preview')).render(
@@ -919,6 +948,7 @@ createRoot(document.getElementById('preview')).render(
             : espace === 'gerant' ? <PosteGerant />
               : espace === 'statistiques' ? <PosteStatistiques />
                 : espace === 'banque' ? <PosteBanque />
+                  : espace === 'fiche' ? <PosteFiche />
                   : <Preview />}
   </StrictMode>,
 )

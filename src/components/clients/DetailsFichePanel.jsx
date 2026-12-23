@@ -2,6 +2,9 @@ import Dialog from '../ui/Dialog'
 import CodeLiaisonOxygen from './CodeLiaisonOxygen'
 import { LIAISON_OXYGEN_ACTIVE } from '../../services/liaisonOxygenService.js'
 import { MAX_SIMS, numerosPersonnelsDe, simsDe } from '../../utils/simsFiche.js'
+import { positionValable } from '../../utils/verificationCompte.js'
+import BadgeVerification from './BadgeVerification.jsx'
+import BlocOxygen, { dateFrDe } from './BlocOxygen.jsx'
 
 /**
  * Détails : la personne, puis toutes ses SIM (spec 2026-12-04, maquette validée).
@@ -24,6 +27,8 @@ import { MAX_SIMS, numerosPersonnelsDe, simsDe } from '../../utils/simsFiche.js'
  * @param {(sim: object) => boolean} [props.peutRetirer]
  * @param {string} [props.annonce]  ce qui vient d'arriver à la fiche (« SIM … supprimée. ») :
  *   le toast de la page est derrière le panneau, inerte, et ne se lit pas (UI-09).
+ * @param {object|null} [props.verification]  le statut « Vérifié » de la fiche (spec
+ *   2026-12-23) : le badge en tête et le bloc Oxygen ; absent, ni l'un ni l'autre.
  * @param {boolean} [props.codeLiaison]  faux : pas de « Code de liaison Oxygen ».
  *   `genererCodeLiaison` refuse le patron : le bouton ne pouvait qu'échouer
  *   (audit du 14 décembre, UI-08).
@@ -36,13 +41,14 @@ const Champ = ({ libelle, children }) => (
   </div>
 )
 
-function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer, peutRetirer = () => false, codeLiaison = true, annonce = '' }) {
+function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer, peutRetirer = () => false, codeLiaison = true, annonce = '', verification = null }) {
   if (!fiche) return null
 
   const sims = simsDe(fiche)
   const numeros = numerosPersonnelsDe(fiche)
   const nom = `${fiche.nom ?? ''} ${fiche.prenom ?? ''}`.trim() || 'Fiche sans nom'
   const aIdentifiant = sims.some((sim) => sim.codeAgent || sim.numeroAgent)
+  const positions = fiche.oxygen?.positions ?? {}
 
   return (
     <Dialog
@@ -54,6 +60,13 @@ function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer
       largeur="max-w-2xl"
       testId="details-fiche-panel"
     >
+      {/* Le badge en tête de la fiche (décision 10). */}
+      {verification && (
+        <div className="mb-4">
+          <BadgeVerification verification={verification} />
+        </div>
+      )}
+
       <section data-testid="details-personne" className="border-b border-line pb-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">La personne</h3>
@@ -76,6 +89,8 @@ function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer
           </Champ>
         </div>
       </section>
+
+      {verification && <BlocOxygen fiche={fiche} verification={verification} />}
 
       {LIAISON_OXYGEN_ACTIVE && codeLiaison && (
         <section className="mt-4">
@@ -128,6 +143,24 @@ function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer
                   <Champ libelle="Enregistrée par">{sim.registeredStoreName}</Champ>
                   <Champ libelle="Le"><span className="tabular-nums">{sim.dateAjout}</span></Champ>
                 </div>
+                {/* La position déclarée par le point de vente qui la tient chez
+                    Oxygen (spec 2026-12-23) : seulement pour ses identifiants
+                    d'aujourd'hui (`positionValable`). */}
+                {verification && (positionValable(positions[sim.id], sim) ? (
+                  <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink">
+                    <span>{`Position du point de vente : le ${dateFrDe(positions[sim.id].position.accordLe)}`}</span>
+                    <a
+                      href={`https://www.google.com/maps?q=${positions[sim.id].position.lat},${positions[sim.id].position.lng}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-brand-500 underline underline-offset-2 hover:text-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                    >
+                      Voir sur la carte<span className="sr-only"> (nouvel onglet)</span>
+                    </a>
+                  </p>
+                ) : (
+                  <p className="mt-3 text-sm text-ink-muted">Position : aucune</p>
+                ))}
                 {(onModifier || onRetirer) && (
                   <div className="mt-3 flex flex-wrap gap-2">
                     {onModifier && (

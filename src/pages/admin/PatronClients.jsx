@@ -198,6 +198,7 @@ function PatronClients() {
 
       <DetailsFichePanel
         fiche={ficheDetails}
+        verification={ficheDetails ? verificationDe(ficheDetails.id) : null}
         onClose={() => setFicheDetailsId(null)}
         onRetirer={(sim) => setLigneARetirer(lignes.find((l) => l.id === ficheDetails.id && l.simId === sim.id) ?? null)}
         peutRetirer={() => true}

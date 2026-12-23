@@ -221,6 +221,7 @@ function ClientsTable({ clients, fiches = [], onEdit, onRetirer, onImportClients
 
       <DetailsFichePanel
         fiche={ficheDetails}
+        verification={ficheDetails ? verificationDe(ficheDetails.id) : null}
         onClose={() => setFicheDetailsId(null)}
         annonce={annonceDetails}
         onModifier={onEdit ? (focus) => { setFicheDetailsId(null); onEdit(ficheDetails, focus) } : undefined}
