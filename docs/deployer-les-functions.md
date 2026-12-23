@@ -1094,6 +1094,68 @@ donne même le lien qui le crée.
 
 ---
 
+## 29. Vérifier mon compte (Oxygen) : règles, quatre functions, le répertoire, le front
+
+Spec : `docs/superpowers/specs/2026-12-23-verifier-mon-compte-design.md`.
+Contrats Oxygen : liaison v8 §11 et demandes v14 §15.
+
+**Ce que ça met en service :**
+- Oxygen dépose la lecture de la CNIB du patron (`deposerLecture`) et la position
+  de chaque SIM (`poserPositions`) ;
+- le CRM calcule le statut « Vérifié / Non vérifié » et le rend à Oxygen ;
+- les boutiques le voient dans la fiche, la liste et le formulaire de transaction ;
+- la pastille « Faite par » dit si la personne était vérifiée.
+
+**C2EGF passe en premier.** Oxygen n'appelle ces actions qu'une fois prévenu (étape 5).
+
+**Dans cet ordre :**
+
+1. **Les règles**, d'abord : le bloc `oxygen` d'une fiche devient écrit par le
+   serveur seul. Sans elles, « Vérifié » se poserait depuis n'importe quel poste.
+   ```powershell
+   npx firebase deploy --only firestore:rules --project production
+   ```
+2. **Les quatre functions**, guillemets compris (§1) :
+   ```powershell
+   npx firebase deploy --only "functions:majAnnuaireClients,functions:pointEntreeOxygen,functions:commandeSim,functions:storeTransactionCommand" --project production
+   ```
+   - `majAnnuaireClients` : l'annuaire reprend le bloc `oxygen`, et tient à jour
+     le répertoire des numéros d'identité (`identitesClients`) ;
+   - `pointEntreeOxygen` : les deux actions, le statut dans `lireActivite`, le
+     badge de qui demande ;
+   - `commandeSim` : une SIM déplacée ou retirée perd sa position ;
+   - `storeTransactionCommand` : le badge de qui demande, recopié sur l'opération.
+3. **Le répertoire des numéros**, une fois, quand personne ne saisit :
+   ```powershell
+   node scripts/remplirIdentitesClients.mjs
+   ```
+   D'abord le rapport. Il doit dire « Fiches qui portent déjà un bloc oxygen : 0 ».
+   Ce compte se fait sur les fiches elles-mêmes. Un autre nombre veut dire qu'un
+   poste en a écrit un avant les règles : à regarder avant d'aller plus loin.
+   L'écriture refuse alors de partir, sauf avec `--oxygen-vu`. Puis :
+   ```powershell
+   $env:AKAYIS_ALLOW_IDENTITES = 'true'
+   node scripts/remplirIdentitesClients.mjs --execute --allow-production
+   ```
+   Il demande de taper le projectId. Coût : environ 64 lectures, et une écriture
+   par numéro distinct (le rapport en donne le nombre).
+
+   Il pose à la fin la marque « répertoire complet » (`identitesClients/_etat`).
+   **Sans elle, le serveur ne dit personne « vérifié »** : un remplissage
+   interrompu se relance simplement.
+4. **Le front** : push de `feat/espace-patron`, puis la Preview, puis la Production.
+5. **Prévenir Oxygen** que C2EGF est en service. **Pas avant l'étape 3** : sans le
+   répertoire rempli, le serveur ne dit personne « vérifié » (il ne trouve pas la
+   fiche sous son propre numéro), et un numéro déjà porté par une autre fiche
+   passerait inaperçu.
+
+**Essai, une fois Oxygen publié :** un agent scanne sa CNIB.
+- Dans sa fiche, le bloc « Oxygen » montre ce qui a été lu. Le badge dit
+  « Vérifié », ou « Non vérifié » avec la raison.
+- Dans la liste des clients, son badge est le même.
+
+---
+
 ## Ce qu'il n'y a PAS à déployer
 
 - `firestore.rules` et `firestore.indexes.json` ne changent que si on les a

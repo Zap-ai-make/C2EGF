@@ -157,7 +157,7 @@ oxygen: {
   declare:  { quartier?, numeroPersonnel?, whatsapp? },
   positions: {
     <simId>: { position: { lat, lng, precisionM?, accordLe } | null,
-               envoyeLe, recuLe }
+               envoyeLe, recuLe, sim: { codeAgent, numeroAgent } }
   }
 }
 ```
@@ -173,6 +173,12 @@ oxygen: {
   forme de presque toute la base. Choix de l'agent.
 - `position: null` est gardé avec son `envoyeLe`. C'est lui qui fait refuser un
   envoi plus ancien qui arriverait en retard.
+- `sim` : les identifiants de la SIM (en chiffres) au moment où la position a
+  été reçue. **Une position ne compte que si la SIM les porte encore**
+  (`positionValable`). Une SIM dont une boutique corrige le code garde son
+  entrée, et donc son `envoyeLe`, mais plus sa position : Oxygen la renverra
+  sous le nouveau code. Ajouté pendant le code, à la suite de la revue de
+  sécurité.
 - Le statut n'est **jamais stocké** : il se calcule (§6.2).
 - Le champ `oxygen` entre dans l'annuaire (`CHAMPS_ANNUAIRE`). La liste, le
   formulaire de transaction et la fiche calculent donc le badge sans aucune
@@ -229,7 +235,14 @@ est rendue :
    - quand `lignePleine` est vrai, le dernier mot lu compte s'il est le début
      d'un mot de la fiche.
 8. `positionManquante` : une SIM de `simsDe(fiche)` n'a pas d'entrée dans
-   `oxygen.positions`, ou son entrée vaut `null`.
+   `oxygen.positions`, son entrée vaut `null`, ou elle a été prise pour
+   d'autres identifiants que ceux de la SIM aujourd'hui.
+
+**Fail closed** (revue de sécurité) :
+- une date du jour ou d'expiration illisible donne `pieceExpiree` ;
+- si le répertoire ne compte pas la fiche pour son propre numéro (pas encore
+  rempli, ou en retard d'une écriture), on rend `aucunNumeroSurFiche`, jamais
+  `verifie`.
 
 **La normalisation du numéro** reprend `cleNumeroIdentite`
 (`src/utils/agentFields.js`) et sa liste de valeurs de remplissage. Une copie va
@@ -284,10 +297,17 @@ mêmes cas.
    - chaque `code` se résout en SIM de la fiche par `simDeCode`. Un seul code
      inconnu donne `{ ok: false, raison: 'code_inconnu', code }` et rien n'est
      écrit (tout ou rien) ;
+   - deux codes qui désignent la même SIM (son code et son numéro agent) donnent
+     une 400 ;
    - pour chaque SIM : si la position gardée a un `envoyeLe` plus récent, l'envoi
-     est journalisé avec `appliquee: false` ;
+     est journalisé avec `appliquee: false`. Il l'est aussi si l'`envoyeLe` est
+     égal mais que les identifiants de la SIM ont changé : le même envoi rejoué
+     après une correction de code ne passe pas ;
    - si la position est identique à la gardée (`lat`, `lng`, `precisionM`,
-     `accordLe`, ou `null` des deux côtés), rien n'est écrit ;
+     `accordLe`, ou `null` des deux côtés) et pour les mêmes identifiants, rien
+     n'est écrit. Seul `envoyeLe` avance, sans journal, quand l'envoi est plus
+     récent : sinon une position en retard pourrait passer après un « plus de
+     position » confirmé ;
    - sinon, la position est rangée et une entrée de journal est écrite.
 4. **Réponse** : `{ ok: true, verification }`.
 
@@ -317,7 +337,8 @@ liaison fermée ni pour une fiche absente. La fiche y est déjà lue ; il s'ajou
 d'une SIM : dans la même transaction, la position de cette SIM est effacée sur la
 fiche de départ (`oxygen.positions.<simId>`), et une entrée de journal est écrite
 (`cause: 'deplacement'` ou `'retrait'`, position `null`). La fiche d'arrivée ne
-reçoit pas de position.
+reçoit pas de position. Une SIM simplement modifiée, même son code, garde son
+entrée : le calcul ne la compte plus si ses identifiants ont changé (§6.1).
 
 ### 6.6 Annuaire, répertoire, règles
 
