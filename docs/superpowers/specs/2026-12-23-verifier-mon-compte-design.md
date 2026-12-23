@@ -249,8 +249,8 @@ mêmes cas.
      des dates réelles ;
    - `controlesJustes` et `lignePleine` : booléens ; `luLe` : entier positif ;
    - `declare.quartier` : 1 à 60 caractères ;
-   - `declare.numeroPersonnel` et `declare.whatsapp` : `^\+?[0-9]{7,14}$`, soit 8
-     à 15 caractères en tout ;
+   - `declare.numeroPersonnel` et `declare.whatsapp` : des chiffres, avec un `+`
+     permis en tête, de 8 à 15 caractères en tout ;
    - toute autre clé : 400.
 2. **Liaison** : les refus existants `liaison_inconnue`, `liaison_fermee` et
    `liaison_remplacee`. Fiche absente : `{ ok: false, raison: 'fiche_absente' }`
