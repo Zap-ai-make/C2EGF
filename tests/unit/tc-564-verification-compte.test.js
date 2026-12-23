@@ -132,6 +132,25 @@ describe.each([['écran', ecran], ['serveur', serveur]])('TC-564 — le statut (
     expect(m.SEUIL_REMPLISSAGE_IDENTITE).toBe(3)
   })
 
+  it('[TC-564-17] sans le répertoire qui confirme la fiche, jamais vérifié (fail closed)', () => {
+    // Le répertoire pas encore rempli, ou en retard d'une écriture : on ne sait
+    // pas si une AUTRE fiche porte ce numéro. Ne pas conclure « vérifié ».
+    expect(calc(fiche(), { lu: [] })).toEqual(NON('aucunNumeroSurFiche'))
+    for (const porteursLu of [undefined, null, 'f1']) {
+      expect(m.statutVerification({ fiche: fiche(), porteursLu, porteursFiche: null, aujourdhui: '2026-12-23' }))
+        .toEqual(NON('aucunNumeroSurFiche'))
+    }
+  })
+
+  it('[TC-564-18] une date du jour ou d’expiration illisible : pièce expirée (fail closed)', () => {
+    for (const aujourdhui of [undefined, '', '23/12/2026', '2026-12-23T10:00']) {
+      expect(m.statutVerification({ fiche: fiche(), porteursLu: ['f1'], porteursFiche: null, aujourdhui }))
+        .toEqual(NON('pieceExpiree'))
+    }
+    expect(calc(fiche({}, { expiration: '2030-1-1' }))).toEqual(NON('pieceExpiree'))
+    expect(calc(fiche({}, { expiration: undefined }))).toEqual(NON('pieceExpiree'))
+  })
+
   it('[TC-564-16] la clé d’un numéro et les mots d’un nom', () => {
     expect(m.cleNumeroIdentite('b 1234-5678')).toBe('B12345678')
     expect(m.cleNumeroIdentite('NEANT')).toBe('')

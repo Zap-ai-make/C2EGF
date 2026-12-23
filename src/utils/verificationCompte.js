@@ -42,6 +42,8 @@ export const SEUIL_REMPLISSAGE_IDENTITE = 3
 
 const BASE = 'pieceEtFiche'
 
+const FORMAT_JOUR = /^\d{4}-\d{2}-\d{2}$/
+
 const texte = (valeur) => String(valeur ?? '').trim()
 
 /** Les mots d'un nom : sans accents, en majuscules, ceux d'une lettre retirés. */
@@ -96,8 +98,10 @@ export function statutVerification({ fiche, porteursLu = [], porteursFiche = nul
   const lecture = fiche?.oxygen?.lecture
   if (!lecture || typeof lecture !== 'object') return non('aucuneLecture')
   if (lecture.controlesJustes !== true) return non('controleFaux')
-  // Sans date d'expiration lisible, la pièce ne vaut pas : jamais « vérifié » à peu près.
-  if (typeof lecture.expiration !== 'string' || aujourdhui > lecture.expiration) return non('pieceExpiree')
+  // ⚠ FAIL CLOSED : une date d'expiration ou du jour illisible ne laisse
+  //   jamais passer une pièce — `undefined > '2030-01-01'` vaut faux.
+  if (!FORMAT_JOUR.test(String(lecture.expiration)) || !FORMAT_JOUR.test(String(aujourdhui))
+    || aujourdhui > lecture.expiration) return non('pieceExpiree')
 
   const cleLue = cleNumeroIdentite(lecture.numero)
   const lu = Array.isArray(porteursLu) ? porteursLu : []
@@ -106,7 +110,11 @@ export function statutVerification({ fiche, porteursLu = [], porteursFiche = nul
 
   const cleFiche = cleNumeroIdentite(fiche.numeroIdentite)
   const porteurs = cleFiche === cleLue ? lu : (Array.isArray(porteursFiche) ? porteursFiche : [])
-  if (!cleFiche || porteurs.length >= SEUIL_REMPLISSAGE_IDENTITE) return non('aucunNumeroSurFiche')
+  // ⚠ FAIL CLOSED : le répertoire doit compter CETTE fiche pour son propre
+  //   numéro. Sinon il n'est pas à jour (pas encore rempli, ou en retard d'une
+  //   écriture) et rien ne dit qu'une autre fiche ne porte pas ce numéro.
+  const confirmee = cleFiche !== cleLue || lu.includes(fiche.id)
+  if (!cleFiche || porteurs.length >= SEUIL_REMPLISSAGE_IDENTITE || !confirmee) return non('aucunNumeroSurFiche')
   if (cleFiche !== cleLue) return non('numeroDifferent')
 
   if (!nomConcorde(lecture, fiche)) return non('nomDifferent')
