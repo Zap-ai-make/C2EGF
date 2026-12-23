@@ -131,3 +131,15 @@ describe('TC-340 — l’annuaire porte tout ce que l’application lit', () => 
     expect(plusLourde).toBeLessThan(200 * 1024)
   })
 })
+
+describe('TC-340 — le bloc Oxygen entre dans l’annuaire (vérifier mon compte)', () => {
+  it('[TC-340-20] `oxygen` est gardé entier, maps imbriquées comprises', () => {
+    const oxygen = {
+      lecture: { nom: 'TRAORE', prenoms: 'AWA', numero: 'B12345678', expiration: '2030-01-01', controlesJustes: true, lignePleine: false, luLe: 1, recuLe: 2 },
+      declare: { quartier: 'Tanghin' },
+      positions: { principale: { position: { lat: 12.37, lng: -1.52, accordLe: 1 }, envoyeLe: 1, recuLe: 2 } },
+    }
+    expect(CHAMPS_ANNUAIRE).toContain('oxygen')
+    expect(entreeAnnuaire({ nom: 'TRAORE', oxygen }).oxygen).toEqual(oxygen)
+  })
+})

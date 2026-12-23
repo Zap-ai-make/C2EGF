@@ -1,0 +1,90 @@
+/**
+ * identitesClients.js — le répertoire des numéros d'identité, et le statut
+ * « Vérifié » calculé côté serveur.
+ *
+ * Spec : docs/superpowers/specs/2026-12-23-verifier-mon-compte-design.md §5,
+ * §6.1. Contrat : liaison-agent v8 §11.3.
+ *
+ * POURQUOI UN RÉPERTOIRE
+ * ──────────────────────
+ * Le numéro d'identité est tapé librement (« b 1234-5678 », « B12345678 ») :
+ * aucune requête Firestore ne retrouve les fiches qui portent le même. Or le
+ * statut doit savoir si le numéro lu sur la CNIB est déjà sur une AUTRE fiche
+ * (`numeroSurAutreFiche`), et si celui de la fiche est du remplissage. Un
+ * document par numéro normalisé, `identitesClients/{cle}` → `{ fiches }`, le
+ * dit en une lecture. Le déclencheur des fiches le tient à jour
+ * (`majAnnuaireClientsHandler`) ; `scripts/remplirIdentitesClients.mjs` le
+ * remplit une fois.
+ *
+ * ⚠ ÉCRIT PAR LE SERVEUR SEUL, LU PAR LUI SEUL : les règles le ferment à tous.
+ */
+
+import { cleNumeroIdentite, jourUTC, statutVerification } from './verificationCompte.js'
+
+export const COLLECTION_IDENTITES = 'identitesClients'
+
+/**
+ * Les lectures et les positions reçues d'Oxygen, et les positions effacées
+ * quand une SIM change de fiche. Ici et non dans le point d'entrée Oxygen :
+ * `commandeSim` y écrit aussi.
+ */
+export const COLLECTION_JOURNAL_VERIFICATION = 'journalVerification'
+
+const refCle = (db, cle) => db.doc(`${COLLECTION_IDENTITES}/${cle}`)
+
+const fichesDe = (snap) => (snap.exists ? (snap.get('fiches') ?? []) : [])
+
+/**
+ * Les fiches qui portent ce numéro normalisé ; `[]` pour une clé vide.
+ *
+ * @param {object} lecteur  `db` ou une transaction
+ */
+export async function porteursDe(lecteur, db, cle) {
+  if (!cle) return []
+  // `getAll`, que `db` et une transaction ont tous deux (`db.get` n'existe pas).
+  const [snap] = await lecteur.getAll(refCle(db, cle))
+  return fichesDe(snap)
+}
+
+/**
+ * Le statut d'une fiche tel qu'Oxygen le reçoit (§11.5) : celui de
+ * `statutVerification`, avec l'heure du calcul.
+ *
+ * Coût : 0 lecture sans lecture de CNIB déposée ; sinon la clé lue, plus celle
+ * de la fiche quand elle diffère — en un seul `getAll`.
+ *
+ * @param {object} lecteur  `db` ou une transaction (toutes ses lectures avant ses écritures)
+ * @returns {Promise<{ statut: string, raison?: string, base: 'pieceEtFiche', calculeLe: number }>}
+ */
+export async function verificationDeFiche(lecteur, db, { clientId, fiche, maintenantMs }) {
+  const avecId = { ...fiche, id: clientId }
+  const cleLue = cleNumeroIdentite(fiche?.oxygen?.lecture?.numero)
+  const cleFiche = cleNumeroIdentite(fiche?.numeroIdentite)
+  const autreCle = cleFiche && cleFiche !== cleLue ? cleFiche : ''
+  const cles = cleLue ? [cleLue, autreCle].filter(Boolean) : []
+  const snaps = cles.length ? await lecteur.getAll(...cles.map((cle) => refCle(db, cle))) : []
+  const porteurs = new Map(cles.map((cle, i) => [cle, fichesDe(snaps[i])]))
+
+  const statut = statutVerification({
+    fiche: avecId,
+    porteursLu: porteurs.get(cleLue) ?? [],
+    porteursFiche: autreCle ? porteurs.get(autreCle) ?? [] : null,
+    aujourdhui: jourUTC(maintenantMs),
+  })
+  return { ...statut, calculeLe: maintenantMs }
+}
+
+/**
+ * La fiche passe de la clé d'avant à la clé courante.
+ *
+ * ⚠ `set` FUSIONNÉ, PAS `update` : la clé n'a peut-être jamais été écrite. Un
+ *   retrait sur une clé absente laisse au plus une liste vide.
+ */
+export async function majIdentites(db, FieldValue, { clientId, cleAvant, cleCourante }) {
+  const ecritures = []
+  if (cleCourante) ecritures.push(refCle(db, cleCourante).set({ fiches: FieldValue.arrayUnion(clientId) }, { merge: true }))
+  if (cleAvant && cleAvant !== cleCourante) {
+    ecritures.push(refCle(db, cleAvant).set({ fiches: FieldValue.arrayRemove(clientId) }, { merge: true }))
+  }
+  await Promise.all(ecritures)
+}

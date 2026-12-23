@@ -31,6 +31,9 @@
  *   l'ancien champ `orange`, et afficher un code que la fiche n'a plus.
  */
 
+import { majIdentites } from './identitesClients.js'
+import { cleNumeroIdentite } from './verificationCompte.js'
+
 export const COLLECTION_ANNUAIRE = 'annuaireClients'
 
 /** Le document qui dit si l'annuaire est complet. Écrit en dernier. */
@@ -49,6 +52,9 @@ export const CHAMPS_ANNUAIRE = Object.freeze([
   // verrait que la principale, et sans `identifiantsAgent` son contrôle de
   // doublon raterait les autres.
   'sims', 'identifiantsAgent',
+  // Vérifier mon compte (spec 2026-12-23) : la liste, la saisie et la fiche
+  // calculent le badge sur l'annuaire, sans lecture de plus.
+  'oxygen',
 ])
 
 /**
@@ -112,11 +118,30 @@ export async function majAnnuaireClientsHandler(event, { db, FieldValue, FieldPa
       { entrees: { [clientId]: entreeAnnuaire(fiche.data()) }, majLe },
       { mergeFields: [new FieldPath('entrees', clientId), 'majLe'] },
     )
-    return { ecrit: clientId }
+  } else {
+    await tranche.set({ entrees: { [clientId]: FieldValue.delete() }, majLe }, { merge: true })
   }
 
-  await tranche.set({ entrees: { [clientId]: FieldValue.delete() }, majLe }, { merge: true })
-  return { retire: clientId }
+  await suivreIdentite(event, { db, FieldValue }, clientId, fiche)
+  return fiche.exists ? { ecrit: clientId } : { retire: clientId }
+}
+
+/**
+ * Le répertoire des numéros d'identité (`identitesClients.js`), au même passage.
+ *
+ * ⚠ LA CLÉ COURANTE VIENT DE LA FICHE RELUE, comme l'entrée de l'annuaire : un
+ *   événement en retard ne peut pas y remettre un numéro que la fiche n'a plus.
+ *   L'événement ne donne que la clé d'AVANT, à retirer si elle diffère.
+ *   Rien n'est écrit quand rien n'a bougé : une correction du nom ne coûte pas
+ *   d'écriture de plus.
+ */
+async function suivreIdentite(event, { db, FieldValue }, clientId, fiche) {
+  const cleDe = (snap) => (snap?.exists ? cleNumeroIdentite(snap.data()?.numeroIdentite) : '')
+  const cleCourante = fiche.exists ? cleNumeroIdentite(fiche.data()?.numeroIdentite) : ''
+  const cleAvant = cleDe(event?.data?.before)
+  const cleApres = cleDe(event?.data?.after)
+  if (event?.data && cleAvant === cleCourante && cleApres === cleCourante) return
+  await majIdentites(db, FieldValue, { clientId, cleAvant, cleCourante })
 }
 
 /**
