@@ -65,7 +65,7 @@ import {
 } from './simsOxygen.js'
 import { departsDuJournal } from '../clients/journalSims.js'
 import { COLLECTION_JOURNAL_VERIFICATION, verificationDeFiche } from '../clients/identitesClients.js'
-import { lectureRecue } from './verificationOxygen.js'
+import { lectureRecue, memePositionSim, positionsRecues } from './verificationOxygen.js'
 
 /** Le compte de service qui appelle, créé dans CE projet (docs/deployer-les-functions.md §8). */
 export const COMPTE_APPELANT = 'oxygen-appel'
@@ -1344,11 +1344,80 @@ async function deposerLecture(corps, { db, Timestamp, maintenant, oxygen }) {
   }))
 }
 
+/**
+ * Les positions des SIM, prises par le point de vente qui les tient chez Oxygen
+ * (§11.4). Le CRM ne connaît pas les points de vente : seulement des SIM.
+ *
+ * ⚠ TOUT OU RIEN : un code qui n'est pas une SIM de la fiche refuse l'envoi
+ *   entier, avant toute écriture.
+ * ⚠ `envoyeLe` DÉCIDE, PAS L'ORDRE D'ARRIVÉE : une retentative en retard ne
+ *   remplace pas une position plus récente ; elle est journalisée.
+ * ⚠ LE JOURNAL GARDE QUI L'A ENVOYÉE PAR SES IDENTIFIANTS, ni nom ni titre
+ *   (v11 §12.2).
+ */
+async function poserPositions(corps, { db, Timestamp, maintenant, oxygen }) {
+  const ids = validerCommun(corps, ['envoyePar', 'envoyeLe', 'positions'], oxygen)
+  // La forme stricte de `demandeur` : quatre clés, aucune vérification.
+  const envoyePar = validerDemandeur(corps.envoyePar)
+  const recues = positionsRecues(corps)
+  if (!recues.ok) invalide(recues.message)
+  if (!oxygen.actif) return fermee()
+
+  const ms = maintenant()
+  return repondre(await db.runTransaction(async (t) => {
+    const contexte = await ficheDeLaLiaison(t, db, ids, oxygen)
+    if (contexte.refus) return contexte.refus
+    const { liaison, ficheRef, fiche } = contexte
+
+    const visees = []
+    for (const { code, position } of recues.positions) {
+      const sim = simDeCode(fiche, code)
+      if (!sim) return { ok: false, raison: 'code_inconnu', code }
+      visees.push({ sim, code, position })
+    }
+
+    const gardees = fiche.oxygen?.positions ?? {}
+    const nouvelles = {}
+    const entrees = []
+    for (const { sim, code, position } of visees) {
+      const gardee = gardees[sim.id]
+      if (gardee && gardee.envoyeLe > recues.envoyeLe) {
+        entrees.push({ simId: sim.id, code, position, appliquee: false })
+        continue
+      }
+      if (gardee && memePositionSim(gardee.position, position)) continue
+      nouvelles[sim.id] = { position, envoyeLe: recues.envoyeLe, recuLe: ms }
+      entrees.push({ simId: sim.id, code, position, appliquee: true })
+    }
+
+    const ecrire = Object.keys(nouvelles).length > 0
+    const positions = { ...gardees, ...nouvelles }
+    const apres = ecrire ? { ...fiche, oxygen: { ...fiche.oxygen, positions } } : fiche
+    const verification = await verificationDeFiche(t, db, { clientId: liaison.clientId, fiche: apres, maintenantMs: ms })
+
+    // La carte entière, relue dans cette transaction : un identifiant de SIM ne
+    // passe jamais dans un chemin de champ.
+    if (ecrire) t.update(ficheRef, { 'oxygen.positions': positions, updatedAt: Timestamp.fromMillis(ms) })
+    for (const entree of entrees) {
+      t.set(db.collection(COLLECTION_JOURNAL_VERIFICATION).doc(), {
+        type: 'position',
+        clientId: liaison.clientId,
+        ...entree,
+        heure: Timestamp.fromMillis(ms),
+        envoyeLe: recues.envoyeLe,
+        envoyePar: { compte: envoyePar.compte, personne: envoyePar.personne },
+        cause: 'oxygen',
+      })
+    }
+    return { ok: true, verification }
+  }))
+}
+
 const ACTIONS = Object.freeze({
   rechercher, relier, consommerPourCodeSecret, lireActivite,
   listerBoutiques, demander, annuler, lireDemandes, etatDemande,
   rembourser, rembourserSiege,
-  deposerLecture,
+  deposerLecture, poserPositions,
 })
 
 /**
