@@ -28,6 +28,7 @@ import { exigerBoutiqueActive, readValidatedProfile, validateAuthUid, validateIn
 import { validerClientId } from './listClientHistory.js'
 import { appliquerGeste, deplacerSim, identifiantsAgentDe, simsDe } from './simsFiche.js'
 import { COLLECTION_JOURNAL_SIMS } from './journalSims.js'
+import { COLLECTION_JOURNAL_VERIFICATION } from './identitesClients.js'
 import { envoyerSignal } from '../oxygen/signal.js'
 import { pousserSimsAOxygen } from '../oxygen/simsPoussees.js'
 
@@ -171,6 +172,30 @@ async function refuserDoublons(t, db, clientId, nouvelle, avant, apres, ignores 
  *   le journal, réservé au serveur, en garde la copie entière
  *   (`ficheSupprimee`), de quoi savoir qui c'était et la reconstituer.
  */
+/**
+ * La position qu'Oxygen a déclarée pour une SIM (vérifier mon compte, spec
+ * 2026-12-23) est celle du point de vente d'UN agent : elle ne suit pas la SIM
+ * chez un autre agent, ni sous un autre code (Oxygen la renverra sous le
+ * nouveau). Rien si la SIM n'en avait pas.
+ */
+const avaitPosition = (fiche, simId) => Boolean(fiche?.oxygen?.positions && Object.hasOwn(fiche.oxygen.positions, simId))
+
+function sansPositionDe(fiche, simId) {
+  if (!avaitPosition(fiche, simId)) return fiche
+  const { [simId]: _partie, ...positions } = fiche.oxygen.positions
+  return { ...fiche, oxygen: { ...fiche.oxygen, positions } }
+}
+
+/** L'effacement, au journal de vérification, dans la même transaction que le geste. */
+function journaliserPositionEffacee(t, db, { clientId, simId, heure, cause }) {
+  t.set(db.collection(COLLECTION_JOURNAL_VERIFICATION).doc(), {
+    type: 'position', clientId, simId, heure, position: null, cause, appliquee: true,
+  })
+}
+
+const codeChange = (avant, apres) => texte(avant?.codeAgent) !== texte(apres?.codeAgent)
+  || texte(avant?.numeroAgent) !== texte(apres?.numeroAgent)
+
 async function deplacerDansLaTransaction(t, { db, Timestamp, maintenant, commande, ficheRef, journalRef, boutique, uid, profile }) {
   const sourceRef = db.doc(`globalClients/${commande.sourceId}`)
   const [deja, cibleSnap, sourceSnap] = await Promise.all([t.get(journalRef), t.get(ficheRef), t.get(sourceRef)])
@@ -194,8 +219,11 @@ async function deplacerDansLaTransaction(t, { db, Timestamp, maintenant, command
   }
 
   if (source === null) t.delete(sourceRef)
-  else t.set(sourceRef, { ...source, updatedAt: heure })
+  else t.set(sourceRef, { ...sansPositionDe(source, commande.sourceSimId), updatedAt: heure })
   t.set(ficheRef, { ...cible, updatedAt: heure })
+  if (avaitPosition(sourceSnap.data(), commande.sourceSimId)) {
+    journaliserPositionEffacee(t, db, { clientId: commande.sourceId, simId: commande.sourceSimId, heure, cause: 'deplacement' })
+  }
   t.set(journalRef, {
     commandeId: commande.commandeId,
     action: commande.action,
@@ -290,8 +318,14 @@ async function gesteDansLaTransaction(t, { db, Timestamp, maintenant, commande, 
   const heure = Timestamp.fromMillis(ms)
   const resultat = { success: true, clientId: commande.clientId, simId: commande.simId, supprimee: nouvelle === null }
 
+  const perdPosition = commande.action === 'retirer' || (commande.action === 'modifier' && codeChange(avant, apres))
   if (nouvelle === null) t.delete(ficheRef)
-  else t.set(ficheRef, { ...nouvelle, updatedAt: heure })
+  else t.set(ficheRef, { ...(perdPosition ? sansPositionDe(nouvelle, commande.simId) : nouvelle), updatedAt: heure })
+  if (perdPosition && avaitPosition(fiche, commande.simId)) {
+    journaliserPositionEffacee(t, db, {
+      clientId: commande.clientId, simId: commande.simId, heure, cause: commande.action === 'retirer' ? 'retrait' : 'modification',
+    })
+  }
 
   t.set(journalRef, {
     commandeId: commande.commandeId,
