@@ -92,8 +92,8 @@ describe('TC-566 — poserPositions', () => {
     expect(statut).toBe(200)
     expect(corps.ok).toBe(true)
     expect((await fiche()).oxygen.positions).toEqual({
-      principale: { position: { ...POS, precisionM: 25 }, envoyeLe: T0 - 1000, recuLe: T0 },
-      s2: { position: POS, envoyeLe: T0 - 1000, recuLe: T0 },
+      principale: { position: { ...POS, precisionM: 25 }, envoyeLe: T0 - 1000, recuLe: T0, sim: { codeAgent: '1234567', numeroAgent: '70112233' } },
+      s2: { position: POS, envoyeLe: T0 - 1000, recuLe: T0, sim: { codeAgent: '7654322', numeroAgent: '' } },
     })
     const entrees = await journal()
     expect(entrees).toHaveLength(2)
@@ -146,6 +146,21 @@ describe('TC-566 — poserPositions', () => {
     expect((await fiche()).oxygen.positions.principale).toMatchObject({ position: null, envoyeLe: T0 - 1000 })
   })
 
+  it('[TC-566-11] le numéro de la SIM corrigé : l’ancienne position ne compte plus, un envoi en retard reste refusé', async () => {
+    const liaison = await relie()
+    await deposer(liaison)
+    await poser(liaison, [{ code: '1234567', position: POS }], { envoyeLe: T0 - 1000 })
+    // Une boutique corrige le numéro agent (fiche à une SIM : écriture directe).
+    await db.doc('globalClients/f-awa').update({ numeroAgent: '70112244' })
+    const tardif = await poser(liaison, [{ code: '1234567', position: { ...POS, lat: 11.18 } }], { envoyeLe: T0 - 2000 })
+    expect(tardif.corps.verification).toMatchObject({ statut: 'nonVerifie', raison: 'positionManquante' })
+    expect((await fiche()).oxygen.positions.principale.position.lat).toBe(12.37)
+    // Oxygen renvoie la position sous les identifiants d'aujourd'hui : elle compte.
+    const renvoi = await poser(liaison, [{ code: '1234567', position: POS }], { envoyeLe: T0 })
+    expect(renvoi.corps.verification.statut).toBe('verifie')
+    expect((await fiche()).oxygen.positions.principale.sim).toEqual({ codeAgent: '1234567', numeroAgent: '70112244' })
+  })
+
   it('[TC-566-10] deux codes pour la même SIM (code et numéro agent) : 400, rien n’est écrit', async () => {
     const liaison = await relie()
     const { statut } = await poser(liaison, [{ code: '1234567', position: POS }, { code: '70112233', position: null }])
@@ -161,7 +176,7 @@ describe('TC-566 — poserPositions', () => {
     expect(pose.corps.verification.statut).toBe('verifie')
     const retire = await poser(liaison, [{ code: '1234567', position: null }], { envoyeLe: T0 - 1000 })
     expect(retire.corps.verification).toMatchObject({ statut: 'nonVerifie', raison: 'positionManquante' })
-    expect((await fiche()).oxygen.positions.principale).toEqual({ position: null, envoyeLe: T0 - 1000, recuLe: T0 })
+    expect((await fiche()).oxygen.positions.principale).toEqual({ position: null, envoyeLe: T0 - 1000, recuLe: T0, sim: { codeAgent: '1234567', numeroAgent: '70112233' } })
   })
 
   it('[TC-566-06] une fiche d’avant la séparation (`orange` seul) : la position va sous `principale`', async () => {

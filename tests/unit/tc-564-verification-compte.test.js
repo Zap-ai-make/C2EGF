@@ -16,7 +16,8 @@ const LECTURE = {
   nom: 'TRAORE', prenoms: 'AWA MARIAM', numero: 'B12345678', expiration: '2030-01-01',
   controlesJustes: true, lignePleine: false, luLe: 1, recuLe: 1,
 }
-const POS = { position: { lat: 12.37, lng: -1.52, accordLe: 1 }, envoyeLe: 1, recuLe: 1 }
+const POS = { position: { lat: 12.37, lng: -1.52, accordLe: 1 }, envoyeLe: 1, recuLe: 1, sim: { codeAgent: '1234567', numeroAgent: '' } }
+const POS_S2 = { ...POS, sim: { codeAgent: '7654321', numeroAgent: '' } }
 
 const fiche = (o = {}, lecture = {}) => ({
   id: 'f1', nom: 'TRAORE', prenom: 'AWA', numeroIdentite: 'b 1234-5678',
@@ -113,7 +114,9 @@ describe.each([['écran', ecran], ['serveur', serveur]])('TC-564 — le statut (
       { id: 's2', codeAgent: '7654321', numeroAgent: '' },
     ]
     expect(calc(fiche({ sims }))).toEqual(NON('positionManquante'))
-    expect(calc(fiche({ sims, oxygen: { lecture: LECTURE, positions: { principale: POS, s2: POS } } }))).toEqual(OUI)
+    expect(calc(fiche({ sims, oxygen: { lecture: LECTURE, positions: { principale: POS, s2: POS_S2 } } }))).toEqual(OUI)
+    // La position de s2 a été déclarée pour un autre code : elle ne compte pas.
+    expect(calc(fiche({ sims, oxygen: { lecture: LECTURE, positions: { principale: POS, s2: POS } } }))).toEqual(NON('positionManquante'))
     // Une SIM partie : sa position gardée ne compte plus.
     expect(calc(fiche({ oxygen: { lecture: LECTURE, positions: { principale: POS, partie: nulle } } }))).toEqual(OUI)
   })
@@ -149,6 +152,19 @@ describe.each([['écran', ecran], ['serveur', serveur]])('TC-564 — le statut (
     }
     expect(calc(fiche({}, { expiration: '2030-1-1' }))).toEqual(NON('pieceExpiree'))
     expect(calc(fiche({}, { expiration: undefined }))).toEqual(NON('pieceExpiree'))
+  })
+
+  it('[TC-564-19] une position ne vaut que pour les identifiants de la SIM qui l’a reçue', () => {
+    // Le code ou le numéro de la SIM a changé depuis (une boutique l'a corrigé) :
+    // la position est celle d'un autre code, Oxygen la renverra sous le nouveau.
+    expect(calc(fiche({ codeAgent: '1234568' }))).toEqual(NON('positionManquante'))
+    expect(calc(fiche({ numeroAgent: '70112233' }))).toEqual(NON('positionManquante'))
+    // Une fiche d'avant la séparation : le code se lit dans `orange`, en chiffres.
+    const ancienne = { id: 'f1', nom: 'TRAORE', prenom: 'AWA', numeroIdentite: 'B12345678', orange: '123 4567' }
+    expect(calc({ ...ancienne, oxygen: { lecture: LECTURE, positions: { principale: POS } } })).toEqual(OUI)
+    // Une position d'avant les identifiants : elle ne compte pas.
+    const { sim: _sans, ...sansIdentifiants } = POS
+    expect(calc(fiche({ oxygen: { lecture: LECTURE, positions: { principale: sansIdentifiants } } }))).toEqual(NON('positionManquante'))
   })
 
   it('[TC-564-16] la clé d’un numéro et les mots d’un nom', () => {

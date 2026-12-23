@@ -40,13 +40,15 @@ const STORE = 'b1'
 const UID = 'caisse-b1'
 
 const POS = { position: { lat: 12.37, lng: -1.52, accordLe: 1 }, envoyeLe: 1, recuLe: 1 }
+const POS_PRINCIPALE = { ...POS, sim: { codeAgent: '1234567', numeroAgent: '' } }
+const POS_S2 = { ...POS, sim: { codeAgent: '', numeroAgent: '76445566' } }
 const FICHE = {
   nom: 'OUEDRAOGO', prenom: 'Issa', numeroIdentite: 'B12345678', codeAgent: '1234567', numeroAgent: '', orange: '1234567',
   sims: [{ id: 'principale', codeAgent: '1234567', numeroAgent: '' }, { id: 's2', codeAgent: '', numeroAgent: '76445566' }],
   identifiantsAgent: ['1234567', '76445566'],
   oxygen: {
     lecture: { nom: 'OUEDRAOGO', prenoms: 'ISSA', numero: 'B12345678', expiration: '2030-01-01', controlesJustes: true, lignePleine: false, luLe: 1, recuLe: 1 },
-    positions: { principale: POS, s2: POS },
+    positions: { principale: POS_PRINCIPALE, s2: POS_S2 },
   },
 }
 

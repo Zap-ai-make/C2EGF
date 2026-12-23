@@ -175,8 +175,11 @@ async function refuserDoublons(t, db, clientId, nouvelle, avant, apres, ignores 
 /**
  * La position qu'Oxygen a déclarée pour une SIM (vérifier mon compte, spec
  * 2026-12-23) est celle du point de vente d'UN agent : elle ne suit pas la SIM
- * chez un autre agent, ni sous un autre code (Oxygen la renverra sous le
- * nouveau). Rien si la SIM n'en avait pas.
+ * chez un autre agent. Rien si la SIM n'en avait pas.
+ *
+ * ⚠ UNE SIM MODIFIÉE GARDE SON ENTRÉE, même si son code change : le calcul ne
+ *   la compte plus (`positionValable`, ses identifiants ont changé), mais son
+ *   `envoyeLe` continue de faire refuser un envoi plus ancien en retard.
  */
 const avaitPosition = (fiche, simId) => Boolean(fiche?.oxygen?.positions && Object.hasOwn(fiche.oxygen.positions, simId))
 
@@ -192,9 +195,6 @@ function journaliserPositionEffacee(t, db, { clientId, simId, heure, cause }) {
     type: 'position', clientId, simId, heure, position: null, cause, appliquee: true,
   })
 }
-
-const codeChange = (avant, apres) => texte(avant?.codeAgent) !== texte(apres?.codeAgent)
-  || texte(avant?.numeroAgent) !== texte(apres?.numeroAgent)
 
 async function deplacerDansLaTransaction(t, { db, Timestamp, maintenant, commande, ficheRef, journalRef, boutique, uid, profile }) {
   const sourceRef = db.doc(`globalClients/${commande.sourceId}`)
@@ -318,13 +318,11 @@ async function gesteDansLaTransaction(t, { db, Timestamp, maintenant, commande, 
   const heure = Timestamp.fromMillis(ms)
   const resultat = { success: true, clientId: commande.clientId, simId: commande.simId, supprimee: nouvelle === null }
 
-  const perdPosition = commande.action === 'retirer' || (commande.action === 'modifier' && codeChange(avant, apres))
+  const retiree = commande.action === 'retirer'
   if (nouvelle === null) t.delete(ficheRef)
-  else t.set(ficheRef, { ...(perdPosition ? sansPositionDe(nouvelle, commande.simId) : nouvelle), updatedAt: heure })
-  if (perdPosition && avaitPosition(fiche, commande.simId)) {
-    journaliserPositionEffacee(t, db, {
-      clientId: commande.clientId, simId: commande.simId, heure, cause: commande.action === 'retirer' ? 'retrait' : 'modification',
-    })
+  else t.set(ficheRef, { ...(retiree ? sansPositionDe(nouvelle, commande.simId) : nouvelle), updatedAt: heure })
+  if (retiree && avaitPosition(fiche, commande.simId)) {
+    journaliserPositionEffacee(t, db, { clientId: commande.clientId, simId: commande.simId, heure, cause: 'retrait' })
   }
 
   t.set(journalRef, {

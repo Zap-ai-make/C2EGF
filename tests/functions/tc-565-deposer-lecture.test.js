@@ -138,7 +138,7 @@ describe('TC-565 — deposerLecture', () => {
 
   it('[TC-565-16] chaque dépôt remplace lecture et déclaration, jamais les positions', async () => {
     const liaison = await relie()
-    const positions = { principale: { position: { lat: 12.37, lng: -1.52, accordLe: 1 }, envoyeLe: 1, recuLe: 1 } }
+    const positions = { principale: { position: { lat: 12.37, lng: -1.52, accordLe: 1 }, envoyeLe: 1, recuLe: 1, sim: { codeAgent: '1234567', numeroAgent: '70112233' } } }
     await db.doc('globalClients/f-awa').update({ 'oxygen.positions': positions })
     await deposer(liaison)
     const { corps } = await deposer(liaison, { ...LECTURE, luLe: LECTURE.luLe + 1000 }, { whatsapp: '+22670112233' })

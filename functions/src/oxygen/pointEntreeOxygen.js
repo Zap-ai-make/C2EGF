@@ -65,6 +65,7 @@ import {
 } from './simsOxygen.js'
 import { departsDuJournal } from '../clients/journalSims.js'
 import { COLLECTION_JOURNAL_VERIFICATION, verificationDeFiche } from '../clients/identitesClients.js'
+import { identifiantsDeSim } from '../clients/verificationCompte.js'
 import { lectureRecue, memePositionSim, positionsRecues, verificationGerantRecue } from './verificationOxygen.js'
 
 /** Le compte de service qui appelle, créé dans CE projet (docs/deployer-les-functions.md §8). */
@@ -1413,18 +1414,22 @@ async function poserPositions(corps, { db, Timestamp, maintenant, oxygen }) {
     const entrees = []
     for (const { sim, code, position } of visees) {
       const gardee = gardees[sim.id]
+      // Les identifiants de la SIM AUJOURD'HUI : une position ne compte que pour
+      // eux (`positionValable`). Une correction de code la rend caduque.
+      const identifiants = identifiantsDeSim(sim)
       if (gardee && gardee.envoyeLe > recues.envoyeLe) {
         entrees.push({ simId: sim.id, code, position, appliquee: false })
         continue
       }
-      if (gardee && memePositionSim(gardee.position, position)) {
+      const memesIdentifiants = gardee?.sim?.codeAgent === identifiants.codeAgent && gardee?.sim?.numeroAgent === identifiants.numeroAgent
+      if (gardee && memesIdentifiants && memePositionSim(gardee.position, position)) {
         // ⚠ LA MÊME POSITION, ENVOYÉE PLUS TARD, FAIT AVANCER `envoyeLe` (sans
         //   journal : rien n'a changé). Sans cela, un « plus de position » (t1)
         //   confirmé à t3 laisserait passer une position en retard datée t2.
         if (recues.envoyeLe > gardee.envoyeLe) nouvelles[sim.id] = { ...gardee, envoyeLe: recues.envoyeLe }
         continue
       }
-      nouvelles[sim.id] = { position, envoyeLe: recues.envoyeLe, recuLe: ms }
+      nouvelles[sim.id] = { position, envoyeLe: recues.envoyeLe, recuLe: ms, sim: identifiants }
       entrees.push({ simId: sim.id, code, position, appliquee: true })
     }
 

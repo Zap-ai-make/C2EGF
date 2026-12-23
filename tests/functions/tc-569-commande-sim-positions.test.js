@@ -1,10 +1,11 @@
 /**
- * TC-569 — Une SIM qui quitte la fiche, ou dont le code change, perd la
- *   position que son point de vente avait déclarée (vérifier mon compte).
+ * TC-569 — Une SIM qui quitte la fiche perd la position que son point de
+ *   vente avait déclarée (vérifier mon compte).
  *
  * La position est celle du point de vente d'un AGENT : elle ne suit pas la SIM
- * chez un autre agent (décision de l'utilisateur, 2026-12-23), ni sous un autre
- * code (revue de sécurité du 2026-12-23 : Oxygen la renverra sous le nouveau).
+ * chez un autre agent (décision de l'utilisateur, 2026-12-23). Sous un autre
+ * code, l'entrée reste mais ne compte plus (`positionValable`) : elle garde
+ * `envoyeLe`, qui fait refuser un envoi plus ancien.
  *
  * Spec : docs/superpowers/specs/2026-12-23-verifier-mon-compte-design.md §6.5.
  * Exécution : npm run test:functions (émulateur Firestore, projet demo-akayis-test).
@@ -90,13 +91,10 @@ describe('TC-569 — la position d’une SIM qui change de main ou de code', () 
     expect(await journal()).toEqual([])
   })
 
-  it('[TC-569-04] son code change : la position part ; sa localité seule change : elle reste', async () => {
+  it('[TC-569-04] modifiée, même son code : l’entrée reste (le calcul l’ignore, `envoyeLe` garde l’ordre)', async () => {
     await appel({ action: 'modifier', clientId: 'f1', simId: 's2', sim: { localite: 'Kossodo' } })
+    await appel({ action: 'modifier', clientId: 'f1', simId: 's2', sim: { codeAgent: '4082399' } })
     expect((await lire('f1')).oxygen.positions).toEqual({ principale: POS, s2: POS })
     expect(await journal()).toEqual([])
-
-    await appel({ action: 'modifier', clientId: 'f1', simId: 's2', sim: { codeAgent: '4082399' } })
-    expect((await lire('f1')).oxygen.positions).toEqual({ principale: POS })
-    expect(await journal()).toEqual([expect.objectContaining({ simId: 's2', cause: 'modification', position: null })])
   })
 })

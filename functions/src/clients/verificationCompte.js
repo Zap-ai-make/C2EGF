@@ -91,6 +91,24 @@ export function nomConcorde({ nom, prenoms, lignePleine } = {}, fiche = {}) {
   return n.every(present) && (p.length === 0 || p.some(present))
 }
 
+const chiffres = (valeur) => String(valeur ?? '').replace(/\D/g, '')
+
+/** Les identifiants d'une SIM, en chiffres : ceux pour lesquels une position est déclarée. */
+export const identifiantsDeSim = (sim) => ({ codeAgent: chiffres(sim?.codeAgent), numeroAgent: chiffres(sim?.numeroAgent) })
+
+/**
+ * Une position compte si elle existe ET a été déclarée pour les identifiants
+ * que la SIM porte encore. Une SIM dont une boutique a corrigé le code ou le
+ * numéro garde son entrée — et avec elle `envoyeLe`, qui fait refuser un envoi
+ * plus ancien — mais pas sa position : Oxygen la renverra sous le nouveau code.
+ */
+export function positionValable(entree, sim) {
+  const attendus = identifiantsDeSim(sim)
+  return Boolean(entree?.position)
+    && entree.sim?.codeAgent === attendus.codeAgent
+    && entree.sim?.numeroAgent === attendus.numeroAgent
+}
+
 /** Le jour d'un instant, en UTC — l'heure du Burkina Faso. */
 export const jourUTC = (ms) => new Date(ms).toISOString().slice(0, 10)
 
@@ -134,7 +152,7 @@ export function statutVerification({ fiche, porteursLu = [], porteursFiche = nul
 
   // Les SIM ACTUELLES seulement : une SIM partie ne compte plus.
   const positions = fiche.oxygen.positions ?? {}
-  if (simsDe(fiche).some((sim) => !positions[sim.id]?.position)) return non('positionManquante')
+  if (simsDe(fiche).some((sim) => !positionValable(positions[sim.id], sim))) return non('positionManquante')
 
   return { statut: 'verifie', base: BASE }
 }

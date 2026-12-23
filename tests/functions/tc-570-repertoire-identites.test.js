@@ -120,7 +120,7 @@ const LECTURE = {
   nom: 'TRAORE', prenoms: 'AWA', numero: 'B12345678', expiration: '2030-01-01',
   controlesJustes: true, lignePleine: false, luLe: 1, recuLe: 1,
 }
-const POS = { position: { lat: 12.37, lng: -1.52, accordLe: 1 }, envoyeLe: 1, recuLe: 1 }
+const POS = { position: { lat: 12.37, lng: -1.52, accordLe: 1 }, envoyeLe: 1, recuLe: 1, sim: { codeAgent: '1234567', numeroAgent: '' } }
 const AVEC_LECTURE = { ...FICHE, oxygen: { lecture: LECTURE, positions: { principale: POS } } }
 const MAINTENANT = Date.UTC(2026, 11, 23, 10)
 
