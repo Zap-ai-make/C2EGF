@@ -136,8 +136,13 @@ service cloud.firestore {
 
     // LA LISTE DES SIM D'UNE FICHE N'EST ÉCRITE QUE PAR `commandeSim` (Admin
     // SDK), qui contrôle les doublons dans une transaction et journalise.
+    //
+    // `oxygen` (vérifier mon compte, spec 2026-12-23) : la lecture de la CNIB et
+    // les positions des SIM, écrites par le point d'entrée Oxygen seul. Le
+    // statut « Vérifié » s'en calcule : si un poste pouvait y écrire, il se
+    // poserait à la main depuis n'importe quelle boutique.
     function champsSimsServeur() {
-      return ['sims', 'identifiantsAgent', 'anciennesFiches'];
+      return ['sims', 'identifiantsAgent', 'anciennesFiches', 'oxygen'];
     }
 
     // Sur une fiche à plusieurs SIM, ces champs valent ceux de la SIM principale.
@@ -481,6 +486,21 @@ service cloud.firestore {
     }
 
     match /journalLiaisonsOxygen/{ligneId} {
+      allow read: if isSystemManager();
+      allow write: if false;
+    }
+
+    // Vérifier mon compte (spec 2026-12-23). Le répertoire des numéros
+    // d'identité ne sert qu'au serveur : il dit quelles fiches portent un
+    // numéro, personne d'autre n'a à le lire.
+    match /identitesClients/{cle} {
+      allow read, write: if false;
+    }
+
+    // Les lectures de CNIB et les positions reçues d'Oxygen : date, verdict,
+    // raison, sans identité. Le patron les consulte ; une trace que son auteur
+    // pourrait effacer n'en serait pas une.
+    match /journalVerification/{ligneId} {
       allow read: if isSystemManager();
       allow write: if false;
     }
