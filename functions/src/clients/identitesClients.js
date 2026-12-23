@@ -24,6 +24,12 @@ import { cleNumeroIdentite, jourUTC, statutVerification } from './verificationCo
 export const COLLECTION_IDENTITES = 'identitesClients'
 
 /**
+ * La marque « répertoire complet », posée par `scripts/remplirIdentitesClients.mjs`
+ * après son dernier lot. Aucun numéro normalisé (A-Z, 0-9) ne prend cet identifiant.
+ */
+export const DOC_ETAT_IDENTITES = '_etat'
+
+/**
  * Les lectures et les positions reçues d'Oxygen, et les positions effacées
  * quand une SIM change de fiche. Ici et non dans le point d'entrée Oxygen :
  * `commandeSim` y écrit aussi.
@@ -62,8 +68,12 @@ export async function verificationDeFiche(lecteur, db, { clientId, fiche, mainte
   const cleFiche = cleNumeroIdentite(fiche?.numeroIdentite)
   const autreCle = cleFiche && cleFiche !== cleLue ? cleFiche : ''
   const cles = cleLue ? [cleLue, autreCle].filter(Boolean) : []
-  const snaps = cles.length ? await lecteur.getAll(...cles.map((cle) => refCle(db, cle))) : []
-  const porteurs = new Map(cles.map((cle, i) => [cle, fichesDe(snaps[i])]))
+  // La marque « complet » dans la même lecture groupée (une de plus).
+  const snaps = cles.length ? await lecteur.getAll(refCle(db, DOC_ETAT_IDENTITES), ...cles.map((cle) => refCle(db, cle))) : []
+  // ⚠ FAIL CLOSED : un répertoire pas encore rempli, ou dont le remplissage
+  //   s'est interrompu, ne compte aucune fiche — personne n'est alors vérifié.
+  const complet = snaps.length > 0 && snaps[0].exists && snaps[0].get('complet') === true
+  const porteurs = new Map(cles.map((cle, i) => [cle, complet ? fichesDe(snaps[i + 1]) : []]))
 
   const statut = statutVerification({
     fiche: avecId,

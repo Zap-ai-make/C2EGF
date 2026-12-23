@@ -60,6 +60,8 @@ beforeEach(async () => {
   ])
   // Le répertoire des numéros, comme le déclencheur le tient.
   await majAnnuaireClientsHandler({ params: { clientId: 'f-awa' } }, { db, FieldValue, FieldPath })
+  // Le répertoire rempli une fois (scripts/remplirIdentitesClients.mjs).
+  await db.doc('identitesClients/_etat').set({ complet: true })
 }, 30000)
 
 const appeler = (corps) => traiterDemandeOxygen(corps, deps())

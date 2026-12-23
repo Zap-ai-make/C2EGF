@@ -64,6 +64,7 @@ beforeEach(async () => {
     db.doc('liaisonsOxygen/L3').set({ compteOxygen: 'ox-3', distributeurId: 'c2egf', clientId: 'c3', debutLe: Timestamp.fromMillis(T0 - 1000), finLe: null }),
     db.doc('globalClients/c3').set(FICHE),
     db.doc('identitesClients/B12345678').set({ fiches: ['c3'] }),
+    db.doc('identitesClients/_etat').set({ complet: true }),
     db.doc(`stores/${STORE}`).set({ active: true, name: 'Boutique 1' }),
     db.doc(`users/${UID}`).set({ role: 'member', active: true, storeId: STORE, name: 'Caissière', email: 'c@c2egf.test' }),
     db.doc(`clients/${STORE}/networkBalances/current`).set({ balances: { Orange: { stock: 100_000, liquidite: 50_000 } } }),

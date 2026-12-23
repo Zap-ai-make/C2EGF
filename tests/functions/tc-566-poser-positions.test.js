@@ -65,6 +65,8 @@ beforeEach(async () => {
   for (const id of ['f-awa', 'f-ancien']) {
     await majAnnuaireClientsHandler({ params: { clientId: id } }, { db, FieldValue, FieldPath })
   }
+  // Le répertoire rempli une fois (scripts/remplirIdentitesClients.mjs).
+  await db.doc('identitesClients/_etat').set({ complet: true })
 }, 30000)
 
 const appeler = (corps) => traiterDemandeOxygen(corps, deps())

@@ -158,6 +158,16 @@ describe('TC-476 — analyser un groupe', () => {
     expect(analyserGroupe(groupe, contexte()).blocages).toEqual(['Bloc Oxygen : une fiche a déjà une lecture de CNIB ou des positions'])
   })
 
+  it('[TC-476-OX2] à l’exécution aussi : un bloc Oxygen apparu depuis le rapport fait abandonner le groupe', () => {
+    const fiches = [
+      fiche('a', { numeroPersonnel: '70112233' }),
+      fiche('b', { numeroPersonnel: '70112233', oxygen: { positions: {} } }),
+    ]
+    let erreur = null
+    try { reunirGroupe(fiches, 'a', { nouvelId: () => 'n1' }) } catch (e) { erreur = e }
+    expect(erreur?.code).toBe('BLOC_OXYGEN')
+  })
+
   it('[TC-476-13] l’empreinte change avec une SIM, pas avec `updatedAt` ; les non terminées et le surplus de numéros sont signalés', () => {
     const avant = avecSims('a', [sim('principale', '4082157')], { numeroPersonnel: '70112233' })
     expect(empreinteFiche({ ...avant, updatedAt: { seconds: 9 } })).toBe(empreinteFiche(avant))

@@ -530,6 +530,11 @@ function simDejaSurLaGardee(gardee, sim) {
  * @returns {{gardee: object, supprimees: string[], deplacements: Array<{sourceId: string, sourceSimId: string, simId: string, avant: object, apres: object, derniere: boolean, doublon?: true}>, sansSim: string[], numerosEnTrop: string[]}}
  */
 export function reunirGroupe(fiches, gardeeId, { nouvelId, exclues = new Set() }) {
+  // ⚠ RELU À L'EXÉCUTION, PAS SEULEMENT AU RAPPORT : un bloc Oxygen apparu
+  //   depuis (une lecture de CNIB, des positions) ne se fusionne pas.
+  if (fiches.some((f) => f.oxygen !== undefined)) {
+    throw Object.assign(new Error('Bloc Oxygen : une fiche a déjà une lecture de CNIB ou des positions'), { code: 'BLOC_OXYGEN' })
+  }
   const ordre = ordreFusion(fiches, gardeeId)
   const { id: _gardeeId, ...donneesGardee } = ordre[0]
   let gardee = donneesGardee

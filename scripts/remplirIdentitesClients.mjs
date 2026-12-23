@@ -22,7 +22,9 @@
  *   2. Sans `--execute` : un rapport, sans aucune écriture — nombre de fiches,
  *      de numéros, d'écritures prévues, de valeurs de remplissage, et de fiches
  *      qui portent DÉJÀ un bloc `oxygen` (attendu : 0 avant la mise en service).
- *   3. Avec `--execute` : il écrit, par lots, en `arrayUnion` seulement.
+ *   3. Avec `--execute` : il efface la marque « complet », écrit par lots, en
+ *      `arrayUnion` seulement, puis pose la marque. Il refuse s'il trouve déjà
+ *      des blocs `oxygen` sur les fiches, sauf avec `--oxygen-vu`.
  *
  * ⚠ AUCUN NOM NI AUCUN NUMÉRO AU TERMINAL : ils resteraient dans l'historique.
  *
@@ -42,7 +44,7 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { readFile } from 'node:fs/promises'
 import { resolveResetProject, PRODUCTION_PROJECT_ID } from './lib/assertResetProject.mjs'
 import { echouerAvecAide } from './lib/aideIdentifiants.mjs'
-import { ecrireIdentites, rapportIdentites, repertoireDepuisTranches } from './lib/identitesClients.mjs'
+import { compterBlocsOxygen, ecrireIdentites, rapportIdentites, repertoireDepuisTranches } from './lib/identitesClients.mjs'
 
 const argv = process.argv.slice(2)
 const execute = argv.includes('--execute')
@@ -125,11 +127,20 @@ if (etat?.get('complet') !== true) {
 const tranches = annuaire.docs.filter((d) => d.id !== '_etat').map((d) => d.data())
 const repertoire = repertoireDepuisTranches(tranches)
 const rapport = rapportIdentites(repertoire, tranches)
+const blocsOxygen = await compterBlocsOxygen(db)
 
-console.log(`Lectures : ${annuaire.size} (l'annuaire)`)
+console.log(`Lectures : ${annuaire.size} (l'annuaire) + celles des fiches qui portent un bloc oxygen`)
 console.log(`Fiches : ${rapport.fiches} · numéros d'identité distincts : ${rapport.numeros} · écritures prévues : ${rapport.ecritures}`)
 console.log(`Valeurs portées par 3 fiches ou plus (du remplissage) : ${rapport.remplissage.length}`)
-console.log(`Fiches qui portent déjà un bloc oxygen : ${rapport.avecOxygen}${rapport.avecOxygen > 0 ? '  ⚠ attendu : 0 avant la mise en service — à regarder avant de prévenir Oxygen' : ''}`)
+console.log(`Fiches qui portent déjà un bloc oxygen : ${blocsOxygen}${blocsOxygen > 0 ? '  ⚠ attendu : 0 avant la mise en service' : ''}`)
+
+// ⚠ AVANT LA MISE EN SERVICE, UN BLOC OXYGEN N'A PAS ÉTÉ ÉCRIT PAR LE SERVEUR :
+//   un poste l'a posé avant les nouvelles règles. Le remplissage s'arrête là ;
+//   `--oxygen-vu` le relance une fois les fiches regardées (ou pour une
+//   réparation, Oxygen déjà en service).
+if (execute && blocsOxygen > 0 && !argv.includes('--oxygen-vu')) {
+  echouer(`REFUS : ${blocsOxygen} fiche(s) portent déjà un bloc oxygen. Les regarder, puis relancer avec --oxygen-vu.`)
+}
 
 if (execute) {
   const ecrites = await ecrireIdentites(db, FieldValue, repertoire)

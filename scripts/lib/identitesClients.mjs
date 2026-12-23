@@ -16,6 +16,9 @@ import { cleNumeroIdentite } from '../../functions/src/clients/verificationCompt
 
 export const COLLECTION_IDENTITES = 'identitesClients'
 
+/** La marque « répertoire complet » : un identifiant qu'aucun numéro normalisé (A-Z, 0-9) ne peut prendre. */
+export const DOC_ETAT_IDENTITES = '_etat'
+
 /** Une valeur portée par trois fiches ou plus est du remplissage (même seuil que le calcul). */
 const SEUIL_REMPLISSAGE = 3
 
@@ -41,29 +44,45 @@ export function repertoireDepuisTranches(tranches = []) {
   return repertoire
 }
 
-/**
- * Ce que le rapport dit, sans aucun nom.
- *
- * ⚠ `avecOxygen` DOIT VALOIR 0 AVANT LA MISE EN SERVICE : avant les nouvelles
- *   règles, une boutique pouvait écrire n'importe quel champ d'une fiche. Un
- *   bloc `oxygen` trouvé alors n'a pas été écrit par le serveur.
- */
+/** Ce que le rapport dit, sans aucun nom. */
 export function rapportIdentites(repertoire, tranches = []) {
-  const entrees = entreesDe(tranches)
   return {
-    fiches: entrees.length,
+    fiches: entreesDe(tranches).length,
     numeros: repertoire.size,
     ecritures: repertoire.size,
     remplissage: [...repertoire.entries()]
       .filter(([, fiches]) => fiches.length >= SEUIL_REMPLISSAGE)
       .map(([cle, fiches]) => ({ cle, fiches: fiches.length }))
       .sort((a, b) => b.fiches - a.fiches || a.cle.localeCompare(b.cle)),
-    avecOxygen: entrees.filter(([, entree]) => entree?.oxygen !== undefined).length,
   }
 }
 
-/** Écrit le répertoire par lots, en `arrayUnion`. Rend le nombre de documents écrits. */
+/**
+ * Les fiches qui portent DÉJÀ un bloc `oxygen`, comptées sur `globalClients`.
+ *
+ * ⚠ SUR LES FICHES, PAS SUR L'ANNUAIRE : l'annuaire ne reprend `oxygen` que pour
+ *   une fiche réécrite depuis le déploiement. Un bloc écrit par un poste AVANT
+ *   les nouvelles règles, sur une fiche restée telle quelle, n'y serait pas.
+ *   `orderBy` ne rend que les documents qui ont le champ : sans bloc, 0 lecture
+ *   facturée de plus que la requête.
+ *
+ * Avant la mise en service, le compte doit valoir 0.
+ */
+export async function compterBlocsOxygen(db) {
+  return (await db.collection('globalClients').orderBy('oxygen').limit(1000).get()).size
+}
+
+/**
+ * Écrit le répertoire par lots, en `arrayUnion`. Rend le nombre de documents écrits.
+ *
+ * ⚠ LA MARQUE « COMPLET » EST EFFACÉE AVANT LE PREMIER LOT ET POSÉE APRÈS LE
+ *   DERNIER. Sans elle, le serveur ne dit personne « vérifié »
+ *   (`verificationDeFiche`) : un remplissage interrompu ne laisse pas passer un
+ *   numéro que porte aussi une fiche du lot qui manque.
+ */
 export async function ecrireIdentites(db, FieldValue, repertoire) {
+  const etat = db.doc(`${COLLECTION_IDENTITES}/${DOC_ETAT_IDENTITES}`)
+  await etat.delete()
   const cles = [...repertoire.keys()]
   for (let debut = 0; debut < cles.length; debut += TAILLE_LOT) {
     const lot = db.batch()
@@ -72,5 +91,6 @@ export async function ecrireIdentites(db, FieldValue, repertoire) {
     }
     await lot.commit()
   }
+  await etat.set({ complet: true, rempliLe: new Date().toISOString() })
   return cles.length
 }

@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { ecrireIdentites, rapportIdentites, repertoireDepuisTranches } from '../../scripts/lib/identitesClients.mjs'
+import { compterBlocsOxygen, ecrireIdentites, rapportIdentites, repertoireDepuisTranches } from '../../scripts/lib/identitesClients.mjs'
 
 const tranche = (entrees) => ({ entrees })
 
@@ -36,21 +36,38 @@ describe('TC-573 — le répertoire, depuis l’annuaire', () => {
     })
   })
 
-  it('[TC-573-02] le rapport : numéros, écritures, remplissage, fiches qui portent déjà un bloc oxygen', () => {
+  it('[TC-573-02] le rapport : numéros, écritures, remplissage', () => {
     expect(rapportIdentites(repertoireDepuisTranches(TRANCHES), TRANCHES)).toEqual({
       fiches: 7,
       numeros: 2,
       ecritures: 2,
       remplissage: [{ cle: 'PASDECNIB', fiches: 3 }],
-      avecOxygen: 1,
     })
   })
 
-  it('[TC-573-03] l’écriture : arrayUnion seulement, par lots de 400 au plus', async () => {
+  it('[TC-573-04] les blocs oxygen se comptent sur les FICHES, pas sur l’annuaire', async () => {
+    const requetes = []
+    const db = {
+      collection: (nom) => ({
+        orderBy: (champ) => ({
+          limit: (n) => ({ get: async () => { requetes.push({ nom, champ, n }); return { size: 2 } } }),
+        }),
+      }),
+    }
+    expect(await compterBlocsOxygen(db)).toBe(2)
+    expect(requetes).toEqual([{ nom: 'globalClients', champ: 'oxygen', n: 1000 }])
+  })
+
+  it('[TC-573-03] l’écriture : la marque « complet » effacée d’abord, posée en dernier ; arrayUnion seulement, par lots de 400', async () => {
     const appels = []
     const lots = []
+    const marques = []
     const db = {
-      doc: (chemin) => ({ chemin }),
+      doc: (chemin) => ({
+        chemin,
+        delete: async () => { marques.push(['effacee', chemin, lots.length]) },
+        set: async (donnees) => { marques.push(['posee', chemin, lots.length, donnees.complet]) },
+      }),
       batch: () => {
         const lot = []
         lots.push(lot)
@@ -65,5 +82,8 @@ describe('TC-573 — le répertoire, depuis l’annuaire', () => {
     expect(await ecrireIdentites(db, FieldValue, repertoire)).toBe(850)
     expect(lots.map((l) => l.length)).toEqual([400, 400, 50])
     expect(appels[0]).toEqual({ chemin: 'identitesClients/B00000000', donnees: { fiches: { union: ['f0'] } }, options: { merge: true } })
+    // Effacée avant le premier lot, posée après le dernier : un remplissage
+    // interrompu laisse le répertoire marqué incomplet, et personne vérifié.
+    expect(marques).toEqual([['effacee', 'identitesClients/_etat', 0], ['posee', 'identitesClients/_etat', 3, true]])
   })
 })

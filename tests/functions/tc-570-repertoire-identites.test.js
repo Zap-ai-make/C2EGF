@@ -12,6 +12,7 @@ import { describe, it, beforeAll, afterAll, beforeEach, expect } from 'vitest'
 import { initializeApp, getApps, deleteApp } from 'firebase-admin/app'
 import { getFirestore, FieldValue, FieldPath } from 'firebase-admin/firestore'
 import { majAnnuaireClientsHandler } from '../../functions/src/clients/annuaireClients.js'
+import { compterBlocsOxygen } from '../../scripts/lib/identitesClients.mjs'
 import {
   COLLECTION_IDENTITES, COLLECTION_JOURNAL_VERIFICATION, porteursDe, verificationDeFiche,
 } from '../../functions/src/clients/identitesClients.js'
@@ -125,6 +126,25 @@ const AVEC_LECTURE = { ...FICHE, oxygen: { lecture: LECTURE, positions: { princi
 const MAINTENANT = Date.UTC(2026, 11, 23, 10)
 
 describe('TC-570 — le statut côté serveur', () => {
+  beforeEach(() => db.doc('identitesClients/_etat').set({ complet: true }))
+
+  it('[TC-570-10] sans la marque « complet », personne n’est vérifié (fail closed)', async () => {
+    await db.doc('identitesClients/_etat').delete()
+    await ecrire('f1', AVEC_LECTURE)
+    await majAnnuaireClientsHandler(evenement('f1', null, AVEC_LECTURE), deps())
+    expect(await verificationDeFiche(db, db, { clientId: 'f1', fiche: AVEC_LECTURE, maintenantMs: MAINTENANT }))
+      .toMatchObject({ statut: 'nonVerifie', raison: 'aucunNumeroSurFiche' })
+    await db.doc('identitesClients/_etat').set({ complet: false })
+    expect((await verificationDeFiche(db, db, { clientId: 'f1', fiche: AVEC_LECTURE, maintenantMs: MAINTENANT })).statut).toBe('nonVerifie')
+  })
+
+  it('[TC-570-11] les blocs oxygen comptés sur les fiches elles-mêmes', async () => {
+    await ecrire('f1', AVEC_LECTURE)
+    await ecrire('f2', FICHE)
+    await ecrire('f3', { ...FICHE, oxygen: { positions: {} } })
+    expect(await compterBlocsOxygen(db)).toBe(2)
+  })
+
   it('[TC-570-07] une fiche qui concorde, puis une seconde fiche au même numéro', async () => {
     await ecrire('f1', AVEC_LECTURE)
     await majAnnuaireClientsHandler(evenement('f1', null, AVEC_LECTURE), deps())
