@@ -327,6 +327,9 @@ export function analyserGroupe(groupe, { operations = new Map(), nonTerminees = 
     const racines = annotationsDansLeNom(nomAffiche(fiche))
     if (racines.length > 0) signaux.push(`Consigne dans le nom : ${nomAffiche(fiche)} (${racines.join(', ')})`)
   }
+  // Vérifier mon compte (spec 2026-12-23) : la fusion ne sait pas réunir deux
+  // lectures de CNIB ni deux jeux de positions. Bloqué, plutôt que perdu.
+  if (fiches.some((f) => f.oxygen !== undefined)) blocages.push('Bloc Oxygen : une fiche a déjà une lecture de CNIB ou des positions')
   const { enTrop } = numerosReunis(ordreFusion(fiches, gardeeId), { exclues })
   if (enTrop.length > 0) signaux.push(`Plus de ${MAX_NUMEROS_PERSONNELS} numéros personnels : ${enTrop.join(', ')}`)
   const attente = fiches.filter((f) => f.id !== gardeeId).reduce((n, f) => n + (nonTerminees.get(f.id) ?? 0), 0)

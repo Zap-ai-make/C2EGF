@@ -150,6 +150,14 @@ describe('TC-476 — analyser un groupe', () => {
     expect(analyserGroupe(groupe, contexte({ liaisons: { a: ['cpt-1'], b: ['cpt-1'] } })).blocages).toEqual([])
   })
 
+  it('[TC-476-OX] une fiche qui porte un bloc Oxygen bloque le groupe : la réunion pourrait perdre sa lecture ou ses positions', () => {
+    const groupe = groupeDe([
+      fiche('a', { numeroPersonnel: '70112233', oxygen: { lecture: { numero: 'B12345678' } } }),
+      fiche('b', { numeroPersonnel: '70112233' }),
+    ])
+    expect(analyserGroupe(groupe, contexte()).blocages).toEqual(['Bloc Oxygen : une fiche a déjà une lecture de CNIB ou des positions'])
+  })
+
   it('[TC-476-13] l’empreinte change avec une SIM, pas avec `updatedAt` ; les non terminées et le surplus de numéros sont signalés', () => {
     const avant = avecSims('a', [sim('principale', '4082157')], { numeroPersonnel: '70112233' })
     expect(empreinteFiche({ ...avant, updatedAt: { seconds: 9 } })).toBe(empreinteFiche(avant))
