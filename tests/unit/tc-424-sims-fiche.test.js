@@ -228,6 +228,13 @@ describe('TC-424 — lignes et porteur', () => {
     expect(l2).not.toHaveProperty('identifiantsAgent')
   })
 
+  it('[TC-424-OX] lignesSim ne recopie jamais le bloc oxygen : la ligne choisie devient le client de l’opération', () => {
+    const oxygen = { lecture: { numero: 'B12345678', naissance: '1990-05-14' }, positions: {} }
+    for (const ligne of nav.lignesSim([{ id: 'f1', ...troisSim(), oxygen }, { id: 'f2', nom: 'KONE', orange: '7654321', oxygen }])) {
+      expect(ligne).not.toHaveProperty('oxygen')
+    }
+  })
+
   it('chaque ligne porte la boutique de sa fiche ; la dernière SIM se retire par elle', () => {
     const deux = appliquer(nav, UNE_SIM, AJOUT_S2).fiche
     const lignes = nav.lignesSim([{ id: 'f1', ...deux }])

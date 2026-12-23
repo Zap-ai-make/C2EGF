@@ -11,6 +11,8 @@ import { AuthContext } from './AuthContext'
 import { EnvoisContext } from './envoisContexte.js'
 import { appliquerSimsEnAttente, clientsEnAttente } from '../utils/envoisEnAttente.js'
 import { appliquerGeste, deplacerSim, lignesSim, nouvelIdSim, porteurDe, simsDe } from '../utils/simsFiche.js'
+import { creerVerificationDe } from '../utils/verificationsFiches.js'
+import { jourUTC } from '../utils/verificationCompte.js'
 
 export const ClientsContext = createContext()
 
@@ -145,6 +147,10 @@ export function ClientsProvider({ children }) {
   // Une ligne par SIM : ce que la liste, la recherche et la saisie manipulent.
   // `clients` reste la liste des FICHES (Détails, Modifier, statistiques).
   const lignes = useMemo(() => lignesSim(clientsAffiches), [clientsAffiches])
+
+  // Le badge « Vérifié » de chaque fiche (spec 2026-12-23), sur l'annuaire en
+  // mémoire : une table par version de la liste, aucune lecture.
+  const verificationDe = useMemo(() => creerVerificationDe(clientsAffiches, jourUTC(Date.now())), [clientsAffiches])
 
   /**
    * CRÉER AVEC LA SIM D'UNE AUTRE FICHE (spec 2026-12-06, ajout du 2026-12-07) :
@@ -377,6 +383,7 @@ export function ClientsProvider({ children }) {
   const value = {
     clients: clientsAffiches,
     lignes,
+    verificationDe,
     loading,
     error,
     addClient,

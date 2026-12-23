@@ -1,12 +1,13 @@
 import { champsAgent } from '../../utils/agentFields.js'
 import BadgeRemboursement from '../clients/BadgeRemboursement.jsx'
+import BadgeVerification from '../clients/BadgeVerification.jsx'
 
 /**
  * @param {{ client: object|null, badge?: string|null }} props  `badge` : le badge
  *   de remboursement du client (spec 2026-12-18-statistiques-client §10.2),
  *   arrivé avec ses crédits ; rien tant qu'il n'est pas connu.
  */
-function ClientInfoDisplay({ client, badge = null }) {
+function ClientInfoDisplay({ client, badge = null, verification = null }) {
   if (!client) {
     return null
   }
@@ -23,6 +24,11 @@ function ClientInfoDisplay({ client, badge = null }) {
         {client.isManual && (
           <span className="ml-2 rounded bg-warn-soft px-2 py-1 text-xs font-semibold text-warn">
             Non enregistré
+          </span>
+        )}
+        {verification && (
+          <span className="ml-2 align-middle">
+            <BadgeVerification verification={verification} />
           </span>
         )}
       </h3>

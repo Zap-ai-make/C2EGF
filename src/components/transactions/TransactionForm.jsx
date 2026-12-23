@@ -1,9 +1,10 @@
 import { repartirValeurAgent } from '../../utils/agentFields.js'
 import { lignesSim } from '../../utils/simsFiche.js'
-import { useState, useEffect, useMemo, useCallback, useId, useRef } from 'react'
+import { useState, useEffect, useMemo, useCallback, useId, useRef, useContext } from 'react'
 import { Lightbulb, AlertTriangle } from 'lucide-react'
 import ClientSearch from './ClientSearch'
 import ClientInfoDisplay from './ClientInfoDisplay'
+import { ClientsContext } from '../../context/ClientsContext.jsx'
 import AlerteCreditsReseau from './AlerteCreditsReseau'
 import { demandeDeCredits } from '../../utils/creditsReseau.js'
 import { useCreditsReseau, oublierCreditsReseau } from '../../hooks/useCreditsReseau.js'
@@ -42,6 +43,8 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
   const [selectedClient, setSelectedClient] = useState(null)
   const [manualAgentCode, setManualAgentCode] = useState('')
   const [clientSearchResetToken, setClientSearchResetToken] = useState(0)
+  // Le badge « Vérifié » du client choisi (spec 2026-12-23) ; sans fournisseur, rien.
+  const verificationDe = useContext(ClientsContext)?.verificationDe
   const [amount, setAmount] = useState('')
   const [network, setNetwork] = useState('Orange')
   // Les libellés visibles RELIÉS à leur champ : sans ce lien, un lecteur
@@ -415,7 +418,11 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
         </div>
 
         {/* Affichage des informations du client sélectionné */}
-        <ClientInfoDisplay client={clientDesigne || clientManuel} badge={creditsReseau.badge} />
+        <ClientInfoDisplay
+          client={clientDesigne || clientManuel}
+          badge={creditsReseau.badge}
+          verification={clientDesigne && verificationDe ? verificationDe(clientDesigne.id) : null}
+        />
         <AlerteCreditsReseau {...creditsReseau} />
 
         {/* Montant */}

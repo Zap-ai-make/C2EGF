@@ -7,6 +7,8 @@ import { useTheme } from '../context/ThemeContext.jsx'
 import { AuthContext } from '../context/AuthContext'
 import { MONTH_OPTIONS, TABLE_HEADERS } from '../constants'
 import TableRow from './TableRow'
+import { creerVerificationDe } from '../utils/verificationsFiches.js'
+import { jourUTC } from '../utils/verificationCompte.js'
 import Pagination from './Pagination'
 import Toast from './Toast'
 import PageHeader from './ui/PageHeader'
@@ -29,6 +31,8 @@ function ClientsTable({ clients, fiches = [], onEdit, onRetirer, onImportClients
   const { toasts, showToast, removeToast } = useToast()
   const { activeStore } = useContext(AuthContext)
   const { searchTerm, setSearchTerm, selectedMonth, setSelectedMonth, filteredClients } = useClientsFilter(clients)
+  // Le badge « Vérifié » de chaque fiche (spec 2026-12-23), sur les fiches en mémoire.
+  const verificationDe = useMemo(() => creerVerificationDe(fiches, jourUTC(Date.now())), [fiches])
   const { paginatedData, ...paginationProps } = usePagination(filteredClients)
 
   // Le client dont on regarde l'historique. `null` ferme le panneau — et le hook
@@ -189,6 +193,7 @@ function ClientsTable({ clients, fiches = [], onEdit, onRetirer, onImportClients
                 onDetails={(ligne) => { setAnnonceDetails(''); setFicheDetailsId(ligne.id) }}
                 onRetirer={onRetirer ? setLigneARetirer : undefined}
                 peutRetirer={Boolean(activeStore?.id) && boutiqueQuiRetire(client) === activeStore.id}
+                verification={verificationDe(client.id)}
               />
             ))}
           </tbody>

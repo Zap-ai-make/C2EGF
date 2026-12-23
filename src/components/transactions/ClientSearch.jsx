@@ -1,7 +1,9 @@
-import { useState, useMemo, useEffect, useCallback } from 'react'
+import { useState, useMemo, useEffect, useCallback, useContext } from 'react'
 import { Plus } from 'lucide-react'
 import { libelleAgent } from '../../utils/agentFields.js'
 import { chercherClients } from '../../utils/rechercheClients.js'
+import { ClientsContext } from '../../context/ClientsContext.jsx'
+import BadgeVerification from '../clients/BadgeVerification.jsx'
 
 /**
  * Ce que le menu montre. Au-delà, il DIT combien d'autres existent : une liste
@@ -13,6 +15,9 @@ function ClientSearch({ clients, onClientSelect, selectedClient, onManualCodeCha
   const [searchTerm, setSearchTerm] = useState('')
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('')
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
+  // Le badge « Vérifié » de chaque fiche (spec 2026-12-23). Le contexte est lu
+  // sans son hook : hors de la caisse, la recherche marche sans badge.
+  const verificationDe = useContext(ClientsContext)?.verificationDe
 
   // Un client choisi DEPUIS L'EXTÉRIEUR (la fiche qu'on vient de créer) s'affiche
   // comme un client choisi dans la liste : son nom dans le champ, pas le code
@@ -105,8 +110,9 @@ function ClientSearch({ clients, onClientSelect, selectedClient, onManualCodeCha
               }}
               className="px-3 py-2 cursor-pointer hover:bg-gray-100 border-b border-gray-200 last:border-b-0"
             >
-              <div className="text-sm text-gray-800">
-                {formatClientDisplay(client)}
+              <div className="flex flex-wrap items-center gap-2 text-sm text-gray-800">
+                <span>{formatClientDisplay(client)}</span>
+                {verificationDe && <BadgeVerification verification={verificationDe(client.id)} />}
               </div>
             </li>
           ))}

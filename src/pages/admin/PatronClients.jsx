@@ -9,6 +9,8 @@ import ErrorState from '../../components/ui/ErrorState.jsx'
 import RetirerSimDialog from '../../components/clients/RetirerSimDialog.jsx'
 import DetailsFichePanel from '../../components/clients/DetailsFichePanel.jsx'
 import { lignesSim, nouvelIdSim } from '../../utils/simsFiche.js'
+import { creerVerificationDe } from '../../utils/verificationsFiches.js'
+import { jourUTC } from '../../utils/verificationCompte.js'
 import { executerCommandeSim } from '../../services/simService.js'
 
 // Ni l'un ni l'autre n'est arbitraire : au-delà, `chercherClients` replie des
@@ -53,6 +55,8 @@ function PatronClients() {
   const [ficheDetailsId, setFicheDetailsId] = useState(null)
   const [annonceDetails, setAnnonceDetails] = useState('')
   const lignes = useMemo(() => lignesSim(clients), [clients])
+  // Le badge « Vérifié » de chaque fiche (spec 2026-12-23), sur les fiches en mémoire.
+  const verificationDe = useMemo(() => creerVerificationDe(clients, jourUTC(Date.now())), [clients])
   const ficheDetails = ficheDetailsId ? clients.find((c) => c.id === ficheDetailsId) ?? null : null
 
   useEffect(() => {
@@ -184,6 +188,7 @@ function PatronClients() {
                   onDetails={(c) => { setAnnonceDetails(''); setFicheDetailsId(c.id) }}
                   onRetirer={setLigneARetirer}
                   peutRetirer
+                  verification={verificationDe(client.id)}
                 />
               ))}
             </tbody>

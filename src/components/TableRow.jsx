@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import { champsAgent } from '../utils/agentFields.js'
+import BadgeVerification from './clients/BadgeVerification.jsx'
 
 /**
  * Une ligne de la liste des clients : UNE SIM (spec 2026-12-04).
@@ -12,7 +13,7 @@ import { champsAgent } from '../utils/agentFields.js'
  * @param {boolean} peutRetirer  Supprimer actif : la SIM a été enregistrée par
  *   la boutique de la caissière (ou c'est le patron de C2EGF).
  */
-const TableRow = memo(({ client, index, onEdit, onHistorique, onDetails, onRetirer, peutRetirer = false, nomFige = false }) => {
+const TableRow = memo(({ client, index, onEdit, onHistorique, onDetails, onRetirer, peutRetirer = false, nomFige = false, verification = null }) => {
   // Une fiche d'avant la séparation n'a qu'un champ : il se range ici, à la
   // lecture, sans que la base soit réécrite (utils/agentFields.js).
   const agent = champsAgent(client)
@@ -35,6 +36,12 @@ const TableRow = memo(({ client, index, onEdit, onHistorique, onDetails, onRetir
           lignes qui défilent sous lui. */}
       <td className={`px-4 py-3 text-base ${nomFige ? `sticky left-0 z-10 ${fondLigne}` : ''}`}>
         {client.nom}
+        {/* Le badge de la FICHE (vérifier mon compte) : le même sur chaque SIM. */}
+        {verification && (
+          <span className="ml-2 align-middle">
+            <BadgeVerification verification={verification} />
+          </span>
+        )}
       </td>
       <td className="whitespace-nowrap px-4 py-3 text-base">
         {client.prenom}

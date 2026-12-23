@@ -305,7 +305,10 @@ export function lignesSim(fiches = []) {
   const lignes = []
   for (const fiche of fiches) {
     if (!fiche) continue
-    const { sims: _sims, identifiantsAgent: _identifiants, ...personne } = fiche
+    // ⚠ NI `oxygen` (vérifier mon compte) : la ligne choisie devient le
+    //   `client` de l'opération ; la CNIB et la date de naissance partiraient
+    //   dans l'historique, et chez Oxygen par `lireActivite`.
+    const { sims: _sims, identifiantsAgent: _identifiants, oxygen: _oxygen, ...personne } = fiche
     const sims = simsDe(fiche)
     const multi = estMultiSim(fiche)
     for (const sim of sims) {
