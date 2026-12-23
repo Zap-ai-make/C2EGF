@@ -146,7 +146,21 @@ export function clientDeFiche(clientId, fiche, sim = null) {
 export function demandeurRendu(demandeur) {
   if (!demandeur || typeof demandeur !== 'object' || Array.isArray(demandeur)) return null
   const { compte, personne, nom, titre } = demandeur
-  return { compte, personne, nom, titre }
+  const verification = badgeRendu(demandeur.verification)
+  return { compte, personne, nom, titre, ...(verification ? { verification } : {}) }
+}
+
+const STATUTS_BADGE = Object.freeze(['verifie', 'nonVerifie'])
+const BASES_BADGE = Object.freeze(['pieceSeule', 'pieceEtFiche'])
+
+/**
+ * Le badge de qui demande (v14 §15.2), figé à l'arrivée de la demande : le
+ * statut et sa base, rien d'autre ; `null` s'il est absent ou mal formé.
+ */
+function badgeRendu(verification) {
+  if (!verification || typeof verification !== 'object') return null
+  const { statut, base } = verification
+  return STATUTS_BADGE.includes(statut) && BASES_BADGE.includes(base) ? { statut, base } : null
 }
 
 /**

@@ -65,7 +65,7 @@ import {
 } from './simsOxygen.js'
 import { departsDuJournal } from '../clients/journalSims.js'
 import { COLLECTION_JOURNAL_VERIFICATION, verificationDeFiche } from '../clients/identitesClients.js'
-import { lectureRecue, memePositionSim, positionsRecues } from './verificationOxygen.js'
+import { lectureRecue, memePositionSim, positionsRecues, verificationGerantRecue } from './verificationOxygen.js'
 
 /** Le compte de service qui appelle, créé dans CE projet (docs/deployer-les-functions.md §8). */
 export const COMPTE_APPELANT = 'oxygen-appel'
@@ -725,18 +725,42 @@ const NOM_DEMANDEUR_MAX = 80
 
 const textePropre = (valeur) => (typeof valeur === 'string' ? valeur.replace(/\s+/g, ' ').trim() : '')
 
-/** Qui demande : les quatre clés, toutes ; affichage seulement, il n'autorise rien. */
-function validerDemandeur(demandeur) {
+/**
+ * Qui demande : les quatre clés, toutes ; affichage seulement, il n'autorise rien.
+ *
+ * `avecVerification` (v14 §15.2) : une demande peut porter le badge d'une
+ * gérante ou d'un gérant, envoyé par Oxygen, dans sa seule forme permise. Pour
+ * le patron, il est retiré SANS contrôle de forme : c'est le CRM qui le pose
+ * (`avecBadgeDuPatron`). Ailleurs (`envoyePar` des positions), il est refusé.
+ */
+function validerDemandeur(demandeur, { avecVerification = false } = {}) {
   if (!estObjetSimple(demandeur)) invalide('Demandeur invalide.')
-  validerCles(demandeur, ['compte', 'personne', 'nom', 'titre'])
+  validerCles(demandeur, avecVerification ? [...CLES_DEMANDEUR, 'verification'] : CLES_DEMANDEUR)
   const nom = textePropre(demandeur.nom)
   if (!nom || nom.length > NOM_DEMANDEUR_MAX || !TITRES_DEMANDEUR.includes(demandeur.titre)) invalide('Demandeur invalide.')
-  return {
+  const rendu = {
     compte: valider(demandeur.compte, FORMAT_COMPTE, 'Demandeur invalide.'),
     personne: valider(demandeur.personne, FORMAT_COMPTE, 'Demandeur invalide.'),
     nom,
     titre: demandeur.titre,
   }
+  if (demandeur.verification === undefined || demandeur.titre === 'Patron') return rendu
+  const badge = verificationGerantRecue(demandeur.verification)
+  if (!badge.ok) invalide('Demandeur invalide.')
+  return { ...rendu, verification: badge.verification }
+}
+
+const CLES_DEMANDEUR = Object.freeze(['compte', 'personne', 'nom', 'titre'])
+
+/**
+ * Le badge du patron (v14 §15.2) : calculé ici, d'après la fiche lue par la
+ * demande, à son arrivée — puis figé. Sans fiche (sa dernière SIM partie), rien.
+ * À appeler avant toute écriture de la transaction.
+ */
+async function avecBadgeDuPatron(t, db, v11, { liaison, fiche, maintenantMs }) {
+  if (v11.demandeur?.titre !== 'Patron' || !fiche?.exists) return v11
+  const { statut, base } = await verificationDeFiche(t, db, { clientId: liaison.clientId, fiche: fiche.data(), maintenantMs })
+  return { ...v11, demandeur: { ...v11.demandeur, verification: { statut, base } } }
 }
 
 /**
@@ -754,7 +778,7 @@ function validerV11(corps) {
     if (!pointDeVente || pointDeVente.length > POINT_DE_VENTE_MAX) invalide('Point de vente invalide.')
     v11.pointDeVente = pointDeVente
   }
-  if (corps.demandeur !== undefined) v11.demandeur = validerDemandeur(corps.demandeur)
+  if (corps.demandeur !== undefined) v11.demandeur = validerDemandeur(corps.demandeur, { avecVerification: true })
   return v11
 }
 
@@ -937,7 +961,8 @@ async function demander(corps, { db, Timestamp, maintenant, oxygen }) {
 
     const donnees = nouvelleDemande({
       oxygen, ids, liaison, fiche, code: designee.code, boutiqueId, boutique, heure, Timestamp,
-      sens: corps.sens, reseau: corps.reseau, montant: corps.montant, saisieLe: corps.saisieLe, v11,
+      sens: corps.sens, reseau: corps.reseau, montant: corps.montant, saisieLe: corps.saisieLe,
+      v11: await avecBadgeDuPatron(t, db, v11, { liaison, fiche, maintenantMs: heure.toMillis() }),
     })
     t.set(ref, donnees)
     return { ok: true, demande: avecDealer(demandeRendue(ref.id, donnees), boutique.data()) }
@@ -1098,7 +1123,8 @@ async function rembourser(corps, { db, Timestamp, maintenant, oxygen }) {
       oxygen, ids, liaison, fiche, boutiqueId, boutique, heure, Timestamp, secours,
       code: designee.code || (fiche.exists ? '' : chiffres(ligne.code)),
       sens: 'depot', reseau, montant: corps.montant, saisieLe: corps.saisieLe,
-      nature: NATURES_DEMANDE.REMBOURSEMENT, cibleId: operationId, mode: corps.mode, v11,
+      nature: NATURES_DEMANDE.REMBOURSEMENT, cibleId: operationId, mode: corps.mode,
+      v11: await avecBadgeDuPatron(t, db, v11, { liaison, fiche, maintenantMs: heure.toMillis() }),
       ...(designee.payePar ? { payePar: designee.payePar } : {}),
     })
     t.set(ref, donnees)
@@ -1137,7 +1163,8 @@ async function rembourserSiege(corps, { db, Timestamp, maintenant, oxygen }) {
       oxygen, ids, liaison, fiche, boutiqueId, boutique, heure, Timestamp,
       code: designee.code,
       sens: 'depot', reseau, montant: corps.montant, saisieLe: corps.saisieLe,
-      nature: NATURES_DEMANDE.REMB_SIEGE, mode: corps.mode, v11,
+      nature: NATURES_DEMANDE.REMB_SIEGE, mode: corps.mode,
+      v11: await avecBadgeDuPatron(t, db, v11, { liaison, fiche, maintenantMs: heure.toMillis() }),
     })
     t.set(ref, donnees)
     return { ok: true, demande: demandeRendue(ref.id, donnees) }
