@@ -64,6 +64,8 @@ import {
   FORMAT_CODE_SIM, clesVerrouDe, codesDeFiche, partageUneSim, refusDeNom, simDeCode, simDeLigne, simPartieDe, simsPartiesDe,
 } from './simsOxygen.js'
 import { departsDuJournal } from '../clients/journalSims.js'
+import { COLLECTION_JOURNAL_VERIFICATION, verificationDeFiche } from '../clients/identitesClients.js'
+import { lectureRecue } from './verificationOxygen.js'
 
 /** Le compte de service qui appelle, créé dans CE projet (docs/deployer-les-functions.md §8). */
 export const COMPTE_APPELANT = 'oxygen-appel'
@@ -679,6 +681,12 @@ async function lireActivite(corps, { db, Timestamp, maintenant, oxygen }) {
     .sort((a, b) => b.createdAt - a.createdAt)
   const lignes = page.docs.map((d) => enLigne(d, 'history')).filter(Boolean)
 
+  // Le statut « Vérifié » (liaison v8 §11.5) : mêmes règles que le nom — première
+  // page d'une liaison active, fiche existante. 0 à 2 lectures du répertoire.
+  const verification = avecNom && ficheLue
+    ? await verificationDeFiche(db, db, { clientId: liaison.clientId, fiche: ficheLue, maintenantMs: debutAppelMs })
+    : null
+
   // Le nom (v5) et les SIM (v6) de la fiche : première page d'une liaison
   // active seulement, et fiche existante.
   return repondre({
@@ -686,6 +694,7 @@ async function lireActivite(corps, { db, Timestamp, maintenant, oxygen }) {
     ...(avecNom && ficheLue ? { ...nomsAgentFiche(ficheLue), codes: codesDeFiche(ficheLue) } : {}),
     // Les SIM parties, grisées chez Oxygen : même quand la fiche n'existe plus.
     ...(avecNom ? { anciennesSims: parties } : {}),
+    ...(verification ? { verification } : {}),
   })
 }
 
@@ -1267,10 +1276,79 @@ async function lireDemandes(corps, { db, Timestamp, maintenant, oxygen }) {
   return repondre({ ok: true, demandes })
 }
 
+// ─── Vérifier le compte (contrat de liaison v8 §11) ───────────────────────────
+//
+// Oxygen dépose la lecture de la CNIB du patron ; le CRM la range dans le bloc
+// `oxygen` de la fiche, que seul le serveur écrit, et rend le statut qu'il en
+// calcule (`verificationDeFiche`). Le statut n'est jamais stocké.
+
+/** La liaison ouverte de ce compte et la fiche qu'elle désigne ; sinon le refus. */
+async function ficheDeLaLiaison(t, db, ids, oxygen) {
+  const liaison = liaisonDuCompte(await t.get(db.doc(`${COLLECTION_LIAISONS}/${ids.liaisonId}`)), ids, oxygen)
+  if (!liaison) return { refus: refus('liaison_inconnue') }
+  const remplacee = await remplacementDe(t, db, liaison, ids.compteOxygen)
+  if (remplacee) return { refus: remplacee }
+  if (liaison.finLe) return { refus: refus('liaison_fermee') }
+  const ficheRef = db.doc(`globalClients/${liaison.clientId}`)
+  const fiche = await t.get(ficheRef)
+  // La dernière SIM partie (spec 2026-12-07) : la liaison peut survivre à sa fiche.
+  if (!fiche.exists) return { refus: refus('fiche_absente') }
+  return { liaison, ficheRef, fiche: fiche.data() }
+}
+
+/**
+ * La lecture de la CNIB du patron (§11.2).
+ *
+ * ⚠ REJOUABLE : le même `luLe` et le même `numero` ne réécrivent rien — le
+ *   serveur Oxygen réessaie après une panne. Une lecture plus ANCIENNE que la
+ *   lecture gardée (une retentative en retard) est journalisée sans la remplacer.
+ *
+ * ⚠ LE JOURNAL NE GARDE NI NOM NI NUMÉRO : la date, le verdict, la raison.
+ */
+async function deposerLecture(corps, { db, Timestamp, maintenant, oxygen }) {
+  const ids = validerCommun(corps, ['lecture', 'declare'], oxygen)
+  const recue = lectureRecue(corps)
+  if (!recue.ok) invalide(recue.message)
+  if (!oxygen.actif) return fermee()
+
+  const ms = maintenant()
+  return repondre(await db.runTransaction(async (t) => {
+    const contexte = await ficheDeLaLiaison(t, db, ids, oxygen)
+    if (contexte.refus) return contexte.refus
+    const { liaison, ficheRef, fiche } = contexte
+
+    const gardee = fiche.oxygen?.lecture
+    const rejeu = gardee?.luLe === recue.lecture.luLe && gardee?.numero === recue.lecture.numero
+    const retenue = !rejeu && !(gardee && recue.lecture.luLe < gardee.luLe)
+    const lecture = { ...recue.lecture, recuLe: ms }
+    const apres = retenue ? { ...fiche, oxygen: { ...fiche.oxygen, lecture, declare: recue.declare } } : fiche
+
+    // Toutes les lectures avant la première écriture de la transaction.
+    const verification = await verificationDeFiche(t, db, { clientId: liaison.clientId, fiche: apres, maintenantMs: ms })
+    if (rejeu) return { ok: true, verification }
+
+    if (retenue) {
+      t.update(ficheRef, { 'oxygen.lecture': lecture, 'oxygen.declare': recue.declare, updatedAt: Timestamp.fromMillis(ms) })
+    }
+    t.set(db.collection(COLLECTION_JOURNAL_VERIFICATION).doc(), {
+      type: 'lecture',
+      clientId: liaison.clientId,
+      liaisonId: ids.liaisonId,
+      heure: Timestamp.fromMillis(ms),
+      luLe: recue.lecture.luLe,
+      retenue,
+      statut: verification.statut,
+      ...(verification.raison ? { raison: verification.raison } : {}),
+    })
+    return { ok: true, verification }
+  }))
+}
+
 const ACTIONS = Object.freeze({
   rechercher, relier, consommerPourCodeSecret, lireActivite,
   listerBoutiques, demander, annuler, lireDemandes, etatDemande,
   rembourser, rembourserSiege,
+  deposerLecture,
 })
 
 /**
