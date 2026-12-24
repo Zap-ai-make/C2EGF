@@ -518,3 +518,49 @@ describe('TC-477 — après la relecture', () => {
     expect((await lireFiche('m2')).exists).toBe(true)
   }, 300_000)
 })
+
+// Revue de sécurité automatique du 21 décembre : une liaison d'un seul compte,
+// apparue entre le rapport et la fusion, passait. La validation s'était faite
+// sans le signal « liaison Oxygen active » ; sur un groupe rattaché par une SIM
+// seulement, le compte relié aurait vu l'activité d'un autre agent.
+describe('TC-477 — les liaisons Oxygen depuis le rapport', () => {
+  it('[TC-477-27] le rapport garde les comptes reliés à chaque fiche', () => {
+    const fiches = rapport().groupes().flatMap((g) => g.fiches)
+    expect(fiches.find((f) => f.id === 'f1').liaisons).toEqual(['cpt-1'])
+    expect(fiches.find((f) => f.id === 'f2').liaisons).toEqual([])
+  }, 120_000)
+
+  it('[TC-477-28] une liaison apparue depuis le rapport, même d’un seul compte : le groupe est sauté, rien n’est écrit', async () => {
+    const r = rapport()
+    valider(r.dossier, 'f4')
+    await db.doc(`${COLLECTION_LIAISONS}/l3`).set({ clientId: 'f3', compteOxygen: 'cpt-3', finLe: null })
+    const { code, sortie } = fusionner(r.dossier)
+    expect(code, sortie).toBe(0)
+    expect(sortie).toMatch(/Fusionnés : 0 · sautés : 1/)
+    expect(sortie).toMatch(/liaison Oxygen apparue sur f3 depuis le rapport/)
+    expect((await lireFiche('f3')).exists).toBe(true)
+    expect(await compter('journalSims')).toBe(0)
+  }, 180_000)
+
+  it('[TC-477-29] une liaison terminée depuis le rapport ne fait rien sauter : elle retire un danger', async () => {
+    const r = rapport()
+    valider(r.dossier, 'f1')
+    await db.doc(`${COLLECTION_LIAISONS}/l1`).update({ finLe: Timestamp.now() })
+    const { code, sortie } = fusionner(r.dossier)
+    expect(code, sortie).toBe(0)
+    expect(sortie).toMatch(/Fusionnés : 1 · sautés : 0/)
+  }, 180_000)
+
+  it('[TC-477-30] un rapport d’avant, sans les liaisons de ses fiches : sauté, refaire le rapport', async () => {
+    const r = rapport()
+    valider(r.dossier, 'f1')
+    const fichier = path.join(r.dossier, 'groupes.json')
+    const json = JSON.parse(readFileSync(fichier, 'utf8'))
+    for (const g of json.groupes) for (const f of g.fiches) delete f.liaisons
+    writeFileSync(fichier, JSON.stringify(json))
+    const { sortie } = fusionner(r.dossier)
+    expect(sortie).toMatch(/sautés : 1/)
+    expect(sortie).toMatch(/rapport sans les liaisons Oxygen/)
+    expect((await lireFiche('f2')).exists).toBe(true)
+  }, 180_000)
+})

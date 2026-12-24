@@ -539,8 +539,12 @@ autre fiche ne la change pas : la fusion saute alors le groupe.
   liaisons des fiches supprimées restent actives (plan 6) ; le patron de l'agent
   se relie une fois à la gardée. Oxygen n'est pas prévenu sur le moment : il
   rattrape au prochain accueil de l'agent.
-- Un groupe est **sauté** si une fiche a changé depuis le rapport, ou si une
-  fiche à supprimer a une demande d'agent en attente : refaire le rapport. Il est
+- Un groupe est **sauté** si une fiche a changé depuis le rapport, si une
+  liaison Oxygen y est apparue depuis (même d'un seul compte : la validation
+  ne l'a pas vue), ou si une fiche à supprimer a une demande d'agent en
+  attente : refaire le rapport. Une liaison terminée depuis ne fait rien
+  sauter. Un rapport fait avant le 24 décembre ne garde pas les liaisons : ses
+  groupes sont tous sautés. Il est
   **abandonné** si une de ses SIM est aussi sur une fiche hors du groupe. Dans
   les deux cas, rien n'est écrit.
 - La copie des fiches (`copie-<horodatage>.ndjson`, une par lancement) est

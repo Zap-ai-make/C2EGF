@@ -248,7 +248,8 @@ async function faireLeRapport() {
       id: a.id,
       gardeeId: a.gardeeId,
       bloque: a.blocages.length > 0,
-      fiches: a.fiches.map((f) => ({ id: f.id, empreinte: empreinteFiche(f) })),
+      // Les comptes que la validation a vus : la fusion refuse ceux apparus depuis.
+      fiches: a.fiches.map((f) => ({ id: f.id, empreinte: empreinteFiche(f), liaisons: [...(liaisons.get(f.id) ?? [])].sort() })),
     })),
   }, null, 2)}\n`, 'utf8')
 
@@ -340,18 +341,44 @@ async function refuserHorsDuGroupe(t, deplacements, idsDuGroupe) {
 }
 
 /**
- * Les comptes Oxygen reliés aux fiches du groupe, maintenant : liaisons
- * actives seulement. `lire` : `(requete) => requete.get()`, ou `t.get` dans
- * une transaction.
+ * Les comptes Oxygen reliés à chaque fiche du groupe, maintenant :
+ * `Map<id, Set<compte>>`, liaisons actives seulement. `lire` :
+ * `(requete) => requete.get()`, ou `t.get` dans une transaction.
  *
  * ⚠ RELUS À LA FUSION, PAS SEULEMENT AU RAPPORT (revue de sécurité du 16
  *   décembre). Une liaison d'un autre compte créée entre les deux laisserait
  *   ce compte voir l'activité future des SIM d'un autre agent : l'échec que la
  *   spec nomme en premier.
  */
-async function comptesOxygen(lire, idsDuGroupe) {
+async function liaisonsActives(lire, idsDuGroupe) {
   const snap = await lire(db.collection(COLLECTION_LIAISONS).where('clientId', 'in', idsDuGroupe))
-  return new Set(snap.docs.filter((doc) => doc.data().finLe == null).map((doc) => String(doc.data().compteOxygen ?? '')))
+  const parFiche = new Map()
+  for (const doc of snap.docs) {
+    const { clientId, compteOxygen, finLe } = doc.data()
+    if (finLe != null) continue
+    if (!parFiche.has(clientId)) parFiche.set(clientId, new Set())
+    parFiche.get(clientId).add(String(compteOxygen ?? ''))
+  }
+  return parFiche
+}
+
+const comptesDe = (parFiche) => new Set([...parFiche.values()].flatMap((comptes) => [...comptes]))
+
+/**
+ * ⚠ UNE LIAISON APPARUE DEPUIS LE RAPPORT FAIT SAUTER LE GROUPE, MÊME D'UN SEUL
+ *   COMPTE (revue de sécurité du 21 décembre). Le rapport l'aurait signalée
+ *   (« liaison Oxygen active ») ; la validation s'est faite sans elle. Sur un
+ *   groupe rattaché par une SIM seulement, le compte relié verrait l'activité
+ *   d'un autre agent. Une liaison terminée depuis ne fait rien sauter : elle
+ *   retire un danger.
+ */
+function refuserLiaisonApparue(groupe, parFiche) {
+  for (const fiche of groupe.fiches) {
+    if (!Array.isArray(fiche.liaisons)) throw new Saut('rapport sans les liaisons Oxygen de ses fiches : refaire le rapport')
+    if ([...(parFiche.get(fiche.id) ?? [])].some((compte) => !fiche.liaisons.includes(compte))) {
+      throw new Saut(`liaison Oxygen apparue sur ${fiche.id} depuis le rapport : refaire le rapport`)
+    }
+  }
 }
 
 /**
@@ -431,9 +458,9 @@ function fusionnerUnGroupe(lot, groupe, { exclues, attendues, copie }) {
       throw new Abandon(`plus de ${MAX_FICHES_PAR_GROUPE} fiches avec ses anciennes`)
     }
     await refuserHorsDuGroupe(t, reunion.deplacements, idsDuGroupe)
-    if ((await comptesOxygen((requete) => t.get(requete), idsDuGroupe)).size > 1) {
-      throw new Abandon('liaisons Oxygen de comptes différents')
-    }
+    const liaisons = await liaisonsActives((requete) => t.get(requete), idsDuGroupe)
+    if (comptesDe(liaisons).size > 1) throw new Abandon('liaisons Oxygen de comptes différents')
+    refuserLiaisonApparue(groupe, liaisons)
 
     const heure = FieldValue.serverTimestamp()
     const donneesDe = (id) => {
@@ -525,9 +552,9 @@ async function reunirLesGroupesValides(dossier) {
       const aSupprimer = fiches.filter((f) => f.id !== groupe.gardeeId)
       const enDemande = aSupprimer.find((f) => enAttente.has(f.id))
       if (enDemande) throw new Saut(`demande d’agent en attente sur ${enDemande.id}`)
-      if ((await comptesOxygen((requete) => requete.get(), fiches.map((f) => f.id))).size > 1) {
-        throw new Saut('liaisons Oxygen de comptes différents depuis le rapport')
-      }
+      const liaisons = await liaisonsActives((requete) => requete.get(), fiches.map((f) => f.id))
+      if (comptesDe(liaisons).size > 1) throw new Saut('liaisons Oxygen de comptes différents depuis le rapport')
+      refuserLiaisonApparue(groupe, liaisons)
       for (const f of aSupprimer) {
         // `delete()` ne supprime pas les sous-collections : elles survivraient,
         // invisibles, à leur fiche (purge d'octobre).
