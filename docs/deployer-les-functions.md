@@ -1146,7 +1146,10 @@ Contrats Oxygen : liaison v8 §11 et demandes v14 §15.
    node scripts/remplirIdentitesClients.mjs --execute --allow-production
    ```
    Il demande de taper le projectId. Coût : environ 64 lectures, et une écriture
-   par numéro distinct (le rapport en donne le nombre).
+   par numéro distinct (le rapport en donne le nombre). En décembre 2026 :
+   11 888, soit 60 % des 20 000 écritures gratuites du jour. Le lancer un soir,
+   et pas le même jour qu'un autre gros script (rattrapage du §25). Il finit par
+   « Écrits : <n> documents dans identitesClients. »
 
    Il pose à la fin la marque « répertoire complet » (`identitesClients/_etat`).
    **Sans elle, le serveur ne dit personne « vérifié »** : un remplissage
