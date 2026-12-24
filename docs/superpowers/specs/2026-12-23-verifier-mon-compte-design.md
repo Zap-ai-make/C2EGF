@@ -521,9 +521,20 @@ Une nouvelle section dans `docs/deployer-les-functions.md`, dans cet ordre :
 - **L'écran et le serveur peuvent différer un instant** : l'écran calcule sur
   l'annuaire, qui suit la fiche avec quelques secondes de retard. Le serveur fait
   foi pour Oxygen.
-- **Le remplissage du répertoire** : une fiche modifiée pendant le script peut
-  laisser une entrée en trop. On le lance quand personne ne saisit, et la
-  prochaine écriture de cette fiche corrige l'entrée.
+- **Le répertoire peut s'écarter des fiches** : une fiche modifiée pendant le
+  remplissage, une exécution perdue du déclencheur, deux corrections croisées.
+  Trois parades, ajoutées après la relecture de la branche :
+  - le déclencheur réécrit la clé courante à chaque écriture de la fiche, même
+    sans changement de numéro, et il est réessayé après une panne : une fiche
+    manquante revient ;
+  - au calcul, les autres porteurs du numéro lu (deux au plus) sont relus, et
+    une fiche dont le numéro a changé, ou qui n'existe plus, est écartée : une
+    entrée en trop ne fait pas dire « numéro sur une autre fiche » ;
+  - sans la marque `identitesClients/_etat { complet: true }`, posée par le
+    script après son dernier lot, personne n'est vérifié.
+
+  Coût d'un calcul côté serveur : la marque, la clé lue, la clé de la fiche si
+  elle diffère, plus deux fiches au plus quand une autre porte le numéro lu.
 - **La date de naissance est lue par toutes les boutiques** : c'est la décision
   9 de l'utilisateur, notée ici pour la plateforme police.
 - **Les chiffres de contrôle** suivent une formule publique : ils prouvent une

@@ -9,6 +9,9 @@
  */
 
 import { describe, it, beforeAll, afterAll, beforeEach, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { initializeApp, getApps, deleteApp } from 'firebase-admin/app'
 import { getFirestore, FieldValue, FieldPath } from 'firebase-admin/firestore'
 import { majAnnuaireClientsHandler } from '../../functions/src/clients/annuaireClients.js'
@@ -110,6 +113,23 @@ describe('TC-570 — le déclencheur tient le répertoire', () => {
     expect(await porteursDe(db, db, 'B00000001')).toEqual([])
   })
 
+  it('[TC-570-12] une fiche perdue de sa clé y revient à sa prochaine écriture, même sans changer de numéro', async () => {
+    await ecrire('f1', FICHE)
+    await majAnnuaireClientsHandler(evenement('f1', null, FICHE), deps())
+    // Une exécution perdue, ou deux corrections rapides croisées.
+    await db.doc(`${COLLECTION_IDENTITES}/B12345678`).set({ fiches: [] })
+    const corrigee = { ...FICHE, prenom: 'AWA MARIAM' }
+    await ecrire('f1', corrigee)
+    await majAnnuaireClientsHandler(evenement('f1', FICHE, corrigee), deps())
+    expect(await porteurs('B12345678')).toEqual(['f1'])
+  })
+
+  it('[TC-570-14] le déclencheur est réessayé après une panne (il relit la fiche : sans effet en double)', () => {
+    const source = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../functions/src/index.js'), 'utf8')
+    // Les options tiennent sur la ligne qui suit l'appel ; `{clientId}` y met une accolade.
+    expect(source).toMatch(/majAnnuaireClients = onDocumentWritten\(\s*\{[^\n]*retry: true/)
+  })
+
   it('[TC-570-06b] un événement sans `data` (les tests de l’annuaire) ne casse rien', async () => {
     await ecrire('f1', FICHE)
     await majAnnuaireClientsHandler({ params: { clientId: 'f1' } }, deps())
@@ -136,6 +156,18 @@ describe('TC-570 — le statut côté serveur', () => {
       .toMatchObject({ statut: 'nonVerifie', raison: 'aucunNumeroSurFiche' })
     await db.doc('identitesClients/_etat').set({ complet: false })
     expect((await verificationDeFiche(db, db, { clientId: 'f1', fiche: AVEC_LECTURE, maintenantMs: MAINTENANT })).statut).toBe('nonVerifie')
+  })
+
+  it('[TC-570-13] une entrée en trop (numéro changé depuis, fiche supprimée) ne fait pas dire « autre fiche »', async () => {
+    await ecrire('f1', AVEC_LECTURE)
+    await ecrire('fX', { ...FICHE, numeroIdentite: 'B99999999' })
+    await db.doc(`${COLLECTION_IDENTITES}/B12345678`).set({ fiches: ['f1', 'fX', 'fY'] })
+    expect(await verificationDeFiche(db, db, { clientId: 'f1', fiche: AVEC_LECTURE, maintenantMs: MAINTENANT }))
+      .toEqual({ statut: 'verifie', base: 'pieceEtFiche', calculeLe: MAINTENANT })
+    // Une vraie autre fiche, elle, compte toujours.
+    await ecrire('fZ', { ...FICHE, nom: 'AUTRE' })
+    await db.doc(`${COLLECTION_IDENTITES}/B12345678`).set({ fiches: ['f1', 'fZ'] })
+    expect((await verificationDeFiche(db, db, { clientId: 'f1', fiche: AVEC_LECTURE, maintenantMs: MAINTENANT })).raison).toBe('numeroSurAutreFiche')
   })
 
   it('[TC-570-11] les blocs oxygen comptés sur les fiches elles-mêmes', async () => {

@@ -315,6 +315,15 @@ function cleanNote(value) {
   if (typeof value !== 'string' || value.length > NOTE_MAX) fail('STORE_TRANSACTION_INVALID', 'Note invalide.')
   return value.trim()
 }
+/**
+ * Le client d'une opération : la personne et sa SIM, jamais ce que la fiche
+ * porte en plus. Un poste resté sur un ancien écran recopierait la fiche
+ * entière — le numéro de CNIB, la date de naissance et les positions du bloc
+ * `oxygen` resteraient dans l'historique et le journal d'audit (vérifier mon
+ * compte, relecture de la branche, I-3).
+ */
+const clientSansFiche = ({ oxygen: _oxygen, sims: _sims, identifiantsAgent: _identifiants, ...client }) => client
+
 function cleanTransaction(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) fail('STORE_TRANSACTION_INVALID', 'Transaction invalide.')
   if (JSON.stringify(input).length > 20_000) fail('STORE_TRANSACTION_INVALID', 'Transaction trop volumineuse.')
@@ -326,7 +335,7 @@ function cleanTransaction(input) {
   if (![...PENDING, ...VALIDATED].includes(statut)) fail('STORE_TRANSACTION_INVALID', 'Statut initial non autorisé.')
   const clientId = cleanId(input.clientId, 'clientId')
   return {
-    ...(input.client && typeof input.client === 'object' && !Array.isArray(input.client) ? { client: input.client } : {}),
+    ...(input.client && typeof input.client === 'object' && !Array.isArray(input.client) ? { client: clientSansFiche(input.client) } : {}),
     clientId,
     type,
     reseau,
@@ -360,7 +369,7 @@ function cleanRembSiege(input) {
   const statut = String(input.statut || '').trim()
   if (![...PENDING, ...VALIDATED].includes(statut)) fail('STORE_TRANSACTION_INVALID', 'Statut initial non autorisé.')
   return {
-    ...(input.client && typeof input.client === 'object' && !Array.isArray(input.client) ? { client: input.client } : {}),
+    ...(input.client && typeof input.client === 'object' && !Array.isArray(input.client) ? { client: clientSansFiche(input.client) } : {}),
     clientId: cleanId(input.clientId, 'clientId'),
     ...(typeof input.code === 'string' ? { code: input.code.slice(0, 160) } : {}),
     montant: cleanAmount(input.montant),

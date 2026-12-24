@@ -19,7 +19,7 @@
  * ⚠ ÉCRIT PAR LE SERVEUR SEUL, LU PAR LUI SEUL : les règles le ferment à tous.
  */
 
-import { cleNumeroIdentite, jourUTC, statutVerification } from './verificationCompte.js'
+import { SEUIL_REMPLISSAGE_IDENTITE, cleNumeroIdentite, jourUTC, statutVerification } from './verificationCompte.js'
 
 export const COLLECTION_IDENTITES = 'identitesClients'
 
@@ -74,6 +74,17 @@ export async function verificationDeFiche(lecteur, db, { clientId, fiche, mainte
   //   s'est interrompu, ne compte aucune fiche — personne n'est alors vérifié.
   const complet = snaps.length > 0 && snaps[0].exists && snaps[0].get('complet') === true
   const porteurs = new Map(cles.map((cle, i) => [cle, complet ? fichesDe(snaps[i + 1]) : []]))
+
+  // ⚠ LES AUTRES PORTEURS DU NUMÉRO LU SONT RELUS (au plus deux : au-delà,
+  //   c'est du remplissage). Le répertoire peut garder une fiche dont le numéro
+  //   a changé depuis, ou qui n'existe plus : elle ne doit pas faire dire
+  //   « numéro sur une autre fiche » (relecture de la branche, I-1).
+  const autres = (porteurs.get(cleLue) ?? []).filter((id) => id !== clientId)
+  if (cleLue && autres.length > 0 && autres.length < SEUIL_REMPLISSAGE_IDENTITE) {
+    const relues = await lecteur.getAll(...autres.map((id) => db.doc(`globalClients/${id}`)))
+    const ecartees = new Set(autres.filter((_, i) => !relues[i].exists || cleNumeroIdentite(relues[i].get('numeroIdentite')) !== cleLue))
+    porteurs.set(cleLue, porteurs.get(cleLue).filter((id) => !ecartees.has(id)))
+  }
 
   const statut = statutVerification({
     fiche: avecId,

@@ -356,8 +356,12 @@ export const pointEntreeOxygen = onRequest(
 const ANNUAIRE = Object.freeze({ region: 'us-central1', maxInstances: 3 })
 const depsAnnuaire = { db, FieldValue, FieldPath }
 
+// `retry` : le handler relit la fiche et n'écrit qu'en fusion ou en `arrayUnion`,
+// donc un nouvel essai est sans effet en double. Sans lui, une exécution
+// perdue laisserait le répertoire des numéros d'identité faux (relecture de
+// « vérifier mon compte », I-1).
 export const majAnnuaireClients = onDocumentWritten(
-  { ...ANNUAIRE, document: 'globalClients/{clientId}' },
+  { ...ANNUAIRE, document: 'globalClients/{clientId}', retry: true },
   (event) => majAnnuaireClientsHandler(event, depsAnnuaire)
 )
 

@@ -361,7 +361,7 @@ function TransactionForm({ clients, embedded = false, onComplete, onCancel, onAd
    */
   const choisirFicheExistante = useCallback((fiche, sim = null) => {
     setClientACreer(null)
-    setSelectedClient((sim && lignesSim([fiche]).find((ligne) => ligne.simId === sim.id)) || fiche)
+    setSelectedClient((sim && lignesSim([fiche]).find((ligne) => ligne.simId === sim.id)) || lignesSim([fiche])[0] || fiche)
     setManualAgentCode('')
   }, [])
 

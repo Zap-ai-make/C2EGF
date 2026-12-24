@@ -14,7 +14,8 @@
  * Après le déploiement de `majAnnuaireClients`, AVANT de prévenir Oxygen que
  * C2EGF est en service (docs/deployer-les-functions.md §29), et quand personne
  * ne saisit : une fiche modifiée pendant le script peut laisser une entrée en
- * trop, que sa prochaine modification corrige.
+ * trop. Le calcul l'écarte (il relit les autres porteurs du numéro), et le
+ * déclencheur remet à sa clé une fiche qui en manque, à sa prochaine écriture.
  *
  * CE QU'IL FAIT
  * ─────────────

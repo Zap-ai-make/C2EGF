@@ -1115,16 +1115,23 @@ Contrats Oxygen : liaison v8 §11 et demandes v14 §15.
    ```powershell
    npx firebase deploy --only firestore:rules --project production
    ```
-2. **Les quatre functions**, guillemets compris (§1) :
+2. **Les cinq functions**, guillemets compris (§1) :
    ```powershell
-   npx firebase deploy --only "functions:majAnnuaireClients,functions:pointEntreeOxygen,functions:commandeSim,functions:storeTransactionCommand" --project production
+   npx firebase deploy --only "functions:majAnnuaireClients,functions:reconstruireAnnuaireClients,functions:pointEntreeOxygen,functions:commandeSim,functions:storeTransactionCommand" --project production
    ```
    - `majAnnuaireClients` : l'annuaire reprend le bloc `oxygen`, et tient à jour
-     le répertoire des numéros d'identité (`identitesClients`) ;
+     le répertoire des numéros d'identité (`identitesClients`). Il est désormais
+     réessayé après une panne ;
+   - `reconstruireAnnuaireClients` : la réparation de l'annuaire. **Elle doit
+     suivre** : une version ancienne, lancée un jour pour réparer, effacerait
+     le bloc `oxygen` de tout l'annuaire, et toutes les caisses afficheraient
+     « Non vérifié » ;
    - `pointEntreeOxygen` : les deux actions, le statut dans `lireActivite`, le
      badge de qui demande ;
    - `commandeSim` : une SIM déplacée ou retirée perd sa position ;
-   - `storeTransactionCommand` : le badge de qui demande, recopié sur l'opération.
+   - `storeTransactionCommand` : le badge de qui demande, recopié sur l'opération ;
+     et le client d'une opération ne garde jamais le bloc `oxygen`, même envoyé
+     par un poste resté sur l'ancien écran.
 3. **Le répertoire des numéros**, une fois, quand personne ne saisit :
    ```powershell
    node scripts/remplirIdentitesClients.mjs
@@ -1143,7 +1150,10 @@ Contrats Oxygen : liaison v8 §11 et demandes v14 §15.
    Il pose à la fin la marque « répertoire complet » (`identitesClients/_etat`).
    **Sans elle, le serveur ne dit personne « vérifié »** : un remplissage
    interrompu se relance simplement.
-4. **Le front** : push de `feat/espace-patron`, puis la Preview, puis la Production.
+4. **Le front** : d'abord fusionner `feat/verifier-compte` dans
+   `feat/espace-patron`, puis le push de `feat/espace-patron`, la Preview, la
+   Production. Ensuite, **recharger tous les postes caisse** : un poste resté sur
+   l'ancien écran ne montre pas le badge.
 5. **Prévenir Oxygen** que C2EGF est en service. **Pas avant l'étape 3** : sans le
    répertoire rempli, le serveur ne dit personne « vérifié » (il ne trouve pas la
    fiche sous son propre numéro), et un numéro déjà porté par une autre fiche

@@ -132,15 +132,18 @@ export async function majAnnuaireClientsHandler(event, { db, FieldValue, FieldPa
  * ⚠ LA CLÉ COURANTE VIENT DE LA FICHE RELUE, comme l'entrée de l'annuaire : un
  *   événement en retard ne peut pas y remettre un numéro que la fiche n'a plus.
  *   L'événement ne donne que la clé d'AVANT, à retirer si elle diffère.
- *   Rien n'est écrit quand rien n'a bougé : une correction du nom ne coûte pas
- *   d'écriture de plus.
+ *
+ * ⚠ LA CLÉ COURANTE EST RÉÉCRITE À CHAQUE PASSAGE (`arrayUnion`, sans effet en
+ *   double), même quand le numéro n'a pas bougé : une exécution perdue, ou deux
+ *   corrections croisées, laisseraient sinon la fiche hors de sa clé pour
+ *   toujours — et une autre fiche au même numéro passerait pour la seule
+ *   (relecture de la branche, I-1). Une écriture de plus par fiche modifiée.
  */
 async function suivreIdentite(event, { db, FieldValue }, clientId, fiche) {
-  const cleDe = (snap) => (snap?.exists ? cleNumeroIdentite(snap.data()?.numeroIdentite) : '')
   const cleCourante = fiche.exists ? cleNumeroIdentite(fiche.data()?.numeroIdentite) : ''
-  const cleAvant = cleDe(event?.data?.before)
-  const cleApres = cleDe(event?.data?.after)
-  if (event?.data && cleAvant === cleCourante && cleApres === cleCourante) return
+  const avant = event?.data?.before
+  const cleAvant = avant?.exists ? cleNumeroIdentite(avant.data()?.numeroIdentite) : ''
+  if (!cleCourante && !cleAvant) return
   await majIdentites(db, FieldValue, { clientId, cleAvant, cleCourante })
 }
 
