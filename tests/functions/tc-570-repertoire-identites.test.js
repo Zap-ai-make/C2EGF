@@ -53,6 +53,7 @@ const porteurs = async (cle) => (await db.doc(`${COLLECTION_IDENTITES}/${cle}`).
 const ecrire = (clientId, donnees) => db.doc(`globalClients/${clientId}`).set(donnees)
 
 const FICHE = { nom: 'TRAORE', prenom: 'AWA', numeroIdentite: 'b 1234-5678', codeAgent: '1234567', numeroAgent: '' }
+const LECTURE_570 = { nom: 'TRAORE', prenoms: 'AWA', expiration: '2030-01-01', controlesJustes: true, lignePleine: false, luLe: 1, recuLe: 1 }
 
 describe('TC-570 — le déclencheur tient le répertoire', () => {
   it('[TC-570-01] une fiche créée entre sous son numéro normalisé', async () => {
@@ -122,6 +123,16 @@ describe('TC-570 — le déclencheur tient le répertoire', () => {
     await ecrire('f1', corrigee)
     await majAnnuaireClientsHandler(evenement('f1', FICHE, corrigee), deps())
     expect(await porteurs('B12345678')).toEqual(['f1'])
+  })
+
+  it('[TC-570-15] un numéro démesuré n’entre pas au répertoire et ne fait pas échouer le déclencheur (réessayé sans fin)', async () => {
+    const demesure = { ...FICHE, numeroIdentite: `B${'1'.repeat(2000)}` }
+    await ecrire('f1', demesure)
+    await expect(majAnnuaireClientsHandler(evenement('f1', null, demesure), deps())).resolves.toBeTruthy()
+    expect((await db.collection(COLLECTION_IDENTITES).get()).size).toBe(0)
+    const lue = { ...demesure, oxygen: { lecture: { ...LECTURE_570, numero: 'B12345678' }, positions: {} } }
+    await expect(verificationDeFiche(db, db, { clientId: 'f1', fiche: lue, maintenantMs: Date.UTC(2026, 11, 23) }))
+      .resolves.toMatchObject({ statut: 'nonVerifie' })
   })
 
   it('[TC-570-14] le déclencheur est réessayé après une panne (il relit la fiche : sans effet en double)', () => {

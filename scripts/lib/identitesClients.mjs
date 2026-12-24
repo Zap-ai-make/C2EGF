@@ -12,7 +12,8 @@
  *   liste lui ferait perdre une fiche ajoutée entre la lecture et l'écriture.
  */
 
-import { cleNumeroIdentite } from '../../functions/src/clients/verificationCompte.js'
+// La clé bornée du répertoire : la même que le déclencheur et le calcul.
+import { cleRepertoire as cleNumeroIdentite } from '../../functions/src/clients/identitesClients.js'
 
 export const COLLECTION_IDENTITES = 'identitesClients'
 

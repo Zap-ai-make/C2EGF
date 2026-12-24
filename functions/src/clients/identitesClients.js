@@ -38,6 +38,19 @@ export const COLLECTION_JOURNAL_VERIFICATION = 'journalVerification'
 
 const refCle = (db, cle) => db.doc(`${COLLECTION_IDENTITES}/${cle}`)
 
+/**
+ * Au-delà, ce n'est pas un numéro de pièce : une CNIB lue en fait 20 au plus.
+ * Une valeur démesurée deviendrait un identifiant de document refusé, et le
+ * déclencheur, réessayé, échouerait sans fin.
+ */
+export const LONGUEUR_CLE_MAX = 40
+
+/** La clé d'un numéro d'identité pour le répertoire ; `''` si elle n'en est pas une. */
+export function cleRepertoire(valeur) {
+  const cle = cleNumeroIdentite(valeur)
+  return cle.length <= LONGUEUR_CLE_MAX ? cle : ''
+}
+
 const fichesDe = (snap) => (snap.exists ? (snap.get('fiches') ?? []) : [])
 
 /**
@@ -64,8 +77,8 @@ export async function porteursDe(lecteur, db, cle) {
  */
 export async function verificationDeFiche(lecteur, db, { clientId, fiche, maintenantMs }) {
   const avecId = { ...fiche, id: clientId }
-  const cleLue = cleNumeroIdentite(fiche?.oxygen?.lecture?.numero)
-  const cleFiche = cleNumeroIdentite(fiche?.numeroIdentite)
+  const cleLue = cleRepertoire(fiche?.oxygen?.lecture?.numero)
+  const cleFiche = cleRepertoire(fiche?.numeroIdentite)
   const autreCle = cleFiche && cleFiche !== cleLue ? cleFiche : ''
   const cles = cleLue ? [cleLue, autreCle].filter(Boolean) : []
   // La marque « complet » dans la même lecture groupée (une de plus).
@@ -82,7 +95,7 @@ export async function verificationDeFiche(lecteur, db, { clientId, fiche, mainte
   const autres = (porteurs.get(cleLue) ?? []).filter((id) => id !== clientId)
   if (cleLue && autres.length > 0 && autres.length < SEUIL_REMPLISSAGE_IDENTITE) {
     const relues = await lecteur.getAll(...autres.map((id) => db.doc(`globalClients/${id}`)))
-    const ecartees = new Set(autres.filter((_, i) => !relues[i].exists || cleNumeroIdentite(relues[i].get('numeroIdentite')) !== cleLue))
+    const ecartees = new Set(autres.filter((_, i) => !relues[i].exists || cleRepertoire(relues[i].get('numeroIdentite')) !== cleLue))
     porteurs.set(cleLue, porteurs.get(cleLue).filter((id) => !ecartees.has(id)))
   }
 
@@ -96,16 +109,21 @@ export async function verificationDeFiche(lecteur, db, { clientId, fiche, mainte
 }
 
 /**
- * La fiche passe de la clé d'avant à la clé courante.
+ * La fiche passe de la clé d'avant à sa clé courante, lue DANS la transaction.
  *
+ * ⚠ UNE TRANSACTION, PAS UNE LECTURE PUIS DES ÉCRITURES : deux exécutions qui se
+ *   croisent pourraient sinon retirer la fiche de sa clé courante — et une
+ *   autre fiche au même numéro passerait pour la seule. La fiche change
+ *   pendant ? La transaction recommence sur la nouvelle.
  * ⚠ `set` FUSIONNÉ, PAS `update` : la clé n'a peut-être jamais été écrite. Un
  *   retrait sur une clé absente laisse au plus une liste vide.
  */
-export async function majIdentites(db, FieldValue, { clientId, cleAvant, cleCourante }) {
-  const ecritures = []
-  if (cleCourante) ecritures.push(refCle(db, cleCourante).set({ fiches: FieldValue.arrayUnion(clientId) }, { merge: true }))
-  if (cleAvant && cleAvant !== cleCourante) {
-    ecritures.push(refCle(db, cleAvant).set({ fiches: FieldValue.arrayRemove(clientId) }, { merge: true }))
-  }
-  await Promise.all(ecritures)
+export async function majIdentites(db, FieldValue, { clientId, cleAvant }) {
+  const ficheRef = db.doc(`globalClients/${clientId}`)
+  await db.runTransaction(async (t) => {
+    const fiche = await t.get(ficheRef)
+    const cleCourante = fiche.exists ? cleRepertoire(fiche.get('numeroIdentite')) : ''
+    if (cleCourante) t.set(refCle(db, cleCourante), { fiches: FieldValue.arrayUnion(clientId) }, { merge: true })
+    if (cleAvant && cleAvant !== cleCourante) t.set(refCle(db, cleAvant), { fiches: FieldValue.arrayRemove(clientId) }, { merge: true })
+  })
 }

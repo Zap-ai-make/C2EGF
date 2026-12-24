@@ -31,8 +31,7 @@
  *   l'ancien champ `orange`, et afficher un code que la fiche n'a plus.
  */
 
-import { majIdentites } from './identitesClients.js'
-import { cleNumeroIdentite } from './verificationCompte.js'
+import { cleRepertoire, majIdentites } from './identitesClients.js'
 
 export const COLLECTION_ANNUAIRE = 'annuaireClients'
 
@@ -140,11 +139,12 @@ export async function majAnnuaireClientsHandler(event, { db, FieldValue, FieldPa
  *   (relecture de la branche, I-1). Une écriture de plus par fiche modifiée.
  */
 async function suivreIdentite(event, { db, FieldValue }, clientId, fiche) {
-  const cleCourante = fiche.exists ? cleNumeroIdentite(fiche.data()?.numeroIdentite) : ''
+  const cleCourante = fiche.exists ? cleRepertoire(fiche.data()?.numeroIdentite) : ''
   const avant = event?.data?.before
-  const cleAvant = avant?.exists ? cleNumeroIdentite(avant.data()?.numeroIdentite) : ''
+  const cleAvant = avant?.exists ? cleRepertoire(avant.data()?.numeroIdentite) : ''
   if (!cleCourante && !cleAvant) return
-  await majIdentites(db, FieldValue, { clientId, cleAvant, cleCourante })
+  // La clé courante est relue dans la transaction de `majIdentites`.
+  await majIdentites(db, FieldValue, { clientId, cleAvant })
 }
 
 /**
