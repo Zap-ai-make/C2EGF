@@ -1094,7 +1094,7 @@ donne même le lien qui le crée.
 
 ---
 
-## 29. Vérifier mon compte (Oxygen) : règles, quatre functions, le répertoire, le front
+## 29. Vérifier mon compte (Oxygen) : règles, cinq functions, le répertoire, le front
 
 Spec : `docs/superpowers/specs/2026-12-23-verifier-mon-compte-design.md`.
 Contrats Oxygen : liaison v8 §11 et demandes v14 §15.
@@ -1115,8 +1115,9 @@ Contrats Oxygen : liaison v8 §11 et demandes v14 §15.
    ```powershell
    npx firebase deploy --only firestore:rules --project production
    ```
-2. **Les cinq functions**, guillemets compris (§1) :
+2. **Les cinq functions**, guillemets compris (§1), découverte allongée (§2) :
    ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
    npx firebase deploy --only "functions:majAnnuaireClients,functions:reconstruireAnnuaireClients,functions:pointEntreeOxygen,functions:commandeSim,functions:storeTransactionCommand" --project production
    ```
    - `majAnnuaireClients` : l'annuaire reprend le bloc `oxygen`, et tient à jour
