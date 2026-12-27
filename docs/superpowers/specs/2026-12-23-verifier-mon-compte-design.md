@@ -224,7 +224,13 @@ Les raisons s'évaluent dans l'ordre de la liaison §11.3 ; la première qui éc
 est rendue :
 
 1. `aucuneLecture` : pas de `oxygen.lecture`.
-2. `controleFaux` : `controlesJustes` vaut faux.
+2. `controleFaux` : `controlesJustes` vaut faux. Depuis la v10 (§13.3, validée le
+   2026-12-27), seulement pour la bande : une lecture `source: 'saisie'` (CNIB
+   usée, saisie à la main dans Oxygen) passe directement à `pieceExpiree`. Une
+   lecture sans `source`, ou d'une autre source, est la bande. La saisie arrive
+   avec `controlesJustes` et `lignePleine` à faux et sa date de naissance, sinon
+   400 ; le journal garde la source ; le bloc Oxygen dit « Saisie à la main le »
+   au lieu de « Lue le » (TC-575).
 3. `pieceExpiree` : `aujourdhui` est après `expiration`.
 4. `numeroSurAutreFiche` : le numéro lu, normalisé, est porté par une autre fiche,
    et par moins de 3 fiches en tout. Cela vaut même si la fiche porte aussi ce

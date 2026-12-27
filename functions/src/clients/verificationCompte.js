@@ -1,7 +1,8 @@
 /**
  * verificationCompte.js — le statut « Vérifié / Non vérifié » d'une fiche.
  *
- * Contrat : C:\dev\oxygen\docs\contrats\liaison-agent.md, version 8, §11.3.
+ * Contrat : C:\dev\oxygen\docs\contrats\liaison-agent.md, version 8, §11.3,
+ * et version 10, §13.3 (une saisie à la main échappe à controleFaux).
  * Spec : docs/superpowers/specs/2026-12-23-verifier-mon-compte-design.md §6.2.
  *
  * Le CRM compare la DERNIÈRE lecture de CNIB déposée par Oxygen avec la fiche
@@ -128,7 +129,9 @@ const non = (raison) => ({ statut: 'nonVerifie', raison, base: BASE })
 export function statutVerification({ fiche, porteursLu = [], porteursFiche = null, aujourdhui } = {}) {
   const lecture = fiche?.oxygen?.lecture
   if (!lecture || typeof lecture !== 'object') return non('aucuneLecture')
-  if (lecture.controlesJustes !== true) return non('controleFaux')
+  // Une saisie à la main n'a pas de bande à contrôler (v10 §13.3). Toute autre
+  // source, ou aucune, est la bande : ses contrôles comptent.
+  if (lecture.source !== 'saisie' && lecture.controlesJustes !== true) return non('controleFaux')
   // ⚠ FAIL CLOSED : une date d'expiration ou du jour illisible ne laisse
   //   jamais passer une pièce — `undefined > '2030-01-01'` vaut faux.
   if (!FORMAT_JOUR.test(String(lecture.expiration)) || !FORMAT_JOUR.test(String(aujourdhui))

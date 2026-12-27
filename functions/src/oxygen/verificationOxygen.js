@@ -3,7 +3,8 @@
  * compte », avant toute lecture en base.
  *
  * Contrat : C:\dev\oxygen\docs\contrats\liaison-agent.md, version 8, §11.2
- * (`deposerLecture`) et §11.4 (`poserPositions`) ; contrat des demandes,
+ * (`deposerLecture`) et §11.4 (`poserPositions`), complétés par la version 10,
+ * §13.2 (la saisie à la main, `lecture.source`) ; contrat des demandes,
  * version 14, §15.2 (le badge d'un gérant).
  *
  * Chaque fonction rend `{ ok: true, … }` ou `{ ok: false, message }`, comme
@@ -16,7 +17,9 @@
 import { positionSaisie } from '../boutiques/position.js'
 import { FORMAT_CODE_SIM } from './simsOxygen.js'
 
-const CLES_LECTURE = Object.freeze(['nom', 'prenoms', 'numero', 'naissance', 'expiration', 'controlesJustes', 'lignePleine', 'luLe'])
+const CLES_LECTURE = Object.freeze(['nom', 'prenoms', 'numero', 'naissance', 'expiration', 'controlesJustes', 'lignePleine', 'luLe', 'source'])
+/** D'où vient la lecture (v10 §13.2). Absente, c'est la bande : un relais d'avant la v10. */
+const SOURCES = Object.freeze(['bande', 'saisie'])
 const CLES_DECLARE = Object.freeze(['quartier', 'numeroPersonnel', 'whatsapp'])
 const CLES_POSITION = Object.freeze(['lat', 'lng', 'precisionM', 'accordLe'])
 
@@ -53,12 +56,17 @@ const estTelephone = (valeur) => typeof valeur === 'string' && FORMAT_TELEPHONE.
 
 /**
  * La lecture de la CNIB du patron et ce qu'il déclare (§11.2). Rendues telles
- * qu'arrivées : `declare` absent vaut `{}`.
+ * qu'arrivées : `declare` absent vaut `{}`, `source` absente n'est pas ajoutée.
+ *
+ * ⚠ UNE SAISIE À LA MAIN (v10 §13.2) n'a pas de bande à contrôler : elle vient
+ *   avec `controlesJustes` et `lignePleine` à faux, et sa date de naissance.
+ *   Oxygen l'a déjà mise aux formes de la bande, contrôlées ici de même.
  */
 export function lectureRecue(corps) {
   const { lecture, declare = {} } = corps ?? {}
   if (!estObjetSimple(lecture) || !clesPermises(lecture, CLES_LECTURE)) return refus('Lecture invalide.')
-  const { nom, prenoms, numero, naissance, expiration, controlesJustes, lignePleine, luLe } = lecture
+  const { nom, prenoms, numero, naissance, expiration, controlesJustes, lignePleine, luLe, source } = lecture
+  if (source !== undefined && !SOURCES.includes(source)) return refus('Source invalide.')
   if (typeof nom !== 'string' || !FORMAT_NOM.test(nom)) return refus('Nom invalide.')
   if (typeof prenoms !== 'string' || !FORMAT_PRENOMS.test(prenoms)) return refus('Prénoms invalides.')
   if (typeof numero !== 'string' || !FORMAT_NUMERO.test(numero)) return refus('Numéro invalide.')
@@ -66,6 +74,8 @@ export function lectureRecue(corps) {
   if (!estDate(expiration)) return refus('Date d’expiration invalide.')
   if (typeof controlesJustes !== 'boolean' || typeof lignePleine !== 'boolean') return refus('Lecture invalide.')
   if (!estInstant(luLe)) return refus('Heure de lecture invalide.')
+  if (source === 'saisie' && (controlesJustes || lignePleine)) return refus('Saisie invalide.')
+  if (source === 'saisie' && naissance === undefined) return refus('Date de naissance invalide.')
 
   if (!estObjetSimple(declare) || !clesPermises(declare, CLES_DECLARE)) return refus('Déclaration invalide.')
   const { quartier, numeroPersonnel, whatsapp } = declare

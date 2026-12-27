@@ -161,6 +161,39 @@ describe('TC-565 — deposerLecture', () => {
   })
 })
 
+describe('TC-575 — une saisie à la main déposée (v10 §13)', () => {
+  const SAISIE = { ...LECTURE, controlesJustes: false, source: 'saisie' }
+
+  it('[TC-575-20] gardée telle quelle, jugée sans controleFaux, et le journal dit « saisie »', async () => {
+    const liaison = await relie()
+    const { statut, corps } = await deposer(liaison, SAISIE)
+    expect(statut).toBe(200)
+    // Tout concorde sauf la position, qui manque encore : la dernière raison.
+    expect(corps.verification).toEqual({ statut: 'nonVerifie', raison: 'positionManquante', base: 'pieceEtFiche', calculeLe: T0 })
+    expect((await fiche()).oxygen.lecture).toEqual({ ...SAISIE, recuLe: T0 })
+    const [entree] = await journal()
+    expect(entree).toMatchObject({ type: 'lecture', luLe: SAISIE.luLe, retenue: true, source: 'saisie' })
+  })
+
+  it('[TC-575-21] sans source, la bande : la lecture reste sans source, le journal dit « bande »', async () => {
+    const liaison = await relie()
+    await deposer(liaison)
+    expect((await fiche()).oxygen.lecture).not.toHaveProperty('source')
+    const [entree] = await journal()
+    expect(entree.source).toBe('bande')
+  })
+
+  it('[TC-575-22] une saisie qui prétend aux contrôles, ou sans naissance : 400, rien d’écrit', async () => {
+    const liaison = await relie()
+    expect((await deposer(liaison, { ...SAISIE, controlesJustes: true })).statut).toBe(400)
+    const { naissance: _n, ...sansNaissance } = SAISIE
+    expect((await deposer(liaison, sansNaissance)).statut).toBe(400)
+    expect((await deposer(liaison, { ...SAISIE, source: 'photo' })).statut).toBe(400)
+    expect(await journal()).toEqual([])
+    expect((await fiche()).oxygen).toBeUndefined()
+  })
+})
+
 describe('TC-567 — le statut dans lireActivite', () => {
   const lire = (liaison, curseur) =>
     appeler({ action: 'lireActivite', distributeurId: 'c2egf', compteOxygen: 'cpt-1', liaison, ...(curseur ? { curseur } : {}) })

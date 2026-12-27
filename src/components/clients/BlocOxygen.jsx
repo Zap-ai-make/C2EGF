@@ -71,7 +71,8 @@ function BlocOxygen({ fiche, verification }) {
           />
           {lecture.naissance && <Valeur libelle="Né(e) le" valeur={dateFr(lecture.naissance)} />}
           <Valeur libelle="Expire le" valeur={dateFr(lecture.expiration)} />
-          <Valeur libelle="Lue le" valeur={dateFrDe(lecture.luLe)} />
+          {/* v10 §13.4 : la caissière sait que la carte n'a pas été scannée. */}
+          <Valeur libelle={lecture.source === 'saisie' ? 'Saisie à la main le' : 'Lue le'} valeur={dateFrDe(lecture.luLe)} />
           {declare.quartier && <Valeur libelle="Quartier" valeur={declare.quartier} />}
           {declare.numeroPersonnel && <Valeur libelle="Numéro personnel" valeur={declare.numeroPersonnel} />}
           {declare.whatsapp && <Valeur libelle="WhatsApp" valeur={declare.whatsapp} />}

@@ -100,6 +100,24 @@ describe('TC-572 — le bloc Oxygen', () => {
     expect(screen.getByText('La SIM 7654321 n\'a pas encore la position de son point de vente.')).toBeTruthy()
   })
 
+  it('[TC-575-30] une CNIB saisie à la main : « Saisie à la main le », jamais « Lue le » (v10 §13.4)', () => {
+    const saisie = { ...LECTURE, controlesJustes: false, source: 'saisie' }
+    monter({ ...AWA, oxygen: { ...AWA.oxygen, lecture: saisie } }, OUI)
+    const bloc = screen.getByTestId('bloc-oxygen')
+    expect(within(bloc).getByText('Saisie à la main le')).toBeTruthy()
+    expect(within(bloc).getByText('23/12/2026')).toBeTruthy()
+    expect(within(bloc).queryByText('Lue le')).toBeNull()
+    // Le nombre de valeurs venues d'Oxygen ne change pas.
+    expect(within(bloc).getAllByText('Oxygen', { selector: '[data-pastille-oxygen]' })).toHaveLength(9)
+  })
+
+  it('[TC-575-31] scannée (source « bande » ou absente) : « Lue le », comme avant', () => {
+    monter({ ...AWA, oxygen: { ...AWA.oxygen, lecture: { ...LECTURE, source: 'bande' } } }, OUI)
+    const bloc = screen.getByTestId('bloc-oxygen')
+    expect(within(bloc).getByText('Lue le')).toBeTruthy()
+    expect(within(bloc).queryByText('Saisie à la main le')).toBeNull()
+  })
+
   it('[TC-572-14] le badge en tête, puis la personne, Oxygen, le code, les SIM', () => {
     monter(AWA, OUI)
     const panneau = screen.getByTestId('details-fiche-panel')

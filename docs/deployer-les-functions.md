@@ -1208,6 +1208,38 @@ onzième s'enregistre. À 14, le bouton se grise.
 
 ---
 
+## 31. La saisie à la main d'une CNIB usée (contrat v10 §13) : `pointEntreeOxygen`, puis le front
+
+Décision du 27 décembre : une CNIB usée, dont la bande ne se lit plus, se saisit
+à la main dans Oxygen. Oxygen ajoute `lecture.source` (`'bande'` ou `'saisie'`) ;
+une saisie échappe à `controleFaux`, tout le reste du statut s'applique. Le
+journal garde la source, et le bloc Oxygen de la fiche dit « Saisie à la main
+le … » au lieu de « Lue le … ».
+
+**Rien ne casse en attendant** : Oxygen n'envoie pas `source` avant notre message
+« v10 en service ». Sans `source`, tout se passe comme avant.
+
+**Dans cet ordre :**
+
+1. **`pointEntreeOxygen`**, la seule function qui reçoit les lectures et calcule
+   le statut rendu à Oxygen :
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:pointEntreeOxygen" --project production
+   ```
+   `annuaireClients` et `commandeSim` importent le même module, mais ne
+   calculent pas le statut : pas besoin de les redéployer.
+2. **Le front** : avec le prochain push de `feat/espace-patron`, puis Preview,
+   Production, puis recharger les postes. La caisse recalcule le badge : sans le
+   nouveau front, une saisie y paraîtrait « Non vérifié » (controleFaux) alors
+   que le serveur la rend « Vérifié ».
+3. **Prévenir Oxygen** : « v10 en service ». Il peut alors envoyer `source`.
+
+**Essai** : une première saisie de patron par Oxygen. Sur la fiche, le bloc Oxygen
+dit « Saisie à la main le … », et le badge suit la fiche (nom, numéro, positions).
+
+---
+
 ## Ce qu'il n'y a PAS à déployer
 
 - `firestore.rules` et `firestore.indexes.json` ne changent que si on les a

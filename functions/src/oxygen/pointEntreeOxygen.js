@@ -1364,6 +1364,8 @@ async function deposerLecture(corps, { db, Timestamp, maintenant, oxygen }) {
       liaisonId: ids.liaisonId,
       heure: Timestamp.fromMillis(ms),
       luLe: recue.lecture.luLe,
+      // La bande ou la saisie à la main (v10 §13.4) ; sans source, la bande.
+      source: recue.lecture.source ?? 'bande',
       retenue,
       statut: verification.statut,
       ...(verification.raison ? { raison: verification.raison } : {}),
