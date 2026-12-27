@@ -564,3 +564,53 @@ describe('TC-477 — les liaisons Oxygen depuis le rapport', () => {
     expect((await lireFiche('f2')).exists).toBe(true)
   }, 180_000)
 })
+
+// Les décisions de l'utilisateur du 27 décembre sur les groupes bloqués.
+describe('TC-477 — les décisions du 27 décembre', () => {
+  it('[TC-477-31] un même numéro agent sous deux codes : le second code devient une SIM à part ; défaite à l’identique', async () => {
+    const EN_PLUS = {
+      p1: ancienne('KABORE', 'Issa', '4150001', { numeroAgent: '70123456', numeroPersonnel: '79223344' }),
+      p2: ancienne('KABORE', 'Issa', '4150002', {
+        numeroAgent: '70 12 34 56', numeroPersonnel: '79 22 33 44', registeredStoreId: 'store-b', registeredStoreName: 'Boutique B', dateAjout: '05/12/2026',
+      }),
+    }
+    const tranches = construireTranches(Object.entries({ ...FICHES, ...EN_PLUS }).map(([id, donnees]) => ({ id, donnees })))
+    await Promise.all([
+      ...Object.entries(EN_PLUS).map(([id, donnees]) => db.doc(`globalClients/${id}`).set(donnees)),
+      ...[...tranches].map(([id, entrees]) => db.doc(`${COLLECTION_ANNUAIRE}/${id}`).set({ entrees })),
+      ...['o1', 'o2', 'o3'].map((h) => db.doc(`clients/store-a/history/p1${h}`).set(operation('p1'))),
+    ])
+
+    const r = rapport()
+    expect(r.code, r.sortie).toBe(0)
+    const groupe = r.groupes().find((g) => g.gardeeId === 'p1')
+    expect(groupe?.fiches.map((f) => f.id)).toEqual(['p1', 'p2'])
+    expect(groupe.bloque).toBe(false)
+    expect(r.lire('groupes.csv')).toContain('Même numéro agent sous un autre code : ce code devient une SIM à part : 4150002')
+    expect(r.lire('groupes.csv')).toContain(';4150001 n° 70123456;')
+    expect(r.sortie).not.toMatch(/4150001|4150002|70123456/)
+
+    valider(r.dossier, 'p1')
+    const fusion = fusionner(r.dossier)
+    expect(fusion.code, fusion.sortie).toBe(0)
+    expect(fusion.sortie).toMatch(/Fusionnés : 1 · sautés : 0 · abandonnés : 0/)
+    const p1 = (await lireFiche('p1')).data()
+    expect(simsDe(p1).map((s) => [s.codeAgent, s.numeroAgent])).toEqual([['4150001', '70123456'], ['4150002', '']])
+    expect(simsDe(p1)[1]).toMatchObject({ registeredStoreId: 'store-b', registeredStoreName: 'Boutique B', dateAjout: '05/12/2026' })
+    expect(p1.identifiantsAgent).toEqual(['4150001', '70123456', '4150002'])
+    expect((await lireFiche('p2')).exists).toBe(false)
+    // Un déplacement ordinaire vers une SIM nouvelle, pas un doublon.
+    const depuisP2 = (await db.collection('journalSims').where('sourceId', '==', 'p2').get()).docs.map((d) => d.data())
+    expect(depuisP2).toHaveLength(1)
+    expect(depuisP2[0]).toMatchObject({ action: 'deplacer', clientId: 'p1', apres: expect.objectContaining({ codeAgent: '4150002', numeroAgent: '' }) })
+    expect(depuisP2[0].doublon).toBeUndefined()
+
+    const annulation = lancer('--execute', `--annuler=${r.dossier}`)
+    expect(annulation.code, annulation.sortie).toBe(0)
+    expect((await lireFiche('p2')).data()).toEqual(EN_PLUS.p2)
+    const { updatedAt: _u, ...p1Rendue } = (await lireFiche('p1')).data()
+    expect(p1Rendue).toEqual(EN_PLUS.p1)
+    // Le second code repart de la gardée, une fois.
+    expect((await departsDuJournal(db, 'p1')).map((d) => d.avant.codeAgent)).toEqual(['4150002'])
+  }, 300_000)
+})

@@ -15,7 +15,7 @@ import { describe, it, beforeAll, afterAll, beforeEach, expect } from 'vitest'
 import { initializeApp, getApps, deleteApp } from 'firebase-admin/app'
 import { getFirestore, Timestamp } from 'firebase-admin/firestore'
 import { commandeSimHandler, COLLECTION_JOURNAL_SIMS } from '../../functions/src/clients/commandeSim.js'
-import { appliquerGeste } from '../../functions/src/clients/simsFiche.js'
+import { MAX_SIMS, appliquerGeste } from '../../functions/src/clients/simsFiche.js'
 
 let adminApp
 let db
@@ -119,7 +119,7 @@ describe('TC-440 — déplacer une SIM', () => {
     })
   })
 
-  it('[TC-440-04] refus : cible = source, cible absente, cible à dix SIM, le patron — et rien d’écrit', async () => {
+  it('[TC-440-04] refus : cible = source, cible absente, cible pleine (14 SIM), le patron — et rien d’écrit', async () => {
     await expect(deplacer('u-b', { clientId: 'f1' })).rejects.toMatchObject({
       code: 'INVALID_COMMANDE', message: 'Une SIM ne se déplace pas vers sa propre fiche.',
     })
@@ -127,7 +127,7 @@ describe('TC-440 — déplacer une SIM', () => {
     await expect(deplacer('u-patron')).rejects.toMatchObject({ code: 'ROLE_FORBIDDEN' })
 
     let pleine = FICHE_ALI
-    for (let n = 2; n <= 10; n += 1) {
+    for (let n = 2; n <= MAX_SIMS; n += 1) {
       pleine = appliquerGeste(pleine, { action: 'ajouter', simId: `s${n}`, dateAjout: '01/12/2026', sim: { codeAgent: `60900${String(n).padStart(2, '0')}` } }, { boutique: { storeId: 'store-b', storeName: 'B' } }).fiche
     }
     await db.doc('globalClients/f2').set(pleine)

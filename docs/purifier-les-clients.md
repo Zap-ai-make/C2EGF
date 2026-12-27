@@ -500,16 +500,32 @@ d'égalité. Sur sa ligne, les signaux et les blocages du groupe :
 | Non terminées sur une fiche à supprimer | elles restent encaissables à la caisse |
 | Liaison Oxygen active sur une fiche à supprimer | l'agent relié à cette fiche ne pourra plus rien demander tant que son patron ne s'est pas relié à la gardée |
 | Même SIM sur plusieurs fiches, réunie en une | la SIM n'est gardée qu'une fois ; il lui manquait un code, un numéro, une localité ou un commercial, il est complété |
-| Même SIM enregistrée par plusieurs boutiques, une seule la gardera | la SIM reste à la boutique de sa copie gardée : c'est elle seule qui pourra la retirer |
+| Même numéro agent sous un autre code : ce code devient une SIM à part | deux fiches portent le même numéro agent avec deux codes différents. Le second code est ajouté comme une SIM à part, sans le numéro, qui reste sur la SIM de la gardée (décision du 27 décembre : « si code différent, alors ça devient un deuxième code agent ») |
+| Même SIM enregistrée par plusieurs boutiques, une seule la gardera | la SIM reste à la boutique de sa copie gardée : c'est elle seule qui pourra la retirer. Un second code garde sa boutique : il n'est pas compté ici |
 
-**Bloquent** : plus de 10 SIM (une SIM en double compte une fois) ; plus de 30
+La colonne `sims` montre chaque SIM : son code, puis « n° » et son numéro
+(`4082157 n° 70445566 / 4082311`) ; une SIM sans code, « n° 70445566 ».
+
+Un numéro agent tapé dans la case du code (une fiche porte `70445566` comme
+code, une autre l'a comme numéro, avec un code) est **la même SIM** : rien
+n'est ajouté ni recopié, la fiche supprimée apporte seulement la localité ou le
+commercial qui manquait.
+
+**Bloquent** : plus de 14 SIM (une SIM en double compte une fois ; un second
+code compte pour une SIM, et la réunion en mémoire le voit) ; plus de 30
 fiches ; une SIM de remplissage sur une fiche à supprimer (la fusion
 l'abandonnerait : d'autres fiches la portent) ; des liaisons Oxygen de comptes
 différents (à régler dans Oxygen d'abord) ; « Fusion impossible : … », quand le
 rapport a essayé la réunion en mémoire et qu'elle échouerait (une localité trop
-longue, ou une même SIM aux code et numéro contradictoires entre deux fiches —
-le message dit lequel des trois cas). Un groupe bloqué n'est jamais fusionné,
-même validé.
+longue, plus de 14 SIM avec les seconds codes, un même code sous deux numéros
+différents, ou une SIM qui en recouvre deux de la gardée — le message dit
+lequel des cas). Un groupe bloqué n'est jamais fusionné, même validé.
+
+La limite est passée de 10 à 14 SIM par fiche le 27 décembre (« lève le
+maximum ») : 14 est le plafond, car le verrou Oxygen et les crédits du réseau
+lisent la fiche et deux identifiants par SIM dans des requêtes bornées à 30
+termes (1 + 2 × 14 = 29). La caisse et `commandeSim` appliquent la même limite
+une fois déployées (`docs/deployer-les-functions.md` §30).
 
 La gardée est celle du rapport. Déplacer « oui » de la colonne `gardee` sur une
 autre fiche ne la change pas : la fusion saute alors le groupe.
@@ -523,6 +539,10 @@ autre fiche ne la change pas : la fusion saute alors le groupe.
   jamais un autre à la place. Elle garde la boutique et la date de la copie
   gardée : celle de la gardée, sinon celle de la plus ancienne fiche qui l'a
   apportée.
+- Un second code (même numéro agent, autre code) est **ajouté** : une SIM
+  nouvelle, avec sa boutique, sa date, sa localité et son commercial, mais sans
+  le numéro. Son journal est un déplacement ordinaire, pas un doublon : défait,
+  la SIM repart de la gardée comme les autres.
 - Un champ vide de la gardée (nom, prénom, identité) est complété ; son nom
   n'est jamais remplacé. Une identité « NEANT » compte pour vide. Les numéros
   personnels sont réunis, 3 au plus ; d'une autre fiche, seuls les vrais

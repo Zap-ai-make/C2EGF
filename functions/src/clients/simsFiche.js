@@ -14,7 +14,8 @@
 
 import { champsAgentFiche } from '../oxygen/liaison.js'
 
-export const MAX_SIMS = 10
+/** 1 + 2 × 14 ≤ 30 : le verrou Oxygen et les crédits du réseau (voir la jumelle). */
+export const MAX_SIMS = 14
 
 export const ID_SIM_PRINCIPALE = 'principale'
 

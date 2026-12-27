@@ -362,10 +362,6 @@ export function analyserGroupe(groupe, { operations = new Map(), nonTerminees = 
     }
   }
   const doubles = [...porteurs.entries()].filter(([, ids]) => ids.size > 1).map(([identifiant]) => identifiant).sort()
-  // La boutique décide qui peut retirer la SIM : une seule des deux la garde
-  // (relecture, I3).
-  const deuxBoutiques = doubles.filter((identifiant) => boutiques.get(identifiant).size > 1)
-  if (deuxBoutiques.length > 0) signaux.push(`Même SIM enregistrée par plusieurs boutiques, une seule la gardera : ${deuxBoutiques.join(', ')}`)
 
   // La limite d'un `in` : l'historique lit la gardée et ses anciennes fiches.
   if (fiches.length > MAX_FICHES_PAR_GROUPE) blocages.push(`Plus de ${MAX_FICHES_PAR_GROUPE} fiches (${fiches.length})`)
@@ -374,16 +370,30 @@ export function analyserGroupe(groupe, { operations = new Map(), nonTerminees = 
   const comptes = new Set(fiches.flatMap((f) => [...(liaisons.get(f.id) ?? [])]))
   if (comptes.size > 1) blocages.push('Liaisons Oxygen de comptes différents')
 
+  let essai = null
   if (blocages.length === 0) {
     let n = 0
     try {
-      reunirGroupe(fiches, gardeeId, { nouvelId: () => `essai${++n}`, exclues })
+      essai = reunirGroupe(fiches, gardeeId, { nouvelId: () => `essai${++n}`, exclues })
     } catch (erreur) {
       blocages.push(`Fusion impossible : ${erreur.message}`)
     }
   }
-  // « Réunie en une » seulement si le groupe peut l'être (relecture, M5).
-  if (doubles.length > 0) signaux.push(`Même SIM sur plusieurs fiches${blocages.length === 0 ? ', réunie en une' : ''} : ${doubles.join(', ')}`)
+  // La boutique décide qui peut retirer la SIM : une seule des deux la garde
+  // (relecture, I3). Un second code garde la sienne : seules comptent les SIM
+  // que l'essai a réunies en une.
+  const enUne = essai ? essai.reunies : doubles
+  const deuxBoutiques = enUne.filter((identifiant) => boutiques.get(identifiant).size > 1)
+  if (deuxBoutiques.length > 0) signaux.push(`Même SIM enregistrée par plusieurs boutiques, une seule la gardera : ${deuxBoutiques.join(', ')}`)
+  // « Réunie en une » seulement si le groupe peut l'être (relecture, M5), et
+  // d'après ce que l'essai a réuni : un même numéro sous deux codes n'est pas
+  // réuni en une, il devient un second code (27 décembre).
+  if (essai) {
+    if (essai.reunies.length > 0) signaux.push(`Même SIM sur plusieurs fiches, réunie en une : ${essai.reunies.join(', ')}`)
+    if (essai.secondsCodes.length > 0) signaux.push(`Même numéro agent sous un autre code : ce code devient une SIM à part : ${essai.secondsCodes.join(', ')}`)
+  } else if (doubles.length > 0) {
+    signaux.push(`Même SIM sur plusieurs fiches : ${doubles.join(', ')}`)
+  }
 
   return { gardeeId, signaux, blocages }
 }
@@ -475,32 +485,60 @@ const CHAMPS_TEXTE_SIM = Object.freeze(['localite', 'agentCommercial'])
 /** Le message dit le cas, jamais la SIM : c'est un numéro (relecture, M7). */
 const simEnDouble = (message) => Object.assign(new Error(`${message} : à réunir à la main`), { code: 'SIM_EN_DOUBLE' })
 
+/** La localité et le commercial que `sim` apporte à `existante`, sans toucher au code ni au numéro. */
+const texteQuiManque = (sim, existante) => Object.fromEntries(
+  CHAMPS_TEXTE_SIM.filter((champ) => texte(sim[champ]) && !texte(existante[champ])).map((champ) => [champ, texte(sim[champ])]),
+)
+
 /**
- * La SIM de la gardée qui est déjà `sim`, et ce qui lui manque ; `null` si
- * aucune ne l'est.
+ * Ce que devient `sim` en arrivant sur la gardée :
+ *   - `null` : aucune SIM de la gardée ne l'est, elle est ajoutée ;
+ *   - `{ existante, manque }` : c'est déjà `existante`, qui reçoit ce qui lui manque ;
+ *   - `{ secondCode: true }` : le numéro est déjà sur la gardée, sous un autre
+ *     code ; ce code est ajouté comme une SIM à part, sans le numéro.
  *
  * ⚠ COMPLÉTER, JAMAIS REMPLACER. Une vieille fiche n'a que le code, la récente
  *   a le code et le numéro (26 groupes abandonnés le 19 décembre) : la SIM
  *   gardée reçoit le numéro, la localité ou le commercial qui lui manque. Sa
- *   boutique et sa date restent : un code ou un numéro DIFFÉRENT sur deux
- *   fiches est une contradiction que personne n'a tranchée, et la réunion est
- *   refusée.
+ *   boutique et sa date restent.
+ *
+ * ⚠ UN MÊME NUMÉRO SOUS DEUX CODES : UN SECOND CODE AGENT (décision de
+ *   l'utilisateur du 27 décembre, « si code différent alors ça devient un
+ *   deuxième code agent ») — 250 des 255 groupes bloqués. Le numéro reste sur
+ *   la SIM de la gardée, il n'est pas écrit deux fois : la caisse refuse un
+ *   même identifiant sur deux SIM.
+ *
+ * ⚠ UN NUMÉRO TAPÉ DANS LA CASE DU CODE : LA MÊME SIM. Tout ce que porte `sim`
+ *   est déjà sur une SIM de la gardée, rangé autrement : rien n'est recopié,
+ *   ni ajouté.
+ *
+ * Restent refusés, faute de décision : un même code sous deux numéros, et une
+ * SIM qui en recouvre deux de la gardée sans être un second code déjà réuni.
  */
 function simDejaSurLaGardee(gardee, sim) {
   const identifiants = identifiantsDeSim(sim)
   const memes = simsDe(gardee).filter((s) => identifiantsDeSim(s).some((identifiant) => identifiants.includes(identifiant)))
   if (memes.length === 0) return null
-  if (memes.length > 1) throw simEnDouble('une SIM correspond à deux SIM de la fiche gardée')
+  if (memes.length > 1) {
+    // Le même couple qu'un second code déjà réuni : son code est sur la SIM
+    // ajoutée (sans numéro), son numéro sur celle de la gardée.
+    const parCode = memes.find((s) => chiffres(sim.codeAgent) && chiffres(s.codeAgent) === chiffres(sim.codeAgent) && !chiffres(s.numeroAgent))
+    const parNumero = memes.find((s) => chiffres(sim.numeroAgent) && chiffres(s.numeroAgent) === chiffres(sim.numeroAgent))
+    if (memes.length === 2 && parCode && parNumero && parCode !== parNumero) return { existante: parCode, manque: texteQuiManque(sim, parCode) }
+    throw simEnDouble('une SIM correspond à deux SIM de la fiche gardée')
+  }
   const [existante] = memes
   if (!CHAMPS_SIM.some((champ) => chiffres(sim[champ]) && chiffres(sim[champ]) === chiffres(existante[champ]))) {
+    if (identifiants.every((identifiant) => identifiantsDeSim(existante).includes(identifiant))) return { existante, manque: texteQuiManque(sim, existante) }
     throw simEnDouble('un code agent est le numéro agent d’une autre fiche')
   }
-  if (!CHAMPS_SIM.every((champ) => !chiffres(sim[champ]) || !chiffres(existante[champ]) || chiffres(sim[champ]) === chiffres(existante[champ]))) {
-    throw simEnDouble('une même SIM a un code ou un numéro différent sur deux fiches')
-  }
+  const contraires = CHAMPS_SIM.filter((champ) => chiffres(sim[champ]) && chiffres(existante[champ]) && chiffres(sim[champ]) !== chiffres(existante[champ]))
+  // Un seul champ contraire, le code : le numéro est donc le même.
+  if (contraires.length === 1 && contraires[0] === 'codeAgent') return { secondCode: true }
+  if (contraires.length > 0) throw simEnDouble('une même SIM a un code ou un numéro différent sur deux fiches')
   const manque = {
     ...Object.fromEntries(CHAMPS_SIM.filter((champ) => chiffres(sim[champ]) && !chiffres(existante[champ])).map((champ) => [champ, chiffres(sim[champ])])),
-    ...Object.fromEntries(CHAMPS_TEXTE_SIM.filter((champ) => texte(sim[champ]) && !texte(existante[champ])).map((champ) => [champ, texte(sim[champ])])),
+    ...texteQuiManque(sim, existante),
   }
   return { existante, manque }
 }
@@ -521,13 +559,18 @@ function simDejaSurLaGardee(gardee, sim) {
  *   (`doublon: true`) : le journal le dit, et Oxygen voit la SIM quitter la
  *   fiche supprimée comme les autres.
  *
+ * ⚠ UN SECOND CODE EST UNE SIM AJOUTÉE, PAS UN DOUBLON (27 décembre). Son
+ *   départ est un déplacement ordinaire vers une SIM nouvelle, sans le numéro
+ *   que la gardée porte déjà : l'annulation la retire comme les autres.
+ *
  * Lève l'erreur de `appliquerGeste` telle quelle (`TROP_DE_SIM`,
  * `SIM_INVALIDE`…), ou `SIM_EN_DOUBLE` : le script abandonne alors le groupe.
  *
  * @param {Array<{id: string}>} fiches
  * @param {string} gardeeId
  * @param {{nouvelId: () => string, exclues?: Set<string>}} options  l'identifiant de chaque SIM ajoutée ; les clés de remplissage
- * @returns {{gardee: object, supprimees: string[], deplacements: Array<{sourceId: string, sourceSimId: string, simId: string, avant: object, apres: object, derniere: boolean, doublon?: true}>, sansSim: string[], numerosEnTrop: string[]}}
+ * @returns {{gardee: object, supprimees: string[], deplacements: Array<{sourceId: string, sourceSimId: string, simId: string, avant: object, apres: object, derniere: boolean, doublon?: true}>, sansSim: string[], numerosEnTrop: string[], reunies: string[], secondsCodes: string[]}}
+ *   `reunies` : les identifiants réunis à une SIM de la gardée ; `secondsCodes` : les codes devenus une SIM à part (pour le rapport)
  */
 export function reunirGroupe(fiches, gardeeId, { nouvelId, exclues = new Set() }) {
   // ⚠ RELU À L'EXÉCUTION, PAS SEULEMENT AU RAPPORT : un bloc Oxygen apparu
@@ -541,6 +584,10 @@ export function reunirGroupe(fiches, gardeeId, { nouvelId, exclues = new Set() }
   const supprimees = []
   const deplacements = []
   const sansSim = []
+  // Pour le rapport : les identifiants réunis à une SIM de la gardée, et les
+  // seconds codes devenus une SIM à part.
+  const reunies = []
+  const secondsCodes = []
   const anciennes = Array.isArray(gardee.anciennesFiches) ? [...gardee.anciennesFiches] : []
 
   for (const { id: sourceId, ...donnees } of ordre.slice(1)) {
@@ -562,11 +609,12 @@ export function reunirGroupe(fiches, gardeeId, { nouvelId, exclues = new Set() }
       source = retrait.fiche
       const derniere = i === utiles.length - 1
       const double = simDejaSurLaGardee(gardee, avant)
-      if (double) {
+      if (double?.existante) {
         const { existante, manque } = double
         const complete = Object.keys(manque).length > 0 ? appliquerGeste(gardee, { action: 'modifier', simId: existante.id, sim: manque }) : null
         gardee = complete?.fiche ?? gardee
         deplacements.push({ sourceId, sourceSimId: sim.id, simId: existante.id, avant, apres: complete?.apres ?? existante, derniere, doublon: true })
+        reunies.push(...identifiantsDeSim(avant).filter((identifiant) => identifiantsDeSim(existante).includes(identifiant)))
         return
       }
       const simId = nouvelId()
@@ -574,12 +622,19 @@ export function reunirGroupe(fiches, gardeeId, { nouvelId, exclues = new Set() }
         action: 'ajouter',
         simId,
         // En chiffres seuls, comme `deplacerSim` : une vieille fiche écrite
-        // « 70-12-34-56 » se réunit aussi (relecture de la branche, I4).
-        sim: { codeAgent: chiffres(avant.codeAgent), numeroAgent: chiffres(avant.numeroAgent), localite: avant.localite, agentCommercial: avant.agentCommercial },
+        // « 70-12-34-56 » se réunit aussi (relecture de la branche, I4). Un
+        // second code part sans le numéro, resté sur la SIM de la gardée.
+        sim: {
+          codeAgent: chiffres(avant.codeAgent),
+          numeroAgent: double?.secondCode ? '' : chiffres(avant.numeroAgent),
+          localite: avant.localite,
+          agentCommercial: avant.agentCommercial,
+        },
         dateAjout: avant.dateAjout,
       }, { boutique: { storeId: avant.registeredStoreId, storeName: avant.registeredStoreName } })
       gardee = ajout.fiche
       deplacements.push({ sourceId, sourceSimId: sim.id, simId, avant, apres: ajout.apres, derniere })
+      if (double?.secondCode) secondsCodes.push(chiffres(avant.codeAgent))
     })
   }
 
@@ -596,7 +651,8 @@ export function reunirGroupe(fiches, gardeeId, { nouvelId, exclues = new Set() }
   }
 
   gardee = { ...gardee, anciennesFiches: [...new Set(anciennes)].filter((id) => id !== gardeeId) }
-  return { gardee, supprimees, deplacements, sansSim, numerosEnTrop: enTrop }
+  const tries = (liste) => [...new Set(liste)].sort()
+  return { gardee, supprimees, deplacements, sansSim, numerosEnTrop: enTrop, reunies: tries(reunies), secondsCodes: tries(secondsCodes) }
 }
 
 // ─── Le rapport ──────────────────────────────────────────────────────────────
@@ -625,6 +681,13 @@ function caseCsv(valeur) {
 const ligneCsv = (valeurs) => valeurs.map(caseCsv).join(SEPARATEUR)
 
 /**
+ * Une SIM au rapport : son code, puis « n° » et son numéro (27 décembre :
+ * l'utilisateur tranche sur le numéro, que la colonne taisait). Pas de
+ * parenthèses : Excel lirait « (70445566) » comme un nombre négatif.
+ */
+const simAuRapport = (sim) => [texte(sim.codeAgent), texte(sim.numeroAgent) && `n° ${texte(sim.numeroAgent)}`].filter(Boolean).join(' ')
+
+/**
  * Le rapport pour l'utilisateur : une ligne par fiche, groupées, la gardée
  * d'abord. Les signaux et blocages du groupe sont sur la ligne gardée, et
  * c'est là que se valide le groupe : `oui` dans `valider`.
@@ -641,7 +704,7 @@ export function rapportCsv(groupesAnalyses) {
       lignes.push(ligneCsv([
         g.id, f.id, gardee ? 'oui' : '', texte(f.nom), texte(f.prenom), texte(f.numeroIdentite),
         numerosPersonnelsDe(f).join(' / '),
-        simsUtiles(f).map((sim) => sim.codeAgent || sim.numeroAgent).join(' / '),
+        simsUtiles(f).map(simAuRapport).join(' / '),
         texte(f.registeredStoreName) || texte(f.registeredStoreId),
         g.operations?.get(f.id) ?? 0,
         g.nonTerminees?.get(f.id) ?? 0,

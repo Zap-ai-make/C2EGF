@@ -30,8 +30,13 @@
 
 import { champsAgent } from './agentFields.js'
 
-/** Le verrou Oxygen compte la fiche plus deux identifiants par SIM : 1 + 2 × 10 ≤ 30. */
-export const MAX_SIMS = 10
+/**
+ * Le verrou Oxygen compte la fiche plus deux identifiants par SIM : 1 + 2 × 14
+ * ≤ 30 ; les crédits du réseau, 28 codes plus la fiche ≤ 30. Quatorze est le
+ * plafond : une quinzième dépasserait les deux (décision de l'utilisateur du
+ * 27 décembre, « lève le maximum » ; c'était 10).
+ */
+export const MAX_SIMS = 14
 
 /** `numeroPersonnel` et deux `autresNumerosPersonnels`. */
 export const MAX_NUMEROS_PERSONNELS = 3

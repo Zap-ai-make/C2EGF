@@ -31,7 +31,7 @@
  *   requête `OR` rend chaque document une fois, même s'il répond aux deux.
  *
  * ⚠ 29 CODES AU PLUS. Firestore borne une requête à 30 disjonctions : 29 codes
- *   plus `clientId`. Une fiche en porte au plus 21 (10 SIM × code et numéro,
+ *   plus `clientId`. Une fiche en porte au plus 29 (14 SIM × code et numéro,
  *   plus `orange`).
  *
  * ⚠ RIEN QUE CE QUE L'ALERTE MONTRE : la boutique, le reste, le nombre. Ni

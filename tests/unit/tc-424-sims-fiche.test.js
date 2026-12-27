@@ -5,7 +5,7 @@
  *   lecture   : une fiche sans `sims` se lit comme une SIM « principale », une
  *               fiche d'avant la séparation comprise ;
  *   gestes    : ajouter, modifier, retirer — miroirs de la principale,
- *               `identifiantsAgent` en chiffres seuls, dix SIM au plus, la
+ *               `identifiantsAgent` en chiffres seuls, quatorze SIM au plus, la
  *               dernière SIM retirée supprime la fiche ;
  *   lignes    : une ligne par SIM, `id` = la fiche, sans la liste des SIM ;
  *   porteur   : la SIM qui porte déjà un identifiant, en clair ou en chiffres ;
@@ -17,6 +17,8 @@ import { describe, it, expect } from 'vitest'
 import * as nav from '../../src/utils/simsFiche.js'
 import * as serveur from '../../functions/src/clients/simsFiche.js'
 import { trouverFicheAgent } from '../../src/utils/agentFields.js'
+import { MAX_CODES } from '../../functions/src/clients/creditsReseau.js'
+import { clesVerrouDe } from '../../functions/src/oxygen/simsOxygen.js'
 
 const BOUTIQUE = { storeId: 'store-b', storeName: 'C2EGF 10YAAR' }
 
@@ -52,10 +54,10 @@ const appliquer = (module, fiche, geste) => module.appliquerGeste(fiche, geste, 
 /** TRAORÉ Moussa avec ses trois SIM, telle que le serveur l'écrirait. */
 const troisSim = () => appliquer(nav, appliquer(nav, UNE_SIM, AJOUT_S2).fiche, AJOUT_S3).fiche
 
-/** Une fiche à dix SIM, pour la limite. */
-const dixSim = () => {
+/** Une fiche pleine (`MAX_SIMS` SIM), pour la limite. */
+const pleine = () => {
   let fiche = UNE_SIM
-  for (let n = 2; n <= 10; n += 1) {
+  for (let n = 2; n <= nav.MAX_SIMS; n += 1) {
     fiche = appliquer(nav, fiche, {
       action: 'ajouter',
       simId: `s${n}`,
@@ -132,10 +134,23 @@ describe('TC-424 — gestes', () => {
     expect(fiche.nom).toBe('TRAORÉ')
   })
 
-  it('une onzième SIM est refusée', () => {
-    const fiche = dixSim()
+  it('une quinzième SIM est refusée', () => {
+    const fiche = pleine()
     expect(nav.simsDe(fiche)).toHaveLength(nav.MAX_SIMS)
-    expect(codeDe(() => appliquer(nav, fiche, { ...AJOUT_S2, simId: 's11' }))).toBe('TROP_DE_SIM')
+    expect(codeDe(() => appliquer(nav, fiche, { ...AJOUT_S2, simId: `s${nav.MAX_SIMS + 1}` }))).toBe('TROP_DE_SIM')
+  })
+
+  // Décision de l'utilisateur du 27 décembre : la limite passe de 10 à 14, le
+  // plus haut que tiennent les requêtes que Firestore borne à 30 termes.
+  it('quatorze SIM au plus : une fiche pleine tient dans les requêtes bornées à 30 termes', () => {
+    expect(nav.MAX_SIMS).toBe(14)
+    const avecNumeros = pleine()
+    const sims = nav.simsDe(avecNumeros).map((sim, i) => ({ ...sim, numeroAgent: `0709${String(i).padStart(4, '0')}` }))
+    const fiche = { ...avecNumeros, sims }
+    // Le verrou Oxygen : la fiche et chaque code et numéro, en un `array-contains-any`.
+    expect(clesVerrouDe('f1', fiche).length).toBeLessThanOrEqual(30)
+    // Les crédits : chaque code et numéro, plus l'ancien `orange`, à côté de `clientId`.
+    expect(2 * nav.MAX_SIMS + 1).toBeLessThanOrEqual(MAX_CODES)
   })
 
   it('modifier une SIM change ses champs, et les miroirs si c\'est la principale', () => {
@@ -293,7 +308,7 @@ describe('TC-424 — lignes et porteur', () => {
 
 const CAS_COMMUNS = [
   ['ajouter sur une fiche simple', () => UNE_SIM, AJOUT_S2],
-  ['ajouter la onzième', dixSim, { ...AJOUT_S2, simId: 's11' }],
+  ['ajouter au-delà de la limite', pleine, { ...AJOUT_S2, simId: 's99' }],
   ['modifier la principale', troisSim, { action: 'modifier', simId: 'principale', sim: { localite: 'Kossodo', codeAgent: '4082160' } }],
   ['modifier une fiche simple', () => UNE_SIM, { action: 'modifier', simId: 'principale', sim: { numeroAgent: '' } }],
   ['modifier une SIM inconnue', troisSim, { action: 'modifier', simId: 'x', sim: {} }],
@@ -328,7 +343,7 @@ const ALI = Object.freeze({ nom: 'KONÉ', prenom: 'Ali', codeAgent: '3981120', n
 const DEPLACEMENTS = [
   ['déplacer la SIM 2 vers une fiche simple', troisSim, () => ALI, { simId: 'n1', sourceSimId: 's2', sim: {}, dateAjout: '06/12/2026' }],
   ['déplacer la seule SIM d’une fiche d’avant la séparation', () => ({ nom: 'X', prenom: 'Y', orange: '07123456' }), () => ALI, { simId: 'n1', sourceSimId: 'principale', sim: { localite: 'Pissy' }, dateAjout: '06/12/2026' }],
-  ['déplacer vers une fiche pleine', troisSim, dixSim, { simId: 'n1', sourceSimId: 's2', sim: {}, dateAjout: '06/12/2026' }],
+  ['déplacer vers une fiche pleine', troisSim, pleine, { simId: 'n1', sourceSimId: 's2', sim: {}, dateAjout: '06/12/2026' }],
   ['déplacer une SIM absente de la source', troisSim, () => ALI, { simId: 'n1', sourceSimId: 'x', sim: {}, dateAjout: '06/12/2026' }],
   ['déplacer une vieille SIM écrite avec des tirets', () => ({ nom: 'X', prenom: 'Y', orange: '70-12-34-56' }), () => ALI, { simId: 'n1', sourceSimId: 'principale', sim: {}, dateAjout: '06/12/2026' }],
 ]

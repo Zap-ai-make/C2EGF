@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { appliquerGeste, deplacerSim, porteurAilleurs, simsDe } from '../../src/utils/simsFiche.js'
+import { MAX_SIMS, appliquerGeste, deplacerSim, porteurAilleurs, simsDe } from '../../src/utils/simsFiche.js'
 
 const BOUTIQUE = { storeId: 'store-b', storeName: 'C2EGF 10YAAR' }
 
@@ -36,9 +36,10 @@ const ALI = Object.freeze({
 /** Une fiche d'avant la séparation : tout dans `orange`, huit chiffres. */
 const ANCIENNE = Object.freeze({ nom: 'KABORE', prenom: 'Awa', orange: '70123456', registeredStoreId: 'store-c', registeredStoreName: 'C2EGF SIEGE' })
 
-const dixSim = () => {
+/** Une fiche pleine (`MAX_SIMS` SIM). */
+const pleine = () => {
   let fiche = ALI
-  for (let n = 2; n <= 10; n += 1) {
+  for (let n = 2; n <= MAX_SIMS; n += 1) {
     fiche = appliquerGeste(fiche, ajout(`s${n}`, { codeAgent: `50900${String(n).padStart(2, '0')}` }), { boutique: BOUTIQUE }).fiche
   }
   return fiche
@@ -88,7 +89,7 @@ describe('TC-439 — deplacerSim', () => {
   })
 
   it('[TC-439-05] cible pleine : TROP_DE_SIM ; SIM absente de la source : SIM_INCONNUE', () => {
-    expect(codeDe(() => deplacerSim(troisSim(), dixSim(), geste(), { boutique: BOUTIQUE }))).toBe('TROP_DE_SIM')
+    expect(codeDe(() => deplacerSim(troisSim(), pleine(), geste(), { boutique: BOUTIQUE }))).toBe('TROP_DE_SIM')
     expect(codeDe(() => deplacerSim(troisSim(), ALI, geste({ sourceSimId: 'x' }), { boutique: BOUTIQUE }))).toBe('SIM_INCONNUE')
   })
 })

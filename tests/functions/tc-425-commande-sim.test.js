@@ -23,6 +23,7 @@ import { describe, it, beforeAll, afterAll, beforeEach, expect } from 'vitest'
 import { initializeApp, getApps, deleteApp } from 'firebase-admin/app'
 import { getFirestore, Timestamp } from 'firebase-admin/firestore'
 import { commandeSimHandler, COLLECTION_JOURNAL_SIMS } from '../../functions/src/clients/commandeSim.js'
+import { MAX_SIMS } from '../../functions/src/clients/simsFiche.js'
 
 let adminApp
 let db
@@ -130,11 +131,11 @@ describe('TC-425 — gestes', () => {
     expect(f.agentCommercial).toBe('KABORÉ Fatim')
   })
 
-  it('[TC-425-05] refuse la onzième SIM (TROP_DE_SIM)', async () => {
-    for (let n = 2; n <= 10; n += 1) {
+  it('[TC-425-05] refuse la quinzième SIM (TROP_DE_SIM)', async () => {
+    for (let n = 2; n <= MAX_SIMS; n += 1) {
       await ajouter('u-b', { codeAgent: `40900${String(n).padStart(2, '0')}` }, { simId: `s${n}` })
     }
-    await expect(ajouter('u-b', { codeAgent: '4090099' }, { simId: 's11' })).rejects.toMatchObject({ code: 'TROP_DE_SIM' })
+    await expect(ajouter('u-b', { codeAgent: '4090099' }, { simId: 's99' })).rejects.toMatchObject({ code: 'TROP_DE_SIM', message: '14 SIM au plus par fiche.' })
   })
 
   it('[TC-425-06] refuse une SIM inconnue et une SIM sans identifiant', async () => {

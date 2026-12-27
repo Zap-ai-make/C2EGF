@@ -129,11 +129,11 @@ describe('TC-476 — analyser un groupe', () => {
     expect(signaux.find((s) => s.startsWith('Consigne dans le nom'))).toMatch(/^Consigne dans le nom : SOUBEIGA INOUSSA INTERDIT \(.*interdi.*\)$/)
   })
 
-  it('[TC-476-11] plus de 10 SIM : bloqué ; une même SIM sur deux fiches : signalée, plus bloquée (règle de la SIM, 19 décembre)', () => {
-    const six = Array.from({ length: 6 }, (_, i) => sim(`s${i}`, `40800${10 + i}`))
-    const cinq = Array.from({ length: 5 }, (_, i) => sim(`t${i}`, `40900${10 + i}`))
-    const trop = groupeDe([avecSims('a', six, { numeroPersonnel: '70112233' }), avecSims('b', cinq, { numeroPersonnel: '70112233' })])
-    expect(analyserGroupe(trop, contexte()).blocages).toEqual(['Plus de 10 SIM (11)'])
+  it('[TC-476-11] plus de 14 SIM : bloqué ; une même SIM sur deux fiches : signalée, plus bloquée (règle de la SIM, 19 décembre)', () => {
+    const huit = Array.from({ length: 8 }, (_, i) => sim(`s${i}`, `40800${10 + i}`))
+    const sept = Array.from({ length: 7 }, (_, i) => sim(`t${i}`, `40900${10 + i}`))
+    const trop = groupeDe([avecSims('a', huit, { numeroPersonnel: '70112233' }), avecSims('b', sept, { numeroPersonnel: '70112233' })])
+    expect(analyserGroupe(trop, contexte()).blocages).toEqual(['Plus de 14 SIM (15)'])
 
     const double = groupeDe([
       avecSims('a', [sim('principale', '4082157')], { numeroPersonnel: '70112233' }),
@@ -519,12 +519,12 @@ describe('TC-476 — la règle de la SIM', () => {
     expect(blocages).toEqual([`Fusion impossible : ${erreur.message}`])
   })
 
-  it('[TC-476-44] les SIM en double ne comptent qu’une fois dans la limite de 10', () => {
-    const six = Array.from({ length: 6 }, (_, i) => sim(`s${i}`, `40800${10 + i}`))
-    const cinqDontDeuxEnDouble = [sim('t0', '4080010'), sim('t1', '4080011'), ...Array.from({ length: 3 }, (_, i) => sim(`t${i + 2}`, `40900${10 + i}`))]
-    const groupe = groupeDe([avecSims('a', six), avecSims('b', cinqDontDeuxEnDouble)])
+  it('[TC-476-44] les SIM en double ne comptent qu’une fois dans la limite de 14', () => {
+    const huit = Array.from({ length: 8 }, (_, i) => sim(`s${i}`, `40800${10 + i}`))
+    const huitDontDeuxEnDouble = [sim('t0', '4080010'), sim('t1', '4080011'), ...Array.from({ length: 6 }, (_, i) => sim(`t${i + 2}`, `40900${10 + i}`))]
+    const groupe = groupeDe([avecSims('a', huit), avecSims('b', huitDontDeuxEnDouble)])
     expect(analyserGroupe(groupe, contexte()).blocages).toEqual([])
-    expect(simsDe(reunirGroupe(groupe.fiches, 'a', { nouvelId: nouvelIds() }).gardee)).toHaveLength(9)
+    expect(simsDe(reunirGroupe(groupe.fiches, 'a', { nouvelId: nouvelIds() }).gardee)).toHaveLength(14)
   })
 })
 
@@ -597,11 +597,15 @@ describe('TC-476 — la règle de la SIM, après la relecture', () => {
       try { reunirGroupe(fiches, fiches[0].id, { nouvelId: nouvelIds() }) } catch (e) { return e }
       return null
     }
-    const croise = refus([fiche('a', { codeAgent: '70445566', numeroAgent: '' }), fiche('b', { codeAgent: '', numeroAgent: '70445566' })])
+    // Croisé, avec en plus un numéro que la gardée n'a pas (sans lui, c'est la
+    // même SIM : TC-476-54).
+    const croise = refus([fiche('a', { codeAgent: '4082157', numeroAgent: '70445566' }), fiche('b', { codeAgent: '70445566', numeroAgent: '70111222' })])
     expect(croise?.code).toBe('SIM_EN_DOUBLE')
     expect(croise.message).toBe('un code agent est le numéro agent d’une autre fiche : à réunir à la main')
+    // Le code d'une SIM de la gardée, le numéro d'une autre, qui ne sont pas un
+    // même numéro réparti en deux codes (sans le numéro sur la première : TC-476-53).
     const deux = refus([
-      avecSims('a', [sim('principale', '4082157'), sim('s2', '4082311', { numeroAgent: '70445566' })]),
+      avecSims('a', [sim('principale', '4082157', { numeroAgent: '70999999' }), sim('s2', '4082311', { numeroAgent: '70445566' })]),
       fiche('b', { codeAgent: '4082157', numeroAgent: '70445566' }),
     ])
     expect(deux?.message).toBe('une SIM correspond à deux SIM de la fiche gardée : à réunir à la main')
@@ -615,5 +619,75 @@ describe('TC-476 — la règle de la SIM, après la relecture', () => {
     expect(blocages).toHaveLength(1)
     expect(signaux).toContain('Même SIM sur plusieurs fiches : 4082157')
     expect(signaux.some((s) => s.includes('réunie en une'))).toBe(false)
+  })
+})
+
+// Les décisions de l'utilisateur du 27 décembre, sur les 255 groupes bloqués :
+// 250 portaient un même numéro agent sous deux codes. « Si code différent, alors
+// ça devient un deuxième code agent. » Un même code sous deux numéros reste
+// refusé (TC-476-43) : il n'y en a aucun, et rien n'a été décidé.
+describe('TC-476 — les décisions du 27 décembre', () => {
+  const nouvelIds = () => { let n = 0; return () => `n${++n}` }
+  const agent = (id, codeAgent, numeroAgent, champs = {}) => fiche(id, {
+    codeAgent, numeroAgent, orange: codeAgent, localite: '', agentCommercial: '', numeroPersonnel: '78001122',
+    registeredStoreId: 'sA', registeredStoreName: 'A', dateAjout: '01/10/2026', ...champs,
+  })
+
+  it('[TC-476-52] un même numéro agent sous deux codes : le second code devient une SIM à part, sans le numéro', () => {
+    const a = agent('a', '4082157', '70445566', { createdAt: { seconds: 1 } })
+    const b = agent('b', '4082311', '70 44 55 66', { localite: 'OUAGA', agentCommercial: 'KABORE', registeredStoreId: 'sB', registeredStoreName: 'B', dateAjout: '05/12/2026' })
+    const { gardee, deplacements } = reunirGroupe([a, b], 'a', { nouvelId: nouvelIds() })
+    expect(simsDe(gardee).map((s) => [s.id, s.codeAgent, s.numeroAgent])).toEqual([['principale', '4082157', '70445566'], ['n1', '4082311', '']])
+    expect(simsDe(gardee)[1]).toMatchObject({ localite: 'OUAGA', agentCommercial: 'KABORE', registeredStoreId: 'sB', registeredStoreName: 'B', dateAjout: '05/12/2026' })
+    expect(gardee.identifiantsAgent).toEqual(['4082157', '70445566', '4082311'])
+    // Un déplacement vers une SIM nouvelle, comme « Déplacer » : pas un doublon.
+    expect(deplacements).toHaveLength(1)
+    expect(deplacements[0]).toMatchObject({ sourceId: 'b', sourceSimId: 'principale', simId: 'n1', derniere: true, apres: { codeAgent: '4082311', numeroAgent: '' } })
+    expect(deplacements[0].doublon).toBeUndefined()
+
+    const { blocages, signaux } = analyserGroupe(groupeDe([a, b]), contexte({ operations: { a: 2 } }))
+    expect(blocages).toEqual([])
+    expect(signaux).toContain('Même numéro agent sous un autre code : ce code devient une SIM à part : 4082311')
+    expect(signaux.some((s) => s.includes('réunie en une'))).toBe(false)
+  })
+
+  it('[TC-476-53] le même couple sur une troisième fiche : réuni à la SIM du second code, rien de plus', () => {
+    const fiches = [
+      agent('a', '4082157', '70445566', { createdAt: { seconds: 1 } }),
+      agent('b', '4082311', '70445566'),
+      agent('c', '4082311', '70445566'),
+    ]
+    const { gardee, deplacements } = reunirGroupe(fiches, 'a', { nouvelId: nouvelIds() })
+    expect(simsDe(gardee).map((s) => [s.codeAgent, s.numeroAgent])).toEqual([['4082157', '70445566'], ['4082311', '']])
+    expect(deplacements.map((d) => Boolean(d.doublon)).sort()).toEqual([false, true])
+    expect(deplacements.every((d) => d.simId === 'n1')).toBe(true)
+    const { blocages, signaux } = analyserGroupe(groupeDe(fiches), contexte({ operations: { a: 2 } }))
+    expect(blocages).toEqual([])
+    expect(signaux).toContain('Même SIM sur plusieurs fiches, réunie en une : 4082311')
+  })
+
+  it('[TC-476-54] un numéro tapé dans la case du code : c’est la même SIM, rien n’est ajouté ni recopié', () => {
+    const a = agent('a', '4082157', '70445566', { createdAt: { seconds: 1 } })
+    const b = agent('b', '70445566', '', { localite: 'OUAGA' })
+    const { gardee, deplacements } = reunirGroupe([a, b], 'a', { nouvelId: nouvelIds() })
+    expect(simsDe(gardee)).toEqual([expect.objectContaining({ id: 'principale', codeAgent: '4082157', numeroAgent: '70445566', localite: 'OUAGA' })])
+    expect(deplacements).toEqual([expect.objectContaining({ sourceId: 'b', simId: 'principale', doublon: true })])
+    expect(analyserGroupe(groupeDe([a, b]), contexte({ operations: { a: 2 } })).blocages).toEqual([])
+  })
+
+  it('[TC-476-55] le second code compte dans la limite de 14 : au-delà, bloqué dès le rapport', () => {
+    const treize = Array.from({ length: 13 }, (_, i) => sim(`s${i}`, `40800${10 + i}`))
+    const pleine = avecSims('a', [sim('principale', '4082157', { numeroAgent: '70445566' }), ...treize], { createdAt: { seconds: 1 } })
+    const b = agent('b', '4082311', '70445566')
+    expect(analyserGroupe(groupeDe([pleine, b]), contexte({ operations: { a: 2 } })).blocages).toEqual(['Fusion impossible : 14 SIM au plus par fiche.'])
+  })
+
+  it('[TC-476-56] le rapport montre le code et le numéro de chaque SIM', () => {
+    const a = avecSims('a', [sim('principale', '4082157', { numeroAgent: '70445566' }), sim('s2', '4082311')], { numeroPersonnel: '78001122' })
+    const b = fiche('b', { codeAgent: '', numeroAgent: '70111222', numeroPersonnel: '78001122' })
+    const lignes = rapportCsv([{ id: 'g-0000000a', fiches: [a, b], gardeeId: 'a', signaux: [], blocages: [], operations: new Map(), nonTerminees: new Map(), liaisons: new Map() }])
+      .replace(String.fromCharCode(0xfeff), '').trim().split('\r\n')
+    expect(lignes[1]).toContain(';78001122;4082157 n° 70445566 / 4082311;')
+    expect(lignes[2]).toContain(';78001122;n° 70111222;')
   })
 })

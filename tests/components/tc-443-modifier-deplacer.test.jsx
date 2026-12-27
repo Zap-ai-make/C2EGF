@@ -13,7 +13,7 @@ let FICHES = []
 vi.mock('../../src/hooks/useClients', () => ({ useClients: () => ({ clients: FICHES, editClient, commandeSim }) }))
 
 import ModifierFiche from '../../src/components/clients/ModifierFiche.jsx'
-import { appliquerGeste } from '../../src/utils/simsFiche.js'
+import { MAX_SIMS, appliquerGeste } from '../../src/utils/simsFiche.js'
 
 const MOUSSA = {
   nom: 'TRAORÉ', prenom: 'Moussa', codeAgent: '4082157', numeroAgent: '07123456', orange: '4082157',
@@ -62,12 +62,12 @@ describe('TC-443 — déplacer depuis Modifier la fiche', () => {
     expect(screen.queryByRole('button', { name: 'Déplacer vers cette fiche' })).toBeNull()
   })
 
-  it('[TC-443-03] une fiche à neuf SIM qui en reçoit une par déplacement est pleine : « + Ajouter une SIM » reste grisé', async () => {
-    let neuf = FICHE
-    for (let n = 3; n <= 9; n += 1) {
-      neuf = appliquerGeste(neuf, { action: 'ajouter', simId: `s${n}`, dateAjout: '01/12/2026', sim: { codeAgent: `50900${n}` } }, { boutique: { storeId: 'store-b', storeName: 'B' } }).fiche
+  it('[TC-443-03] une fiche à treize SIM qui en reçoit une par déplacement est pleine : « + Ajouter une SIM » reste grisé', async () => {
+    let presquePleine = FICHE
+    for (let n = 3; n <= MAX_SIMS - 1; n += 1) {
+      presquePleine = appliquerGeste(presquePleine, { action: 'ajouter', simId: `s${n}`, dateAjout: '01/12/2026', sim: { codeAgent: `5090${String(n).padStart(3, '0')}` } }, { boutique: { storeId: 'store-b', storeName: 'B' } }).fiche
     }
-    const fiche = { id: 'f1', ...neuf }
+    const fiche = { id: 'f1', ...presquePleine }
     FICHES = [fiche, ALI]
     render(<ModifierFiche fiche={fiche} focus={null} onFermer={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: 'Ajouter une SIM' }))

@@ -8,7 +8,7 @@ import { render, screen, fireEvent, within, waitFor } from '@testing-library/rea
  * Comportement protégé :
  *   - la personne s'enregistre seule, par écriture directe, sans champ de SIM ;
  *   - chaque SIM changée part en `modifier` avec ses seuls champs changés ;
- *   - une SIM ajoutée part en `ajouter` ; dix SIM au plus ;
+ *   - une SIM ajoutée part en `ajouter` ; quatorze SIM au plus ;
  *   - une SIM déjà portée ailleurs est signalée pendant la saisie et bloque
  *     l'enregistrement ;
  *   - trois numéros personnels, pas de quatrième case ; à la création aussi.
@@ -20,7 +20,7 @@ vi.mock('../../src/hooks/useClients', () => ({ useClients: () => ({ clients: FIC
 
 import ModifierFiche from '../../src/components/clients/ModifierFiche.jsx'
 import ClientForm from '../../src/components/ClientForm.jsx'
-import { appliquerGeste } from '../../src/utils/simsFiche.js'
+import { MAX_SIMS, appliquerGeste } from '../../src/utils/simsFiche.js'
 
 const MOUSSA = {
   nom: 'TRAORÉ', prenom: 'Moussa', codeAgent: '4082157', numeroAgent: '07123456', orange: '4082157',
@@ -89,12 +89,14 @@ describe('TC-431 — Modifier la fiche', () => {
     }))
   })
 
-  it('[TC-431-04] le bouton d\'ajout est grisé à dix SIM', () => {
+  it('[TC-431-04] le bouton d\'ajout est grisé à quatorze SIM, pas avant', () => {
+    const ajouter = (fiche, n) => appliquerGeste(fiche, { action: 'ajouter', simId: `s${n}`, sim: { codeAgent: `40900${String(n).padStart(2, '0')}` }, dateAjout: '01/12/2026' }, { boutique: { storeId: 'b', storeName: 'B' } }).fiche
     let fiche = MOUSSA
-    for (let n = 2; n <= 10; n += 1) {
-      fiche = appliquerGeste(fiche, { action: 'ajouter', simId: `s${n}`, sim: { codeAgent: `40900${String(n).padStart(2, '0')}` }, dateAjout: '01/12/2026' }, { boutique: { storeId: 'b', storeName: 'B' } }).fiche
-    }
-    monter({ fiche: { id: 'f1', ...fiche } })
+    for (let n = 2; n < MAX_SIMS; n += 1) fiche = ajouter(fiche, n)
+    const { unmount } = monter({ fiche: { id: 'f1', ...fiche } })
+    expect(screen.getByRole('button', { name: 'Ajouter une SIM' })).toBeEnabled()
+    unmount()
+    monter({ fiche: { id: 'f1', ...ajouter(fiche, MAX_SIMS) } })
     expect(screen.getByRole('button', { name: 'Ajouter une SIM' })).toBeDisabled()
   })
 

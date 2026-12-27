@@ -49,7 +49,7 @@ export function codesDeFiche(fiche) {
 
 /**
  * Les clés du verrou « un seul compte actif » : la fiche, puis chaque
- * identifiant de chacune de ses SIM, une fois. 21 au plus (10 SIM, code et
+ * identifiant de chacune de ses SIM, une fois. 29 au plus (14 SIM, code et
  * numéro) : sous la limite de 30 d'`array-contains-any`.
  */
 export function clesVerrouDe(clientId, fiche) {

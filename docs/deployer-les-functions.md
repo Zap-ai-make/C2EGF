@@ -1168,6 +1168,44 @@ Contrats Oxygen : liaison v8 §11 et demandes v14 §15.
   « Vérifié », ou « Non vérifié » avec la raison.
 - Dans la liste des clients, son badge est le même.
 
+## 30. Quatorze SIM par fiche : `commandeSim`, puis le front
+
+Décision du 27 décembre : « lève le maximum de SIM qu'une fiche peut prendre ».
+La limite passe de 10 à 14. C'est le plafond : le verrou Oxygen et les crédits
+du réseau lisent la fiche et deux identifiants par SIM, et Firestore borne ces
+requêtes à 30 termes (1 + 2 × 14 = 29).
+
+**Rien ne presse.** La réunion des fiches tourne sur le poste, avec le code de la
+branche : elle fait déjà des fiches de 11 à 14 SIM sans ce déploiement. Le code
+en ligne les lit, les modifie et en retire une SIM sans souci ; il refuse
+seulement d'en **ajouter** une au-delà de 10 (bouton grisé, ou « 10 SIM au plus
+par fiche. »).
+
+**Dans cet ordre :**
+
+1. **`commandeSim`**, seule function qui applique la limite (ajouter une SIM,
+   déplacer une SIM vers une autre fiche) :
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:commandeSim" --project production
+   ```
+   Les autres functions qui embarquent `simsFiche.js` (`pointEntreeOxygen`,
+   `listClientHistory`…) n'en lisent pas la limite : pas besoin de les redéployer.
+2. **Le front** : avec le prochain push de `feat/espace-patron`, puis Preview,
+   Production. Dans cet ordre, rien ne se contredit : le front d'avant grise le
+   bouton à 10, le serveur accepte jusqu'à 14. Dans l'ordre inverse, la caisse
+   proposerait une onzième SIM que le serveur refuserait.
+3. **Prévenir Oxygen** :
+   - un agent peut avoir jusqu'à 14 SIM ;
+   - `poserPositions` prend toujours 10 SIM au plus par envoi : il faut deux
+     envois pour une fiche de plus de 10 SIM (les positions s'ajoutent) ;
+   - `lireActivite` filtre toujours sur 20 identifiants au plus : demander par
+     code, ou sans filtre ;
+   - un code corrigé rend caduque la position de la SIM : la renvoyer.
+
+**Essai** : sur une fiche de 10 SIM, « Ajouter une SIM » n'est plus grisé, et la
+onzième s'enregistre. À 14, le bouton se grise.
+
 ---
 
 ## Ce qu'il n'y a PAS à déployer
