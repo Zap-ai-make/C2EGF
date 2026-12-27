@@ -50,7 +50,10 @@ Prises dans cette fenêtre ou dans la fenêtre Oxygen, puis confirmées ici.
    présente avec sa CNIB et la caissière remplit la fiche normalement.
 6. **Le CRM ne garde pas l'auteur des corrections de fiche.** Seule l'heure de la
    dernière modification existe (`updatedAt`). Le journal automatique proposé a
-   été écarté.
+   été écarté. Un dépôt d'Oxygen (une lecture ou des positions) fait aussi
+   avancer `updatedAt` : l'heure ne dit donc pas qui a modifié la fiche. Accepté
+   par l'utilisateur le 27 décembre (point M-1 de la relecture) : la caisse ne
+   l'affiche pas et ne s'en sert pas.
 7. **Pièce expirée :** le statut redescend le lendemain de la date d'expiration,
    jusqu'à un nouveau scan.
 8. **Positions :** le patron n'est vérifié que si chaque SIM actuellement sur sa
