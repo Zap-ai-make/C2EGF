@@ -590,6 +590,49 @@ modification de la fiche par une caissière bloque l'annulation.
 
 Un groupe annulé ne se refusionne pas avec le même dossier : refaire un rapport.
 
+## Où en est la réunion (27 décembre 2026, en pause)
+
+Toutes les fusions ont été lancées par l'utilisateur en production, sans un
+groupe sauté ni abandonné, sauf les 26 du 19 décembre.
+
+| Lot (`backups/…`) | Règle | Groupes | Fiches supprimées |
+|---|---|---|---|
+| `reunion-20261218-095148` (19 déc.) | règle A : même identité ou même numéro personnel | 827 (26 abandonnés : SIM aussi hors du groupe) | 1 050 |
+| `reunion-20261224-141022` (24 et 25 déc.) | règle de la SIM : 245 groupes sûrs, 137 d'après les cinq règles de l'utilisateur, 84 aux noms presque pareils | 466 | 685 |
+| `reunion-20261227-104930` (27 déc.) | décisions du 27 : second code, 14 SIM, banques par localité, un mot du nom en commun | 178 | 302 |
+
+Chaque lot se défait avec `--annuler=<dossier>`, groupe par groupe, tant que
+la gardée n'a pas bougé.
+
+**À reporter à la main** : 37 consignes (« INTERDIT », « PAS DE DEPOT »…)
+écrites dans le nom d'une fiche supprimée, et absentes de la gardée. Elles
+sont listées dans `consignes-a-reporter.csv` (23) et
+`consignes-a-reporter-25-12.csv` (11), dans le lot du 24, puis dans
+`consignes-a-reporter-27-12.csv` (3), dans le lot du 27.
+
+**Laissé, sur décision de l'utilisateur** (rapport du 27,
+`a-relire-27-12-647-groupes.csv`) :
+- 455 groupes sans rien en commun dans les noms. C'est sans doute un ancien et
+  un nouveau détenteur de la SIM, ou une CNIB et un téléphone recopiés. Ils
+  sont reliés par une SIM (environ 200), par une CNIB (environ 160) ou par un
+  téléphone (environ 90) ;
+- 5 groupes de banques (BOA, BSIC, SONAPOST, le prénom est la localité) : ils
+  mêlent deux localités, ou une banque et une autre fiche ;
+- 9 groupes avec une liaison Oxygen, à regarder un par un.
+
+**Questions sans réponse :**
+- **B.** La SIM restée sur la fiche de l'ancien détenteur : faut-il la lui retirer ?
+- **C.** Une CNIB recopiée sur la fiche d'un autre fait échouer « Vérifier mon
+  compte » (`numeroSurAutreFiche`) : faut-il la corriger, et sur quelle fiche ?
+
+**Pour reprendre** : un nouveau rapport, puis le tri. Les assistants de tri,
+qui n'affichent que des nombres, sont gardés dans `backups/outils-reunion/` :
+- `preRemplir27.mjs` applique les décisions du 27 et pose les « oui » avec
+  `--ecrire` ;
+- `consignesAReporter.mjs` liste les consignes après une fusion ;
+- `toutCeQuiReste.mjs` range les groupes restants par famille, mais il lit
+  l'ancien format des SIM.
+
 ## Tests
 
 | Fichier | Objet |
