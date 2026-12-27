@@ -106,6 +106,24 @@ describe('TC-566 — poserPositions', () => {
     }
   })
 
+  // 14 SIM par fiche depuis le 27 décembre, 10 au plus par envoi : Oxygen coupe
+  // en deux envois de même `envoyeLe` et `envoyePar`, sans SIM commune. La règle
+  // « plus ancien » est par SIM : les deux passent (question d'Oxygen, 27 décembre).
+  it('[TC-566-13] une fiche de 12 SIM, en deux envois de même envoyeLe sans SIM commune : les deux sont appliqués', async () => {
+    const liaison = await relie()
+    const douze = [SIMS[0], ...Array.from({ length: 11 }, (_, i) => ({ id: `s${i + 2}`, codeAgent: `76500${10 + i}`, numeroAgent: '', ...BOUTIQUE, dateAjout: '02/12/2026' }))]
+    await db.doc('globalClients/f-awa').update({ sims: douze })
+    const codes = douze.map((s) => s.codeAgent)
+    const premier = await poser(liaison, codes.slice(0, 10).map((code) => ({ code, position: POS })), { envoyeLe: T0 - 1000 })
+    const second = await poser(liaison, codes.slice(10).map((code) => ({ code, position: POS })), { envoyeLe: T0 - 1000 })
+    expect(premier.corps.ok).toBe(true)
+    expect(second.corps.ok).toBe(true)
+    const positions = (await fiche()).oxygen.positions
+    expect(Object.keys(positions).sort()).toEqual(douze.map((s) => s.id).sort())
+    for (const p of Object.values(positions)) expect(p).toMatchObject({ position: POS, envoyeLe: T0 - 1000 })
+    expect((await journal()).filter((e) => e.appliquee)).toHaveLength(12)
+  })
+
   it('[TC-566-02] un code inconnu : tout l’envoi est refusé, rien n’est écrit', async () => {
     const liaison = await relie()
     expect(await poser(liaison, [{ code: '1234567', position: POS }, { code: '9999999', position: POS }]))
