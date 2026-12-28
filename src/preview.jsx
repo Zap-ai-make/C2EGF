@@ -52,6 +52,9 @@ import AdminLayout from './layouts/AdminLayout.jsx'
 import PatronTableauDeBord from './pages/admin/PatronTableauDeBord.jsx'
 import PatronJourneeBoutique from './pages/admin/PatronJourneeBoutique.jsx'
 import PatronBoutiques from './pages/admin/PatronBoutiques.jsx'
+import PatronClients from './pages/admin/PatronClients.jsx'
+import PatronHistoriqueClient from './pages/admin/PatronHistoriqueClient.jsx'
+import { STATS_BANC } from './preview-doubles/statistiquesClient.js'
 import StatistiquesClient from './components/clients/StatistiquesClient.jsx'
 import BadgeRemboursement from './components/clients/BadgeRemboursement.jsx'
 import BanqueForm from './components/transactions/BanqueForm.jsx'
@@ -839,13 +842,16 @@ function PosteHistorique() {
 /**
  * L'onglet Tableau de bord du gérant (spec 2026-12-15) dans sa coquille réelle.
  * `?espace=gerant` ouvre la liste et les totaux du réseau ;
- * `&chemin=/admin/tableau-de-bord/c2egf-ouaga` ouvre une boutique. Variantes :
- * `&totaux=indisponible|incomplet`, `&journee=vide` (voir les doublures).
+ * `&chemin=/admin/tableau-de-bord/c2egf-ouaga` ouvre une boutique,
+ * `&chemin=/admin` les clients. Variantes :
+ * `&totaux=indisponible|incomplet`, `&journee=vide`, `&annuaire=erreur|vol`,
+ * `&histo=echec` (voir les doublures).
  */
 // Gardés en place par la coquille, comme dans `App.jsx`.
 const ONGLETS_GERANT = [
   { path: '/admin/boutiques', element: <PatronBoutiques /> },
   { path: '/admin/tableau-de-bord', element: <PatronTableauDeBord /> },
+  { path: '/admin', element: <PatronClients /> },
 ]
 
 function PosteGerant() {
@@ -857,6 +863,7 @@ function PosteGerant() {
           <Route element={<AdminLayout onglets={ONGLETS_GERANT} />}>
             {ONGLETS_GERANT.map(({ path }) => <Route key={path} path={path} element={null} />)}
             <Route path="/admin/tableau-de-bord/:storeId" element={<PatronJourneeBoutique />} />
+            <Route path="/admin/clients/:clientId/historique" element={<PatronHistoriqueClient />} />
             <Route path="*" element={<p className="p-4 text-sm text-ink-muted">Hors du banc.</p>} />
           </Route>
         </Routes>
@@ -870,31 +877,6 @@ function PosteGerant() {
  * chiffres plausibles, et les cinq badges côte à côte. `?espace=statistiques`.
  * La largeur est celle de la page du patron sur téléphone et du panneau.
  */
-const MIN_BANC = 60_000
-const STATS_BANC = (() => {
-  const t = (o = {}) => ({ tresBon: 0, bon: 0, moyen: 0, mauvais: 0, tresMauvais: 0, ...o })
-  const vide = (modes) => ({ n: 0, moyenneMs: null, minMs: null, maxMs: null, tranches: t(), ...(modes ? { modes: {} } : {}) })
-  return {
-    badge: 'bon',
-    periodes: {
-      '7j': { depot: { n: 4, moyenneMs: 25 * MIN_BANC, minMs: 4 * MIN_BANC, maxMs: 70 * MIN_BANC, tranches: t({ tresBon: 3, moyen: 1 }), modes: { Cash: 40_000 } }, retrait: vide(false) },
-      '30j': {
-        depot: { n: 18, moyenneMs: 42 * MIN_BANC, minMs: 3 * MIN_BANC, maxMs: 310 * MIN_BANC, tranches: t({ tresBon: 9, bon: 5, moyen: 2, mauvais: 1, tresMauvais: 1 }), modes: { Cash: 1_260_000, 'Orange Money': 540_000, nonPrecise: 25_000 } },
-        retrait: { n: 7, moyenneMs: 65 * MIN_BANC, minMs: 10 * MIN_BANC, maxMs: 240 * MIN_BANC, tranches: t({ tresBon: 2, bon: 1, moyen: 3, mauvais: 1 }) },
-      },
-      '12m': {
-        depot: { n: 211, moyenneMs: 95 * MIN_BANC, minMs: 2 * MIN_BANC, maxMs: 3 * 24 * 60 * MIN_BANC, tranches: t({ tresBon: 90, bon: 60, moyen: 31, mauvais: 20, tresMauvais: 10 }), modes: { Cash: 9_000_000, 'Orange Money': 6_000_000 } },
-        retrait: { n: 64, moyenneMs: 80 * MIN_BANC, minMs: 5 * MIN_BANC, maxMs: 9 * 60 * MIN_BANC, tranches: t({ tresBon: 20, bon: 20, moyen: 14, mauvais: 6, tresMauvais: 4 }) },
-      },
-    },
-    rythme: {
-      '7j': { operations: 11, parSemaine: 11 },
-      '30j': { operations: 52, parSemaine: 12.1 },
-      '12m': { operations: 402, parSemaine: 7.7 },
-    },
-  }
-})()
-
 function PosteStatistiques() {
   return (
     <main className="mx-auto max-w-md p-3" data-testid="apercu-statistiques">

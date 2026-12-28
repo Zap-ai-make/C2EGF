@@ -32,6 +32,9 @@ const DOUBLURES = [
   ['services/boutiquesActives', 'src/preview-doubles/boutiquesActives.js'],
   // Les soldes et les non terminées du patron, suivis en direct.
   ['services/reseauEnDirect', 'src/preview-doubles/reseauEnDirect.js'],
+  // L'onglet Clients du patron et l'historique d'un client.
+  ['services/annuairePatron', 'src/preview-doubles/annuairePatron.js'],
+  ['services/clientHistoryService', 'src/preview-doubles/clientHistoryService.js'],
   // La carte paiement des retraits et banque de la page d'une boutique.
   ['services/tableauReseauService', 'src/preview-doubles/tableauReseauService.js'],
   // La fenêtre « Crédit » de l'onglet Boutiques : les non terminées d'une boutique.
