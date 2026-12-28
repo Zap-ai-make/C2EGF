@@ -73,19 +73,21 @@ function TotauxReseau() {
     corps = (
       <div>
         <Fraicheur enDirect={false} misAJour={luA} enCours={enCours} echec={echec !== null} onReessayer={relire} />
-        <Ligne libelle="Chiffre d'affaires" montant={totaux.ca} grand />
-        <Ligne
-          libelle="Dépôts"
-          pastille="bg-inflow"
-          montant={totaux.depots.montant}
-          detail={pluriel(totaux.depots.nombre, 'dépôt', 'dépôts')}
-        />
-        <Ligne
-          libelle="Retraits"
-          pastille="bg-outflow"
-          montant={totaux.retraits.montant}
-          detail={pluriel(totaux.retraits.nombre, 'retrait', 'retraits')}
-        />
+        <div>
+          <Ligne libelle="Chiffre d'affaires" montant={totaux.ca} grand />
+          <Ligne
+            libelle="Dépôts"
+            pastille="bg-inflow"
+            montant={totaux.depots.montant}
+            detail={pluriel(totaux.depots.nombre, 'dépôt', 'dépôts')}
+          />
+          <Ligne
+            libelle="Retraits"
+            pastille="bg-outflow"
+            montant={totaux.retraits.montant}
+            detail={pluriel(totaux.retraits.nombre, 'retrait', 'retraits')}
+          />
+        </div>
       </div>
     )
   } else if (horsLigne) {

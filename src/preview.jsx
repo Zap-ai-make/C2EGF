@@ -842,16 +842,20 @@ function PosteHistorique() {
  * `&chemin=/admin/tableau-de-bord/c2egf-ouaga` ouvre une boutique. Variantes :
  * `&totaux=indisponible|incomplet`, `&journee=vide` (voir les doublures).
  */
+// Gardés en place par la coquille, comme dans `App.jsx`.
+const ONGLETS_GERANT = [
+  { path: '/admin/boutiques', element: <PatronBoutiques /> },
+  { path: '/admin/tableau-de-bord', element: <PatronTableauDeBord /> },
+]
+
 function PosteGerant() {
   const chemin = new URLSearchParams(globalThis.location?.search ?? '').get('chemin') ?? '/admin/tableau-de-bord'
   return (
     <MemoryRouter initialEntries={[chemin]}>
       <AuthContext.Provider value={{ logout: () => {}, userProfile: { role: 'system_manager', name: 'Patron C2EGF' } }}>
         <Routes>
-          <Route element={<AdminLayout />}>
-            {/* L'écran d'ouverture du patron (spec 2026-12-21-disposition-patron). */}
-            <Route path="/admin/boutiques" element={<PatronBoutiques />} />
-            <Route path="/admin/tableau-de-bord" element={<PatronTableauDeBord />} />
+          <Route element={<AdminLayout onglets={ONGLETS_GERANT} />}>
+            {ONGLETS_GERANT.map(({ path }) => <Route key={path} path={path} element={null} />)}
             <Route path="/admin/tableau-de-bord/:storeId" element={<PatronJourneeBoutique />} />
             <Route path="*" element={<p className="p-4 text-sm text-ink-muted">Hors du banc.</p>} />
           </Route>

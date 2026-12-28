@@ -12,7 +12,13 @@ const PRENOMS = ['Guafarou', 'Sarifatou', 'Assiata', 'Hamado', 'Ali', 'Fatimata'
 
 const deux = (n) => String(n).padStart(2, '0')
 
-export async function lireJourneeBoutique() {
+export function suivreJourneeBoutique(storeId, jour, { onNext, onError }) {
+  let vivant = true
+  lireJournee().then((j) => vivant && onNext({ ...j, depuisServeur: true }), (err) => vivant && onError(err))
+  return () => { vivant = false }
+}
+
+async function lireJournee() {
   await new Promise((r) => setTimeout(r, 250))
   if (variante === 'vide') return { nonTerminees: [], historique: [] }
 

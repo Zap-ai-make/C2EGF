@@ -26,9 +26,12 @@ const DOUBLURES = [
   ['services/storeTransferService', 'src/preview-doubles/storeTransferService.js'],
   ['services/dealerService', 'src/preview-doubles/dealerService.js'],
   // L'onglet Tableau de bord du gérant (?espace=gerant) : ses trois lectures.
-  ['services/chiffreAffairesService', 'src/preview-doubles/chiffreAffairesService.js'],
+  // Sans « services » : `totauxDuJour.js`, resté vrai, l'importe en « ./ ».
+  ['/chiffreAffairesService', 'src/preview-doubles/chiffreAffairesService.js'],
   ['services/journeeBoutiqueService', 'src/preview-doubles/journeeBoutiqueService.js'],
   ['services/boutiquesActives', 'src/preview-doubles/boutiquesActives.js'],
+  // Les soldes et les non terminées du patron, suivis en direct.
+  ['services/reseauEnDirect', 'src/preview-doubles/reseauEnDirect.js'],
   // La carte paiement des retraits et banque de la page d'une boutique.
   ['services/tableauReseauService', 'src/preview-doubles/tableauReseauService.js'],
   // La fenêtre « Crédit » de l'onglet Boutiques : les non terminées d'une boutique.
