@@ -4,6 +4,8 @@ import Dialog from '../ui/Dialog.jsx'
 import { lireEnAttenteBoutique } from '../../services/enAttenteBoutiqueService.js'
 import { SEUILS_RETARD_MS, ageCourt, regrouperEnAttente } from '../../utils/enAttenteBoutique.js'
 import { formatCurrency } from '../../utils/formatCurrency.js'
+import { useMaintenant } from '../../hooks/useMaintenant.js'
+import { useNonTermineesDe, useReseauEnDirect } from '../../hooks/useReseauEnDirect.js'
 import { pluriel } from '../tableauDeBord/format.js'
 
 /**
@@ -15,8 +17,10 @@ import { pluriel } from '../tableauDeBord/format.js'
  * bleu pour le crédit, brun pour les retraits, les couleurs des cases —, puis
  * les agents « En retard » en rouge, avant les « Récents ».
  *
- * ⚠ ELLE LIT À L'OUVERTURE, PAS AVANT : les opérations non terminées de cette
- *   boutique seule, une lecture par opération. Rien n'est lu pour les 83 autres.
+ * ⚠ ELLE MONTRE CE QUE L'ONGLET A DÉJÀ LU (`reseauEnDirect.js`) : aucune attente,
+ *   aucune lecture, et une opération réglée en boutique la met à jour ouverte.
+ * ⚠ TANT QUE LE DIRECT N'A PAS RÉPONDU, elle lit les non terminées de cette
+ *   boutique seule, une lecture par opération.
  * ⚠ AUCUN ÉTAT NE RESSEMBLE À « RIEN EN ATTENTE » : en vol, en échec et hors
  *   connexion se disent. « Rien en attente » n'est dit que d'une liste lue.
  * ⚠ UNE RÉPONSE EN RETARD NE S'ÉCRIT PAS DANS LA FENÊTRE SUIVANTE : chaque
@@ -108,18 +112,26 @@ function FenetreEnAttente({ boutique, sens, onClose }) {
   const [essai, setEssai] = useState(0)
   const storeId = boutique?.storeId
   const cle = storeId ? `${storeId}|${sens}|${essai}` : null
+  const direct = useNonTermineesDe(storeId)
+  const { sansServeur } = useReseauEnDirect()
+  const heure = useMaintenant()
+  const aLire = cle !== null && direct === null
 
   useEffect(() => {
-    if (!cle) return undefined
+    if (!aLire) return undefined
     let vivant = true
     lireEnAttenteBoutique(storeId)
       .then((r) => { if (vivant) setLecture({ cle, ...r, maintenant: Date.now() }) })
       .catch(() => { if (vivant) setLecture({ cle, erreur: true }) })
     return () => { vivant = false }
-  }, [cle, storeId])
+  }, [aLire, cle, storeId])
 
   const theme = THEMES[sens] ?? THEMES.depot
-  const vue = lecture?.cle === cle ? lecture : null
+  const lue = lecture?.cle === cle ? lecture : null
+  // Une liste reçue en direct est complète, même la connexion perdue depuis :
+  // vide, elle dit « Rien en attente », sous l'avis de coupure.
+  const vue = direct ? { lignes: direct, depuisServeur: true, maintenant: heure.getTime() } : lue
+  const gardee = direct ? sansServeur : vue?.depuisServeur === false
   const relire = () => setEssai((n) => n + 1)
   const groupe = vue && !vue.erreur ? regrouperEnAttente(vue.lignes, sens, vue.maintenant) : null
 
@@ -150,7 +162,7 @@ function FenetreEnAttente({ boutique, sens, onClose }) {
     const recents = agents.filter((a) => !(a.depuisMs !== null && a.depuisMs >= seuil))
     corps = (
       <>
-        {!vue.depuisServeur && (
+        {gardee && (
           <p role="alert" className="mb-2 rounded-lg bg-warn-soft px-3 py-2 text-sm font-semibold text-warn">
             Hors connexion : liste gardée sur cet appareil.
           </p>

@@ -12,9 +12,9 @@ import { render, screen, cleanup, fireEvent, within } from '@testing-library/rea
 
 const listNetworkCaisses = vi.fn()
 const listArgentDehors = vi.fn()
-vi.mock('../../src/services/dealerService.js', () => ({
-  listNetworkCaisses: (...a) => listNetworkCaisses(...a),
-  listArgentDehors: (...a) => listArgentDehors(...a),
+vi.mock('../../src/services/reseauEnDirect.js', async () => (await import('./doubles/reseauEnDirect.js')).reseauDepuis({
+  caisses: () => listNetworkCaisses(),
+  dehors: () => listArgentDehors(),
 }))
 const lireEnAttenteBoutique = vi.fn()
 vi.mock('../../src/services/enAttenteBoutiqueService.js', () => ({

@@ -1,8 +1,10 @@
+import { useEffect } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { Users, Store, LayoutDashboard } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { ADMIN_NAV_ITEMS } from '../constants/navigation'
 import { APP_NAME } from '../constants/branding'
+import { abonnerReseau } from '../services/reseauEnDirect.js'
 
 /**
  * Le poste du patron — un en-tête, le contenu, trois onglets en pied
@@ -48,6 +50,10 @@ const ICONES = { '/admin': Users, '/admin/boutiques': Store, '/admin/tableau-de-
 
 function AdminLayout() {
   const { logout, userProfile } = useAuth()
+  // Tenu ici, pas par un onglet : passer aux Clients et revenir ne ferme pas les
+  // écoutes, et les Boutiques se retrouvent à jour. La coquille n'affiche rien du
+  // réseau : elle n'a pas à se redessiner quand il bouge.
+  useEffect(() => abonnerReseau(() => {}), [])
 
   return (
     <div

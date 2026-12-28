@@ -39,6 +39,32 @@ export function requetesTotaux() {
   ]).map((r) => ({ ...r, cle: cleDe(r) }))
 }
 
+const instantDe = (date) => (date instanceof Date ? date.getTime() : date?.toMillis?.() ?? null)
+
+/**
+ * Les réponses des agrégations `drafts`, calculées sur les non terminées que
+ * l'espace du patron tient déjà en mémoire (`reseauEnDirect.js`) : 27 agrégations
+ * de moins, et les mêmes nombres.
+ *
+ * ⚠ LES RÈGLES SONT CELLES DE FIRESTORE, PAS CELLES DU MÉTIER : égalité exacte
+ *   sur `type` et `statut`, une fiche sans `createdAt` écartée, un montant non
+ *   numérique compté mais jamais sommé.
+ *
+ * @param {object[]} lignes  toutes les non terminées du réseau
+ * @param {{ debut: Date, fin: Date }} bornes
+ */
+export function resultatsEnMemoire(lignes, { debut, fin }) {
+  const duJour = lignes.filter(({ createdAt }) => {
+    const instant = instantDe(createdAt)
+    return instant !== null && instant >= debut.getTime() && instant < fin.getTime()
+  })
+  return new Map(requetesTotaux().filter((r) => r.groupe === 'drafts').map(({ cle, type, statut }) => {
+    const retenues = duJour.filter((l) => (!type || l.type === type) && (!statut || l.statut === statut))
+    const montant = retenues.reduce((s, l) => s + (Number.isFinite(l.montant) ? l.montant : 0), 0)
+    return [cle, { ok: true, nombre: retenues.length, montant }]
+  }))
+}
+
 /**
  * @param {Map<string, {ok: true, nombre: number, montant: number} | {ok: false, echec: boolean}>} resultats
  *   par `cle` de `requetesTotaux()`.

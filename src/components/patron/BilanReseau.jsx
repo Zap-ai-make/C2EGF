@@ -69,8 +69,9 @@ function Ligne({ libelle, pastille, valeur, testId, incomplet = false }) {
  * @param {object|null} p.dehors         la réponse de `listArgentDehors`, `null` en lecture ou en échec
  * @param {boolean} p.dehorsEnVol
  * @param {boolean} p.dehorsEnEchec
+ * @param {import('react').ReactNode} [p.fraicheur]  de quand datent ces chiffres
  */
-function BilanReseau({ bilan, horsConnexion = false, dehors, dehorsEnVol, dehorsEnEchec }) {
+function BilanReseau({ bilan, horsConnexion = false, dehors, dehorsEnVol, dehorsEnEchec, fraicheur = null }) {
   // ⚠ PERSONNE N'A TRAVAILLÉ CES DERNIÈRES 24 H : « — » et une phrase, jamais
   //   « 0 FCFA » en gros, qui ferait lire un réseau vide (relecture finale du
   //   chantier 6, I-1).
@@ -104,6 +105,7 @@ function BilanReseau({ bilan, horsConnexion = false, dehors, dehorsEnVol, dehors
           </span>
         )}
       </div>
+      {fraicheur}
       {horsConnexion ? (
         <p data-testid="bilan-hors-connexion" role="alert" className="mt-2 rounded-lg bg-warn-soft px-3 py-2 text-sm font-semibold text-warn">
           Hors connexion : soldes gardés sur cet appareil, toutes les boutiques comptées.

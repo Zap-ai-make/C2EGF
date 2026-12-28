@@ -73,6 +73,8 @@ vi.mock('../../src/services/settlementService', () => ({
   addTransactionRefund:  vi.fn(() => Promise.resolve({ success: true })),
 }))
 
+// La coquille du patron tient le réseau en direct (TC-584-10) : muet ici.
+vi.mock('../../src/services/reseauEnDirect.js', async () => (await import('../components/doubles/reseauEnDirect.js')).reseauPose().module)
 vi.mock('../../src/services/firestore', () => ({
   firestoreService: {
     setActiveStore: vi.fn(),

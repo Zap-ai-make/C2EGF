@@ -38,6 +38,7 @@ import {
 import { httpsCallable } from 'firebase/functions'
 import { db, functions } from '../config/firebase'
 import { lireBoutiquesActives } from './boutiquesActives.js'
+import { composerCaisses } from '../utils/caissesReseau.js'
 import { parseStrictInteger as parseDealerAmount } from '../utils/parseStrictInteger'
 import { AUTH_ROLES } from '../constants/authMessages'
 import {
@@ -218,75 +219,11 @@ export async function listNetworkCaisses({ network = DEALER_NETWORK } = {}) {
       getDocs(query(collectionGroup(db, NETWORK_BALANCES_COLLECTION))),
     ])
 
-    // Index des soldes par boutique. Le groupe rend des documents `current` ;
-    // l'identifiant de la boutique se lit sur le grand-parent du document,
-    // `clients/{storeId}/networkBalances/current`.
-    const soldes = new Map()
-    // La date de la dernière réécriture des soldes : chaque opération la pose.
-    // Le patron ne compte que les boutiques qui ont bougé ces dernières 24 h
-    // (spec 2026-12-22-boutiques-actives) ; le dealer n'en fait rien.
-    const mouvements = new Map()
-    balancesSnap.docs.forEach((d) => {
-      const storeId = d.ref.parent.parent?.id
-      if (!storeId) return
-      soldes.set(storeId, d.data()?.balances?.[network] ?? null)
-      const date = d.data()?.updatedAt?.toDate?.()
-      mouvements.set(storeId, date instanceof Date && !Number.isNaN(date.getTime()) ? date : null)
-    })
-
-    // ⚠ On part des BOUTIQUES ACTIVES, pas des soldes. Le groupe rend aussi les
-    //   documents des boutiques fermées : les prendre pour base gonflerait la
-    //   somme des caisses d'un argent qui n'est plus en service.
-    const caisses = boutiques.map((d) => {
-      const solde = soldes.get(d.id)
-      const fiche = d.data() ?? {}
-      return {
-        storeId: d.id,
-        name: fiche.name ?? null,
-        // Les numéros que la boutique saisit dans son Profil, et la date de leur
-        // dernier changement : le patron voit quand un numéro dealer change
-        // (constat SEC-14 de l'audit du 18 novembre). Même fiche, aucune
-        // lecture de plus.
-        numeros: {
-          flotte: typeof fiche.flotte === 'string' ? fiche.flotte : null,
-          dealer: typeof fiche.dealer?.[network] === 'string' ? fiche.dealer[network] : null,
-          modifiesLe: fiche.numerosModifiesLe?.toDate?.() ?? null,
-        },
-        // `null` ≠ 0 : une boutique sans document de soldes n'a pas une caisse
-        // vide, elle a une caisse INCONNUE. L'écran doit pouvoir le dire, et la
-        // somme doit pouvoir refuser de se prononcer.
-        stock: readAmount(solde?.stock),
-        liquidite: readAmount(solde?.liquidite),
-        derniereActivite: mouvements.get(d.id) ?? null,
-      }
-    })
-
-    const illisibles = caisses.filter(c => c.stock === null || c.liquidite === null).length
-
-    return {
-      caisses,
-      total: caisses.length,
-      // Les totaux ignorent les caisses illisibles — et `illisibles` dit
-      // combien, pour que l'écran n'annonce jamais une somme complète qui ne
-      // l'est pas.
-      sommeStock: caisses.reduce((s, c) => s + (c.stock ?? 0), 0),
-      sommeLiquidite: caisses.reduce((s, c) => s + (c.liquidite ?? 0), 0),
-      illisibles,
-      // Hors connexion, `getDocs` répond avec le cache de l'appareil, sans
-      // lever : des soldes parfois vieux de plusieurs jours. Le patron n'y juge
-      // pas « les 24 dernières heures » (relecture finale du chantier 6, I-1).
-      depuisCache: balancesSnap.metadata?.fromCache === true,
-    }
+    // Hors connexion, `getDocs` répond avec le cache de l'appareil, sans lever.
+    return composerCaisses(boutiques, balancesSnap.docs, { network, depuisCache: balancesSnap.metadata?.fromCache === true })
   } catch (err) {
     throw mapFirestoreError(err)
   }
-}
-
-// Un montant de caisse : entier fini, sinon `null` (inconnu, jamais 0).
-function readAmount(value) {
-  if (value === undefined || value === null) return null
-  const n = Number(value)
-  return Number.isFinite(n) ? n : null
 }
 
 // ---------------------------------------------------------------------------

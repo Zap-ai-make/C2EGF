@@ -175,6 +175,8 @@ vi.mock('../../src/config/firebase', () => ({
   firebaseInfo: { projectId: 'test', isDev: true, useEmulators: false },
   default: {},
 }))
+// La coquille du patron tient le réseau en direct (TC-584-10) : muet ici.
+vi.mock('../../src/services/reseauEnDirect.js', async () => (await import('./doubles/reseauEnDirect.js')).reseauPose().module)
 vi.mock('../../src/services/firestore', () => ({
   firestoreService: {
     setActiveStore: vi.fn(),

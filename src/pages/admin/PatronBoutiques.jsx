@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Phone, Search } from 'lucide-react'
-import { listNetworkCaisses, listArgentDehors } from '../../services/dealerService.js'
+import { relancerReseau } from '../../services/reseauEnDirect.js'
+import { useReseauEnDirect } from '../../hooks/useReseauEnDirect.js'
 import { TRI_DEFAUT, trierCaisses, filtrerCaisses } from '../../utils/caissesReseau.js'
 import { formatCurrency } from '../../utils/formatCurrency.js'
 import { DEALER_NETWORK } from '../../constants/dealerConstants.js'
@@ -8,6 +9,7 @@ import ErrorState from '../../components/ui/ErrorState.jsx'
 import NouvelleBoutique from '../../components/patron/NouvelleBoutique.jsx'
 import BilanReseau from '../../components/patron/BilanReseau.jsx'
 import FenetreEnAttente from '../../components/patron/FenetreEnAttente.jsx'
+import Fraicheur from '../../components/patron/Fraicheur.jsx'
 import { aTravaille, bilanDesActives, rienDepuis } from '../../utils/activiteBoutiques.js'
 
 /**
@@ -19,13 +21,17 @@ import { aTravaille, bilanDesActives, rienDepuis } from '../../utils/activiteBou
  *
  * L'état des 84 boutiques — quatre chiffres par carte, et rien de plus.
  *
+ * ⚠ IL NE LIT RIEN LUI-MÊME (spec 2026-12-28-patron-instantane). Il montre
+ *   `reseauEnDirect.js` : les derniers chiffres connus dès l'ouverture, avec
+ *   leur heure (`Fraicheur`), puis chaque opération des boutiques, sans recharger.
+ *
  * ⚠ LES DEUX SOURCES SONT INDÉPENDANTES, MAIS PAS SYMÉTRIQUES.
  *   Les caisses (stock, espèces) sont la source PRINCIPALE : sans elles, il n'y
  *   a plus rien d'honnête à montrer — écran d'erreur, bouton Réessayer. Le
- *   crédit et le retrait viennent d'un SECOND appel (la callable d'argent
- *   dehors) : si lui seul échoue, les soldes restent affichés et les deux
- *   cases disent « — ». Un écran à moitié chargé vaut mieux qu'un écran blanc
- *   quand la moitié qui reste est de l'argent.
+ *   crédit et le retrait viennent d'une SECONDE écoute (les non terminées) : si
+ *   elle seule échoue, les soldes restent affichés et les deux cases disent
+ *   « — ». Un écran à moitié chargé vaut mieux qu'un écran blanc quand la moitié
+ *   qui reste est de l'argent.
  *
  * ⚠ UNE LECTURE QUI ÉCHOUE NE DIT JAMAIS « LE RÉSEAU N'A RIEN ».
  *   Ce chantier a déjà corrigé plusieurs fois le même défaut : replier un échec
@@ -34,12 +40,11 @@ import { aTravaille, bilanDesActives, rienDepuis } from '../../utils/activiteBou
  *   boutiques ne détiennent rien, alors que la lecture a simplement échoué.
  *   D'où TROIS états pour les caisses, pas deux : chargement, erreur (écran
  *   `ErrorState` avec Réessayer), prêt. Et TROIS états pour l'argent dehors
- *   aussi (ronde de correction 1, I1) — « en vol » (la callable n'a pas encore
- *   répondu) n'est PAS la même chose qu'« en échec » (elle a répondu un refus).
- *   Les confondre affirme une panne pendant les quelques secondes où Cloud Run
- *   se réveille simplement — le défaut inverse de celui du paragraphe
- *   précédent, mais le même principe : ne jamais se prononcer avant d'avoir
- *   fini de demander.
+ *   aussi (ronde de correction 1, I1) — « en vol » (le serveur n'a pas encore
+ *   répondu) n'est PAS la même chose qu'« en échec » (il a répondu un refus).
+ *   Les confondre affirme une panne pendant une simple attente — le défaut
+ *   inverse de celui du paragraphe précédent, mais le même principe : ne jamais
+ *   se prononcer avant d'avoir fini de demander.
  *
  * ⚠ 84 LIGNES, DONC TRI ET FILTRE — RÉUTILISÉS, PAS RÉÉCRITS.
  *   `caissesReseau.js` les porte déjà pour l'accueil dealer.
@@ -48,11 +53,10 @@ import { aTravaille, bilanDesActives, rienDepuis } from '../../utils/activiteBou
 /**
  * ⚠ DEUX SÉMANTIQUES OPPOSÉES, SUR LA MÊME LIGNE — NE PAS LES UNIFORMISER.
  *   Stock et espèces viennent du document `networkBalances` d'UNE boutique :
- *   s'il n'existe pas, `listNetworkCaisses` rend `null` (jamais 0) — on ne
+ *   s'il n'existe pas, `composerCaisses` rend `null` (jamais 0) — on ne
  *   SAIT PAS, ce n'est pas une caisse vide. Crédit et retrait viennent de
- *   `parBoutique`, où le serveur ne pousse QUE les boutiques qui ont quelque
- *   chose dehors (`listOutstandingDrafts.js`, `if (row.depots > 0 ||
- *   row.retraits > 0)`) : une boutique absente de cette liste n'a donc RIEN
+ *   `parBoutique`, qui ne porte QUE les boutiques qui ont quelque chose dehors
+ *   (`agregerNonTerminees`, comme `listOutstandingDrafts.js`) : une boutique absente de cette liste n'a donc RIEN
  *   dehors, un vrai 0. Afficher « Inconnu » sur une absence de crédit cacherait
  *   les boutiques qui ne doivent rien ; afficher « 0 » sur une caisse non lue
  *   ferait croire à une caisse vide qui ne l'est peut-être pas.
@@ -210,84 +214,10 @@ function CarteBoutique({ c, parBoutique, dehorsEnVol, dehorsEnEchec, ouvrir, rie
 }
 
 function PatronBoutiques() {
-  const [caisses, setCaisses] = useState(null)
-  const [caissesErreur, setCaissesErreur] = useState(null)
-  const [dehors, setDehors] = useState(null)
-  const [dehorsEnEchec, setDehorsEnEchec] = useState(false)
+  const { caisses, caissesErreur, dehors, dehorsEnEchec, luA, misAJour, enDirect, sansServeur, echec } = useReseauEnDirect()
   const [filtre, setFiltre] = useState('')
   // La fenêtre « Crédit » ou « Retraits non payés » ouverte, ou `null`.
   const [fenetre, setFenetre] = useState(null)
-  // L'instant où les caisses sont arrivées : la référence des « 24 h ».
-  const [luA, setLuA] = useState(null)
-
-  // ⚠ RONDE DE CORRECTION 1 (C2) — UNE RÉFÉRENCE DE MONTAGE PARTAGÉE, PAS UN
-  //   DRAPEAU FERMÉ PAR TENTATIVE. La version précédente rouvrait l'effet via
-  //   un compteur `tentative`, et le `catch` de l'argent dehors ne faisait que
-  //   `setDehorsEnEchec(true)` — rien, nulle part, ne le repassait à `false`.
-  //   Après une coupure initiale puis un Réessayer réussi, l'écran continuait
-  //   d'afficher « indisponible » et « — » dans les 168 cases crédit/retrait,
-  //   alors que `dehors` portait les vrais montants en mémoire : un appel
-  //   facturé pour un résultat que l'écran refusait de montrer.
-  //   `charger()` est maintenant LE seul endroit qui remet `caissesErreur`,
-  //   `dehors` ET `dehorsEnEchec` à zéro avant de relire — le bug disparaît par
-  //   construction. `vivantRef` (plutôt qu'un `let vivant` local à l'effet)
-  //   parce que Réessayer appelle `charger()` directement, hors de l'effet : un
-  //   drapeau fermé sur le seul mandat de l'effet de montage ne protégerait pas
-  //   ce second appel contre un démontage pendant que la requête est en vol.
-  //   ⚠ RONDE DE CORRECTION 2 (R42) — LE CORPS DE L'EFFET REMET `true`, ET CE
-  //     N'EST PAS REDONDANT AVEC LA VALEUR INITIALE DU `useRef`. L'application
-  //     monte sous `StrictMode` (`src/main.jsx:7`), et React 18+ y monte,
-  //     démonte puis REMONTE chaque composant en développement. Sans cette
-  //     ligne, le nettoyage du premier cycle pose `false` et rien ne le relève :
-  //     toutes les gardes ci-dessous échouent, et l'écran reste sur
-  //     « Chargement… » POUR TOUJOURS — en développement seulement, donc
-  //     invisible en test tant qu'aucun test ne monte sous `StrictMode`
-  //     (TC-271-21 le fait, lui).
-  const vivantRef = useRef(true)
-  useEffect(() => {
-    vivantRef.current = true
-    return () => { vivantRef.current = false }
-  }, [])
-
-  // ⚠ RONDE DE CORRECTION 2 (R44) — C2 RÉINCARNÉ DANS UNE FENÊTRE DE COURSE.
-  //   `vivantRef` seul distingue « monté » de « démonté », pas « cette tentative »
-  //   de « la précédente, encore en vol ». Scénario réel : les caisses échouent
-  //   vite (Réessayer apparaît), l'agrégat de CETTE tentative reste en vol
-  //   (Cloud Run froid). Le patron retente avant la réponse ; la tentative 2
-  //   réussit. Puis la réponse PÉRIMÉE de la tentative 1 se règle enfin — en
-  //   échec — et écrirait `setDehorsEnEchec(true)` PAR-DESSUS un `dehors` déjà
-  //   valide : l'écran annoncerait « indisponible » alors que le bon montant
-  //   est en mémoire. Le composant est toujours monté, donc `vivantRef.current`
-  //   ne voit rien venir.
-  //   `generationRef` incrémenté à CHAQUE appel de `charger()` et capturé dans
-  //   la fermeture ; une réponse n'écrit que si sa génération est encore la
-  //   COURANTE. On ne revient PAS au `let vivant` fermé par tentative de
-  //   l'ancienne version : c'est lui qui dispersait la remise à zéro entre
-  //   plusieurs endroits et qui avait causé C2. Le point unique de remise à
-  //   zéro reste ; l'isolation entre tentatives est rétablie explicitement, en
-  //   plus de lui — pas à sa place.
-  const generationRef = useRef(0)
-
-  const charger = useCallback(() => {
-    const generation = ++generationRef.current
-    const recevable = () => vivantRef.current && generationRef.current === generation
-
-    setCaissesErreur(null)
-    setDehors(null)
-    setDehorsEnEchec(false)
-    listNetworkCaisses()
-      .then((r) => {
-        if (!recevable()) return
-        setCaisses(r)
-        setLuA(Date.now())
-      })
-      .catch((err) => { if (recevable()) setCaissesErreur(err?.message || 'Erreur de chargement.') })
-    listArgentDehors()
-      .then((r) => { if (recevable()) setDehors(r) })
-      .catch(() => { if (recevable()) setDehorsEnEchec(true) })
-  }, [])
-
-  useEffect(() => { charger() }, [charger])
 
   const parBoutique = useMemo(() => {
     const index = new Map()
@@ -309,8 +239,8 @@ function PatronBoutiques() {
 
   // ⚠ SEULES COMPTENT LES BOUTIQUES QUI ONT TRAVAILLÉ CES DERNIÈRES 24 H (spec
   //   2026-12-22-boutiques-actives) : le bilan n'en prend qu'elles, et la liste
-  //   range les autres en bas. L'heure de référence est celle de la lecture
-  //   (`luA`) : une boutique ne change pas de groupe sous les yeux du patron.
+  //   range les autres en bas. L'heure de référence est celle de l'ouverture
+  //   (`luA`) : une boutique ne quitte pas le bilan sous les yeux du patron.
   // ⚠ SAUF SUR DES SOLDES DU CACHE (relecture finale, I-1) : hors connexion, ils
   //   peuvent dater de plusieurs jours ; jugés contre l'heure qu'il est, ils
   //   feraient « 0/84 boutiques · 0 FCFA ». Toutes comptent alors, et le bilan
@@ -348,12 +278,19 @@ function PatronBoutiques() {
             la recherche réduit la liste (TC-271-09, TC-556-02). Absent quand les
             caisses n'ont pas pu être lues : l'écran d'erreur dit pourquoi. */}
         {!caissesErreur && (
-          <BilanReseau bilan={bilan} horsConnexion={horsConnexion} dehors={dehors} dehorsEnVol={dehorsEnVol} dehorsEnEchec={dehorsEnEchec} />
+          <BilanReseau
+            bilan={bilan}
+            horsConnexion={horsConnexion}
+            dehors={dehors}
+            dehorsEnVol={dehorsEnVol}
+            dehorsEnEchec={dehorsEnEchec}
+            fraicheur={<Fraicheur enDirect={enDirect} misAJour={misAJour} sansServeur={sansServeur} echec={echec} onReessayer={relancerReseau} />}
+          />
         )}
 
         {/* Hors de la branche chargement/erreur/prêt des caisses : créer une
-            boutique ne dépend pas de la lecture des soldes. Une fois la boutique
-            arrivée dans l'écoute, la liste est relue par le même `charger()`. */}
+            boutique ne dépend pas de la lecture des soldes. Elle apparaît seule dans
+            la liste, par l'écoute. */}
         {/* ⚠ COLLÉE EN HAUT QUAND LA LISTE DÉFILE (relecture finale, I-3) : 84
             cartes, c'est ~27 écrans ; sans elle, chercher une boutique depuis le
             bas obligeait à tout remonter. Le bilan, lui, défile. */}
@@ -371,11 +308,11 @@ function PatronBoutiques() {
               className="min-h-13 w-full rounded-xl border border-line bg-surface pl-10 pr-3 text-base text-ink placeholder:text-ink-muted"
             />
           </div>
-          <NouvelleBoutique onCreee={charger} />
+          <NouvelleBoutique />
         </div>
 
         {caissesErreur ? (
-          <ErrorState message={caissesErreur} onRetry={charger} />
+          <ErrorState message={caissesErreur} onRetry={relancerReseau} />
         ) : !caisses ? (
           <p className="px-3 py-10 text-center text-base text-ink-muted">Chargement…</p>
         ) : (
