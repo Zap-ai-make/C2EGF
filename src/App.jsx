@@ -25,7 +25,7 @@ import { COLLABORATIONS_ENABLED } from './constants/collaborationConstants'
 import { STORE_NAVIGATION_VISIBILITY } from './constants/storeWorkspace.js'
 
 import { useAuth } from './context/AuthContext.jsx'
-import { lireSession } from './services/reservePatron.js'
+import { importerBoutiques } from './pages/admin/ouverturePatron.js'
 import { preparerAnnuaire } from './services/annuairePatron.js'
 import AuthPage from './components/auth/AuthPage.jsx'
 import AuthAccessBlocked from './components/auth/AuthAccessBlocked.jsx'
@@ -43,10 +43,6 @@ const StoreAdminDealerRequestDetails = lazy(() => import('./pages/store/StoreAdm
 const StoreAdminClosures = lazy(() => import('./pages/store/StoreAdminClosures.jsx'))
 
 const PatronClients = lazy(() => import('./pages/admin/PatronClients.jsx'))
-// Le patron est connu avant le premier rendu (`lireSession`) : son écran
-// d'ouverture se charge en même temps que la coquille, pas après elle.
-const importerBoutiques = () => import('./pages/admin/PatronBoutiques.jsx')
-if (lireSession()) importerBoutiques().catch(() => {})
 const PatronBoutiques = lazy(importerBoutiques)
 const PatronHistoriqueClient = lazy(() => import('./pages/admin/PatronHistoriqueClient.jsx'))
 const PatronTableauDeBord = lazy(() => import('./pages/admin/PatronTableauDeBord.jsx'))

@@ -167,7 +167,7 @@ function CarteBoutique({ c, parBoutique, dehorsEnVol, dehorsEnEchec, ouvrir, rie
   return (
     <li
       data-testid={`boutique-${c.storeId}`}
-      className={`rounded-2xl border px-3.5 py-3 ${inactive ? 'border-dashed border-line bg-canvas' : 'border-line bg-surface'}`}
+      className={`hors-ecran-14 rounded-2xl border px-3.5 py-3 ${inactive ? 'border-dashed border-line bg-canvas' : 'border-line bg-surface'}`}
     >
       <div className="flex items-start justify-between gap-2">
         <p className={`min-w-0 text-[17px] font-extrabold ${inactive ? 'text-ink-muted' : 'text-ink'}`}>{nom}</p>

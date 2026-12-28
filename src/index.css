@@ -203,6 +203,16 @@ body {
   opacity: 0.7;
 }
 
+/* Une ligne d'une longue liste, pas mise en page tant qu'elle est loin de
+   l'écran : les 84 boutiques coûtaient 0,8 s à chaque affichage sur un petit
+   téléphone. Le nombre est sa hauteur supposée, en rem, jusqu'à ce qu'elle ait
+   été vue ; le navigateur retient ensuite la vraie. Rien ne change pour la
+   recherche dans la page ni pour un lecteur d'écran. */
+.hors-ecran-14 {
+  content-visibility: auto;
+  contain-intrinsic-height: auto 14rem;
+}
+
 /* ── La part compensable d'une poutre ──────────────────────────────────────
    Le seul motif de l'application, et il porte une information : c'est ce que
    les deux bras d'un partenaire ont en commun — le montant que la compensation
