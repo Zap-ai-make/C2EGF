@@ -1,6 +1,7 @@
 import { useEffect, useRef, useCallback, useId } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { annoncerFenetre } from '../../services/retourTelephone.js'
 
 /**
  * Dialog — la modale accessible qui manquait.
@@ -157,6 +158,9 @@ function Dialog({ open, onClose, title, description, children, footer, testId, l
       panneauxOuverts.delete(moi)
     }
   }, [open, cibles])
+
+  // Le « retour » du téléphone la ferme, dans l'espace du patron (retourTelephone.js).
+  useEffect(() => (open ? annoncerFenetre(() => surFermeture.current?.()) : undefined), [open])
 
   useEffect(() => {
     if (!open || !panneau.current) return undefined
