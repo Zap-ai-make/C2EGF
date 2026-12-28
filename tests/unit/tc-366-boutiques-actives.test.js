@@ -15,6 +15,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 const mocks = vi.hoisted(() => ({
   ecoutes: [],
   surCompte: null,
+  // Le compte déjà connu à l'ouverture de l'écoute ; `null` : l'authentification
+  // n'a pas encore répondu (l'espace patron s'affiche avant elle, TC-581).
+  compte: { uid: 'dealer-1' },
   collection: vi.fn((_db, ...parts) => ({ path: parts.join('/') })),
   collectionGroup: vi.fn((_db, id) => ({ group: id })),
   query: vi.fn((...args) => ({ query: args })),
@@ -47,7 +50,7 @@ vi.mock('firebase/firestore', () => ({
 vi.mock('firebase/auth', () => ({
   onAuthStateChanged: vi.fn((_auth, rappel) => {
     mocks.surCompte = rappel
-    rappel({ uid: 'dealer-1' })
+    if (mocks.compte) rappel(mocks.compte)
     return () => {}
   }),
 }))
@@ -56,7 +59,7 @@ vi.mock('firebase/functions', () => ({ httpsCallable: vi.fn() }))
 
 vi.mock('../../src/config/firebase', () => ({
   db: {},
-  auth: { currentUser: { uid: 'dealer-1' } },
+  auth: { get currentUser() { return mocks.compte } },
   functions: {},
 }))
 
@@ -71,6 +74,7 @@ beforeEach(async () => {
   vi.clearAllMocks()
   mocks.ecoutes.length = 0
   mocks.surCompte = null
+  mocks.compte = { uid: 'dealer-1' }
   service = await import('../../src/services/boutiquesActives.js')
 })
 
@@ -199,6 +203,86 @@ describe('TC-366 — les boutiques actives, une fois par session', () => {
     mocks.surCompte({ uid: 'dealer-1' })
 
     expect(mocks.ecoutes[0].desabonner).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * L'espace patron s'ouvre avant la réponse de l'authentification
+ * (spec 2026-12-28-patron-instantane) : cette réponse n'est pas un changement de
+ * compte. La fermer là rejetait la première lecture (« Session fermée. »).
+ */
+describe('TC-366 — une écoute ouverte avant la réponse de l’authentification', () => {
+  it('[BA-16] le compte qui se confirme garde l’écoute et la lecture en cours', async () => {
+    mocks.compte = null
+    const lecture = service.lireBoutiquesActives()
+
+    mocks.surCompte({ uid: 'patron-1' })
+    expect(mocks.ecoutes[0].desabonner).not.toHaveBeenCalled()
+    const docs = [boutique('a', 'A')]
+    mocks.ecoutes[0].suivant(instantane(docs, false))
+    await expect(lecture).resolves.toBe(docs)
+
+    mocks.surCompte({ uid: 'autre' })
+    expect(mocks.ecoutes[0].desabonner).toHaveBeenCalledTimes(1)
+  })
+
+  it('[BA-17] personne de connecté : l’écoute se ferme', async () => {
+    mocks.compte = null
+    const lecture = service.lireBoutiquesActives()
+    mocks.surCompte(null)
+    await expect(lecture).rejects.toThrow('Session fermée.')
+    expect(mocks.ecoutes[0].desabonner).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('TC-366 — suivre les boutiques en direct', () => {
+  const suivre = () => {
+    const recu = { docs: [], erreurs: [] }
+    const arreter = service.suivreBoutiquesActives({
+      onNext: (etat) => recu.docs.push(etat),
+      onError: (err) => recu.erreurs.push(err),
+    })
+    return { ...recu, arreter }
+  }
+
+  it('[BA-18] chaque changement arrive, sur la même écoute que les lectures', async () => {
+    const { docs: recus, arreter } = suivre()
+    service.lireBoutiquesActives().catch(() => {})
+    expect(mocks.ecoutes).toHaveLength(1)
+
+    mocks.ecoutes[0].suivant(instantane([boutique('a', 'A')], true))
+    expect(recus).toEqual([])
+    const confirme = [boutique('a', 'A')]
+    mocks.ecoutes[0].suivant(instantane(confirme, false))
+    const plusUne = [boutique('a', 'A'), boutique('b', 'B')]
+    mocks.ecoutes[0].suivant(instantane(plusUne, false))
+    expect(recus).toEqual([{ docs: confirme, depuisServeur: true }, { docs: plusUne, depuisServeur: true }])
+
+    arreter()
+    mocks.ecoutes[0].suivant(instantane(confirme, false))
+    expect(recus).toHaveLength(2)
+    expect(mocks.ecoutes[0].desabonner).not.toHaveBeenCalled()
+  })
+
+  it('[BA-19] un suivi ouvert plus tard reçoit tout de suite la liste connue', async () => {
+    const lecture = service.lireBoutiquesActives()
+    const docs = [boutique('a', 'A')]
+    mocks.ecoutes[0].suivant(instantane(docs, false))
+    await lecture
+    expect(suivre().docs).toEqual([{ docs, depuisServeur: true }])
+  })
+
+  it('[BA-20] sans réponse du serveur : le cache, annoncé comme tel ; une écoute refusée prévient', () => {
+    vi.useFakeTimers()
+    const { docs: recus, erreurs } = suivre()
+    const cache = [boutique('a', 'A')]
+    mocks.ecoutes[0].suivant(instantane(cache, true))
+    vi.advanceTimersByTime(service.ATTENTE_SERVEUR_MS)
+    expect(recus).toEqual([{ docs: cache, depuisServeur: false }])
+
+    const refus = new Error('refus')
+    mocks.ecoutes[0].erreur(refus)
+    expect(erreurs).toEqual([refus])
   })
 })
 

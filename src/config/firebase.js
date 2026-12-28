@@ -1,5 +1,11 @@
 import { initializeApp } from 'firebase/app'
-import { getAuth, connectAuthEmulator } from 'firebase/auth'
+import {
+  initializeAuth,
+  connectAuthEmulator,
+  indexedDBLocalPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
+} from 'firebase/auth'
 import {
   getFirestore,
   initializeFirestore,
@@ -79,7 +85,16 @@ try {
   app = initializeApp(firebaseConfig)
 
   // Init Authentication - pour gérer les connexions utilisateurs
-  auth = getAuth(app)
+  //
+  // ⚠ PAS `getAuth` : il branche les fenêtres de connexion Google, que
+  //   l'application n'ouvre jamais. Sur un téléphone, le SDK attendait alors
+  //   `apis.google.com` à CHAQUE ouverture avant de dire qui est connecté, et
+  //   Firestore avec lui : 3,7 s au lieu de 0,5 s, réseau lent simulé (TC-579).
+  // ⚠ LES TROIS PERSISTANCES DE `getAuth`, DANS SON ORDRE : en retirer une
+  //   déconnecterait ceux dont la session y est rangée.
+  auth = initializeAuth(app, {
+    persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+  })
 
   // Init Firestore avec persistence IndexedDB multi-onglets en prod (API Firebase v9+)
   // En dev/émulateur : client standard sans persistence pour éviter les conflits de cache

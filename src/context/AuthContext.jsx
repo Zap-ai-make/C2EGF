@@ -18,6 +18,7 @@ import { getAuthErrorMessage } from '../utils/authHelpers'
 import { AUTH_ROLES } from '../constants/authMessages'
 import { FIRESTORE_CONFIG } from '../constants/firestoreConstants'
 import { firestoreService } from '../services/firestore'
+import { garderSession, lireSession, oublierPatron } from '../services/reservePatron.js'
 
 const AuthContext = createContext()
 
@@ -34,6 +35,12 @@ const createStoreId = (storeName, uid) => {
 
   return `${slug || 'boutique'}-${uid.slice(0, 6)}`
 }
+
+// Ce que le serveur (ou le profil qu'il a rendu) refuse, par opposition à une
+// panne. Les refus de `resolveAuthenticatedProfile` — compte inactif, profil
+// disparu, rôle inconnu — n'ont pas de `code`.
+const REFUS = new Set(['permission-denied', 'unauthenticated'])
+const estUnRefus = (err) => !err?.code || REFUS.has(err.code)
 
 const normalizeEmail = (email) => String(email || '').trim().toLowerCase()
 
@@ -112,10 +119,14 @@ export const useAuth = () => {
 }
 
 export const AuthProvider = ({ children }) => {
-  const [currentUser, setCurrentUser] = useState(null)
-  const [userProfile, setUserProfile] = useState(null)
+  // L'espace du patron se dessine dès le premier rendu, avec la session gardée
+  // sur son téléphone ; la vérification du compte suit et a le dernier mot
+  // (TC-581). `null` pour tous les autres : l'attente, comme avant.
+  const [session] = useState(lireSession)
+  const [currentUser, setCurrentUser] = useState(session ? { uid: session.uid } : null)
+  const [userProfile, setUserProfile] = useState(session?.profil ?? null)
   const [activeStore, setActiveStore] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!session)
   const [error, setError] = useState('')
 
   // Compteur de génération : chaque nouvel événement Auth invalide les résolutions précédentes.
@@ -216,6 +227,7 @@ export const AuthProvider = ({ children }) => {
     try {
       setError('')
       await signOut(auth)
+      oublierPatron()
       setUserProfile(null)
       setActiveStore(null)
       firestoreService.setActiveStore(null)
@@ -276,11 +288,17 @@ export const AuthProvider = ({ children }) => {
       // Incrémenter la génération : toute résolution précédente devient obsolète.
       const resolutionId = ++authResolutionIdRef.current
 
+      // Le patron dont l'espace est déjà à l'écran : la vérification se fait
+      // derrière, sans repasser par l'attente.
+      const gardee = lireSession()
+      const dejaOuvert = user !== null && gardee?.uid === user.uid
+      if (!dejaOuvert) oublierPatron()
+
       // Nettoyage synchrone immédiat : aucun ancien contexte ne reste exploitable.
-      setLoading(true)
+      setLoading(!dejaOuvert)
       setError('')
       setCurrentUser(user)
-      setUserProfile(null)
+      setUserProfile((profil) => (dejaOuvert ? profil ?? gardee.profil : null))
       setActiveStore(null)
       firestoreService.setActiveStore(null)
 
@@ -295,6 +313,8 @@ export const AuthProvider = ({ children }) => {
 
         if (resolutionId !== authResolutionIdRef.current) return
 
+        if (profile.role === AUTH_ROLES.SYSTEM_MANAGER) garderSession(user.uid, profile)
+        else if (dejaOuvert) oublierPatron()
         firestoreService.setActiveStore(store)
         setActiveStore(store)
         setUserProfile(profile)
@@ -319,6 +339,10 @@ export const AuthProvider = ({ children }) => {
         })
       } catch (err) {
         if (resolutionId !== authResolutionIdRef.current) return
+        // Une panne n'est pas un refus : le patron garde ses derniers chiffres,
+        // et chaque lecture reste soumise aux règles.
+        if (dejaOuvert && !estUnRefus(err)) return
+        oublierPatron()
         setError(err.message || 'Accès non autorisé')
         setUserProfile(null)
         setActiveStore(null)

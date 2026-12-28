@@ -33,6 +33,7 @@ export const ATTENTE_SERVEUR_MS = 10_000
 
 let ecoute = null
 let surveillanceCompte = false
+// `undefined` tant que l'authentification n'a pas répondu, `null` sans compte.
 let compteCourant
 
 const horsLigne = () => typeof navigator !== 'undefined' && navigator.onLine === false
@@ -45,7 +46,10 @@ function servir(e) {
   const attentes = e.attentes
   e.attentes = []
   attentes.forEach(({ resolve }) => resolve(e.docs))
+  e.suivis.forEach((suivi) => prevenir(e, suivi))
 }
+
+const prevenir = (e, suivi) => suivi.onNext({ docs: e.docs, depuisServeur: e.confirme })
 
 const presente = (e, id) => e.docs?.some((d) => d.id === id) ?? false
 
@@ -65,22 +69,28 @@ function fermer(e, erreur) {
   const guets = e.guets
   e.guets = []
   guets.forEach((g) => { clearTimeout(g.minuteur); g.resolve(false) })
+  const suivis = [...e.suivis]
+  e.suivis.clear()
+  suivis.forEach((suivi) => suivi.onError(erreur))
 }
 
 function surveillerCompte() {
   if (surveillanceCompte) return
   surveillanceCompte = true
-  compteCourant = auth.currentUser?.uid ?? null
+  compteCourant = auth.currentUser?.uid
   onAuthStateChanged(auth, (utilisateur) => {
     const uid = utilisateur?.uid ?? null
-    if (uid !== compteCourant) arreterBoutiquesActives()
+    // L'espace patron s'ouvre avant la réponse de l'authentification (TC-581) :
+    // apprendre alors qui est connecté n'est pas un changement de compte.
+    const change = compteCourant === undefined ? uid === null : uid !== compteCourant
+    if (change) arreterBoutiquesActives()
     compteCourant = uid
   })
 }
 
 function ouvrir() {
   surveillerCompte()
-  const e = { docs: null, confirme: false, delaiEcoule: false, attentes: [], guets: [], minuteur: null, desabonner: null }
+  const e = { docs: null, confirme: false, delaiEcoule: false, attentes: [], guets: [], suivis: new Set(), minuteur: null, desabonner: null }
 
   e.minuteur = setTimeout(() => {
     e.delaiEcoule = true
@@ -116,6 +126,24 @@ export function lireBoutiquesActives() {
   const e = ecoute
   if (servable(e)) return Promise.resolve(e.docs)
   return new Promise((resolve, reject) => e.attentes.push({ resolve, reject }))
+}
+
+/**
+ * Les boutiques actives, à chaque changement, sur l'écoute que tous partagent.
+ *
+ * `onError` : l'écoute est tombée ou s'est fermée, le suivi est fini. Se
+ * désabonner ne la ferme pas : elle sert les autres écrans.
+ *
+ * @param {{ onNext: ({ docs, depuisServeur }) => void, onError: (err: Error) => void }} suivi
+ * @returns {() => void}
+ */
+export function suivreBoutiquesActives({ onNext, onError }) {
+  if (!ecoute) ecoute = ouvrir()
+  const e = ecoute
+  const suivi = { onNext, onError }
+  e.suivis.add(suivi)
+  if (servable(e)) prevenir(e, suivi)
+  return () => e.suivis.delete(suivi)
 }
 
 /**
