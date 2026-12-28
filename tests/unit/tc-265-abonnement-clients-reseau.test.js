@@ -167,6 +167,9 @@ describe('TC-265 — le chemin du gérant garde sa précondition', () => {
  *   après 30 minutes, là où l'écoute d'un document en coûte une.
  */
 describe('TC-265 — l’abonnement à une seule fiche', () => {
+  // Les deux fonctions données au SDK, avec ou sans options d'écoute devant elles.
+  const ecoute = () => onSnapshot.mock.calls[0].filter((a) => typeof a === 'function')
+
   it('[TC-265-07] il vise le document `globalClients/{id}`, sans boutique active', () => {
     firestoreService.subscribeToClient('c1', vi.fn())
     expect(doc).toHaveBeenCalledWith(expect.anything(), 'globalClients', 'c1')
@@ -179,7 +182,7 @@ describe('TC-265 — l’abonnement à une seule fiche', () => {
     onSnapshot.mockReturnValueOnce(stop)
     const recu = vi.fn()
     expect(firestoreService.subscribeToClient('c1', recu)).toBe(stop)
-    const [, surSuivant] = onSnapshot.mock.calls[0]
+    const [surSuivant] = ecoute()
     surSuivant({ id: 'c1', exists: () => true, data: () => ({ nom: 'OUEDRAOGO' }) })
     expect(recu).toHaveBeenCalledWith({ id: 'c1', nom: 'OUEDRAOGO' })
   })
@@ -187,9 +190,35 @@ describe('TC-265 — l’abonnement à une seule fiche', () => {
   it('[TC-265-09] une fiche absente — supprimée, ou jamais créée — rend `null`', () => {
     const recu = vi.fn()
     firestoreService.subscribeToClient('inconnu', recu)
-    const [, surSuivant] = onSnapshot.mock.calls[0]
+    const [surSuivant] = ecoute()
     surSuivant({ id: 'inconnu', exists: () => false, data: () => undefined })
     expect(recu).toHaveBeenCalledWith(null)
+  })
+
+  /**
+   * ⚠ SANS RÉSEAU, LE SDK FINIT PAR RÉPONDRE « ABSENTE » POUR UNE FICHE QU'IL N'A
+   *   JAMAIS LUE. Ce n'est pas une réponse : le patron voyait la fiche s'afficher
+   *   (gardée par la liste), puis « Cette fiche n'existe plus ».
+   */
+  it('[TC-265-12] absente du cache seulement : pas de réponse, le serveur tranchera', () => {
+    const recu = vi.fn()
+    firestoreService.subscribeToClient('c1', recu)
+    const [surSuivant] = ecoute()
+    const absente = { id: 'c1', exists: () => false, data: () => undefined }
+    surSuivant({ ...absente, metadata: { fromCache: true } })
+    expect(recu).not.toHaveBeenCalled()
+    surSuivant({ ...absente, metadata: { fromCache: false } })
+    expect(recu).toHaveBeenCalledExactlyOnceWith(null)
+    // Sans cette option, le SDK ne redirait rien : pour lui, rien n'a changé.
+    expect(onSnapshot.mock.calls[0][1]).toEqual({ includeMetadataChanges: true })
+  })
+
+  it('[TC-265-13] une fiche gardée sur l’appareil s’affiche, même sans réseau', () => {
+    const recu = vi.fn()
+    firestoreService.subscribeToClient('c1', recu)
+    const [surSuivant] = ecoute()
+    surSuivant({ id: 'c1', exists: () => true, data: () => ({ nom: 'OUEDRAOGO' }), metadata: { fromCache: true } })
+    expect(recu).toHaveBeenCalledWith({ id: 'c1', nom: 'OUEDRAOGO' })
   })
 
   /**
@@ -212,7 +241,7 @@ describe('TC-265 — l’abonnement à une seule fiche', () => {
     const recu = vi.fn()
     recu.onError = vi.fn()
     firestoreService.subscribeToClient('c1', recu)
-    const [, , surErreur] = onSnapshot.mock.calls[0]
+    const [, surErreur] = ecoute()
     const panne = Object.assign(new Error('Accès refusé.'), { code: 'permission-denied' })
     surErreur(panne)
     expect(recu.onError).toHaveBeenCalledWith(panne)

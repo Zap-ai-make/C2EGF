@@ -1224,6 +1224,11 @@ export class FirestoreService {
    *   qui contient « / ». Aucune fiche ne peut en porter un : c'est une fiche
    *   introuvable (`null`), comme le disait la recherche en mémoire, pas une
    *   exception qui ferait tomber l'écran.
+   *
+   * ⚠ ABSENTE DU CACHE N'EST PAS « INTROUVABLE ». Sans réseau, le SDK répond
+   *   qu'elle n'existe pas dès qu'il ne l'a jamais lue. On attend le serveur ;
+   *   `includeMetadataChanges`, sinon sa confirmation ne serait jamais dite
+   *   (rien n'aurait changé à ses yeux).
    */
   subscribeToClient(clientId, callback) {
     const observer = normalizeSubscriptionObserver(callback)
@@ -1236,9 +1241,10 @@ export class FirestoreService {
       return () => {}
     }
 
-    return onSnapshot(ref,
+    return onSnapshot(ref, { includeMetadataChanges: true },
       (snapshot) => {
         try {
+          if (!snapshot.exists() && snapshot.metadata?.fromCache) return
           observer.onNext(snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null)
         } catch (error) {
           notifySubscriptionError(observer, error, 'Client snapshot processing error')
