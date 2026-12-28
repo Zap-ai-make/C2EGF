@@ -70,6 +70,9 @@ describe('TC-582 — la part des non terminées dans les totaux du jour', () => 
       { type: 'Retrait', montant: 30, createdAt: new Date('2026-12-28T11:00:00.000Z') },
       { type: 'Remb. siège', montant: 7, createdAt: a('12:00') },
       { type: 'Dépôt', montant: '900', createdAt: a('12:30') },
+      // `count()` demandé avec `sum('montant')` ignore une fiche sans ce champ
+      // (vérifié sur l'émulateur, TC-485-02).
+      { type: 'Dépôt', createdAt: a('12:45') },
       // Hors de la journée, ou sans date : `where('createdAt', …)` les écarte.
       { type: 'Dépôt', montant: 1000, createdAt: { toMillis: () => fin.getTime() } },
       { type: 'Dépôt', montant: 1000, createdAt: { toMillis: () => debut.getTime() - 1 } },

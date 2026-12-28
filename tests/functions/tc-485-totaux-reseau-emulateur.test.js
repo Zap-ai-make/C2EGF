@@ -16,7 +16,7 @@
 import { describe, it, beforeAll, afterAll, beforeEach, expect } from 'vitest'
 import { initializeApp, getApps, deleteApp } from 'firebase-admin/app'
 import { getFirestore, Timestamp, AggregateField } from 'firebase-admin/firestore'
-import { requetesTotaux, combinerTotaux } from '../../src/utils/totauxReseau.js'
+import { requetesTotaux, combinerTotaux, resultatsEnMemoire } from '../../src/utils/totauxReseau.js'
 
 let adminApp
 let db
@@ -90,5 +90,32 @@ describe('TC-485 — totaux du réseau sur l’émulateur', () => {
       retraits: { nombre: 1, montant: 30000 },
       incomplet: false,
     })
+  }, 60000)
+
+  // L'espace du patron ne demande plus les 27 agrégations `drafts` : il les
+  // calcule sur les non terminées qu'il tient déjà (`resultatsEnMemoire`).
+  // Firestore est ici la vérité : mêmes clés, mêmes nombres, cas tordus compris.
+  it('[TC-485-02] non terminées : le calcul en mémoire donne les nombres de Firestore', async () => {
+    await semer()
+    const l = (id, data) => db.doc(`clients/tdb-b/drafts/${id}`).set(data)
+    const nt = { type: 'Dépôt', statut: 'Non Terminées', montant: 700, createdAt: AUJOURDHUI }
+    await Promise.all([
+      l('debut-pile', { ...nt, createdAt: Timestamp.fromDate(DEBUT) }),
+      l('fin-pile', { ...nt, createdAt: Timestamp.fromDate(FIN) }),
+      l('hier', { ...nt, createdAt: HIER }),
+      l('sans-date', { type: nt.type, statut: nt.statut, montant: 800 }),
+      l('montant-texte', { ...nt, montant: '900' }),
+      l('sans-montant', { type: 'Retrait', statut: nt.statut, createdAt: AUJOURDHUI }),
+      l('sans-statut', { type: 'Dépôt', montant: 1100, createdAt: AUJOURDHUI }),
+      l('annulee', { ...nt, statut: 'Annulée', montant: 1300 }),
+      l('supprimee', { ...nt, type: 'Retrait', statut: 'Supprimée', montant: 1700 }),
+      l('remb-siege', { ...nt, type: 'Remb. siège', montant: 1900 }),
+      l('ravitaillement', { ...nt, type: 'Ravitaillement', montant: 2300 }),
+    ])
+    const lignes = (await db.collectionGroup('drafts').get()).docs.map((d) => ({ id: d.id, ...d.data() }))
+    const attendus = []
+    for (const r of requetesTotaux().filter((q) => q.groupe === 'drafts')) attendus.push([r.cle, await executer(r)])
+    expect([...resultatsEnMemoire(lignes, { debut: DEBUT, fin: FIN })]).toEqual(attendus)
+    expect(attendus.some(([, r]) => r.nombre > 0 && r.montant > 0)).toBe(true)
   }, 60000)
 })

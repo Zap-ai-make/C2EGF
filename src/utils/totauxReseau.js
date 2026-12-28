@@ -47,14 +47,16 @@ const instantDe = (date) => (date instanceof Date ? date.getTime() : date?.toMil
  * de moins, et les mêmes nombres.
  *
  * ⚠ LES RÈGLES SONT CELLES DE FIRESTORE, PAS CELLES DU MÉTIER : égalité exacte
- *   sur `type` et `statut`, une fiche sans `createdAt` écartée, un montant non
- *   numérique compté mais jamais sommé.
+ *   sur `type` et `statut`, une fiche sans `createdAt` ou sans `montant` écartée
+ *   (`count()` demandé avec `sum('montant')` l'ignore), un montant non numérique
+ *   compté mais jamais sommé.
  *
  * @param {object[]} lignes  toutes les non terminées du réseau
  * @param {{ debut: Date, fin: Date }} bornes
  */
 export function resultatsEnMemoire(lignes, { debut, fin }) {
-  const duJour = lignes.filter(({ createdAt }) => {
+  const duJour = lignes.filter(({ createdAt, montant }) => {
+    if (montant === undefined) return false
     const instant = instantDe(createdAt)
     return instant !== null && instant >= debut.getTime() && instant < fin.getTime()
   })
