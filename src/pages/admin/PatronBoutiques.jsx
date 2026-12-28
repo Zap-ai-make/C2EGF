@@ -11,6 +11,7 @@ import NouvelleBoutique from '../../components/patron/NouvelleBoutique.jsx'
 import BilanReseau from '../../components/patron/BilanReseau.jsx'
 import FenetreEnAttente from '../../components/patron/FenetreEnAttente.jsx'
 import Fraicheur from '../../components/patron/Fraicheur.jsx'
+import Montant from '../../components/patron/Montant.jsx'
 import { aTravaille, bilanDesActives, rienDepuis } from '../../utils/activiteBoutiques.js'
 
 /**
@@ -87,7 +88,8 @@ const FORMAT_NUMERO = /^\d{8}$/
  * ⚠ L'APPEL EST UN LIEN `tel:`, PAS UNE ACTION DE L'APPLICATION (spec
  *   2026-12-21-credit-et-tableau-patron §1) : le téléphone ouvre son composeur
  *   et l'application reste ouverte derrière. Le texte des numéros ne change
- *   pas : le rond n'a qu'un nom pour le lecteur d'écran.
+ *   pas : le rond n'a qu'un nom pour le lecteur d'écran. Il n'existe pas sur
+ *   ordinateur, d'où l'on n'appelle pas ; les numéros y restent.
  */
 function NumerosBoutique({ storeId, numeros }) {
   const { flotte, dealer, modifiesLe } = numeros ?? {}
@@ -104,7 +106,7 @@ function NumerosBoutique({ storeId, numeros }) {
             href={`tel:${flotte}`}
             aria-label={`Appeler la flotte ${enPaires(flotte)}`}
             data-testid={`appeler-${storeId}`}
-            className="inline-flex h-11 w-11 flex-none items-center justify-center rounded-full bg-success-soft text-success focus-visible:outline-2 focus-visible:outline-brand-400"
+            className="inline-flex h-11 w-11 flex-none items-center justify-center rounded-full bg-success-soft text-success focus-visible:outline-2 focus-visible:outline-brand-400 ordi:hidden"
           >
             <Phone className="h-5 w-5" aria-hidden="true" />
           </a>
@@ -112,7 +114,7 @@ function NumerosBoutique({ storeId, numeros }) {
         {dealer && <span>{`${flotte ? ' · ' : ''}Dealer ${enPaires(dealer)}`}</span>}
       </p>
       {recent && (
-        <span data-testid={`numero-nouveau-${storeId}`} className="inline-flex rounded-full bg-warn-soft px-2.5 py-0.5 text-[13px] font-bold text-warn">
+        <span data-testid={`numero-nouveau-${storeId}`} className="inline-flex rounded-full bg-warn-soft px-2.5 py-0.5 text-[13px] font-bold text-warn ordi:text-sm">
           Nouveau numéro
         </span>
       )}
@@ -129,27 +131,30 @@ function NumerosBoutique({ storeId, numeros }) {
  */
 function Case({ libelle, pastille, children, testId, onOuvrir, nomOuvrir, testIdOuvrir, attenue = false }) {
   return (
-    <div className={`relative rounded-xl px-2.5 py-2 ${attenue ? 'bg-surface' : 'bg-canvas'}`}>
-      <dt className="flex items-center gap-1.5 text-[13px] text-ink-muted">
+    <div className={`relative rounded-xl px-2.5 py-2 ${attenue ? 'bg-surface' : 'bg-canvas ordi:bg-surface-2'}`}>
+      <dt className="flex items-center gap-1.5 text-[13px] text-ink-muted ordi:text-sm">
         <span className={`h-2 w-2 shrink-0 rounded-full ${pastille}`} aria-hidden="true" />
         {libelle}
-        {onOuvrir && <span aria-hidden="true" className="ml-auto text-base font-bold leading-none text-brand-400">›</span>}
+        {onOuvrir && <span aria-hidden="true" className="ml-auto text-base font-bold leading-none text-brand-400 ordi:absolute ordi:right-2.5 ordi:bottom-3 ordi:text-[26px]">›</span>}
       </dt>
       <dd data-testid={testId} className={`mt-0.5 whitespace-nowrap text-base font-extrabold tabular-nums ${attenue ? 'text-ink-muted' : 'text-ink'}`}>
-        {children}
+        <Montant>{children}</Montant>
         {onOuvrir && (
           <button
             type="button"
             onClick={onOuvrir}
             aria-label={nomOuvrir}
             data-testid={testIdOuvrir}
-            className="absolute inset-0 rounded-xl active:bg-brand-100/50 focus-visible:outline-2 focus-visible:outline-brand-400"
+            className="absolute inset-0 rounded-xl active:bg-brand-100/50 focus-visible:outline-2 focus-visible:outline-brand-400 ordi:hover:bg-brand-400/10"
           />
         )}
       </dd>
     </div>
   )
 }
+
+// Une carte par ligne au téléphone ; autant qu'il en tient sur ordinateur.
+const LISTE = 'flex flex-col gap-2.5 ordi:grid ordi:grid-cols-[repeat(auto-fill,minmax(400px,1fr))] ordi:gap-[21px]'
 
 /**
  * La carte d'une boutique. Avec `rienDepuis`, elle est SANS MOUVEMENT depuis
@@ -167,12 +172,12 @@ function CarteBoutique({ c, parBoutique, dehorsEnVol, dehorsEnEchec, ouvrir, rie
   return (
     <li
       data-testid={`boutique-${c.storeId}`}
-      className={`hors-ecran-14 rounded-2xl border px-3.5 py-3 ${inactive ? 'border-dashed border-line bg-canvas' : 'border-line bg-surface'}`}
+      className={`hors-ecran-14 rounded-2xl border px-3.5 py-3 ${inactive ? 'border-dashed border-line bg-canvas ordi:border-ink-muted' : 'border-line bg-surface ordi:border-transparent'} ordi:p-[21px]`}
     >
       <div className="flex items-start justify-between gap-2">
-        <p className={`min-w-0 text-[17px] font-extrabold ${inactive ? 'text-ink-muted' : 'text-ink'}`}>{nom}</p>
+        <p className={`min-w-0 text-[17px] font-extrabold ordi:text-base ${inactive ? 'text-ink-muted' : 'text-ink'}`}>{nom}</p>
         {inactive && (
-          <span className="inline-flex flex-none whitespace-nowrap rounded-full bg-warn-soft px-2.5 py-0.5 text-[13px] font-bold text-warn">
+          <span className="inline-flex flex-none whitespace-nowrap rounded-full bg-warn-soft px-2.5 py-0.5 text-[13px] font-bold text-warn ordi:text-sm">
             {rienDepuis}
           </span>
         )}
@@ -275,7 +280,7 @@ function PatronBoutiques() {
 
       {/* Une seule zone qui défile, du bilan à la dernière carte : un patron âgé
           ne doit pas chercher laquelle des deux zones fait défiler l'écran. */}
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-4 pt-3">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-4 pt-3 ordi:px-(--marge-page) ordi:pt-[21px] ordi:pb-[34px]">
         {/* ⚠ LE BILAN PORTE SUR LE RÉSEAU, PAS SUR LA VUE : il ne bouge pas quand
             la recherche réduit la liste (TC-271-09, TC-556-02). Absent quand les
             caisses n'ont pas pu être lues : l'écran d'erreur dit pourquoi. */}
@@ -298,16 +303,16 @@ function PatronBoutiques() {
             bas obligeait à tout remonter. Le bilan, lui, défile. */}
         {/* `-top-3` : la zone qui défile a 12 px de marge en haut ; collée à
             `top-0`, la ligne laissait voir un liseré de la carte d'au-dessus. */}
-        <div data-testid="ligne-recherche" className="sticky -top-3 z-10 -mx-3 flex items-start gap-2 bg-canvas px-3 py-2">
+        <div data-testid="ligne-recherche" className="sticky -top-3 z-10 -mx-3 flex items-start gap-2 bg-canvas px-3 py-2 ordi:-top-[21px] ordi:-mx-1 ordi:gap-[13px] ordi:px-1 ordi:py-[13px]">
           <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-muted ordi:left-[21px]" aria-hidden="true" />
             <input
               type="search"
               value={filtre}
               onChange={(e) => setFiltre(e.target.value)}
               aria-label="Filtrer les boutiques"
               placeholder="Chercher"
-              className="min-h-13 w-full rounded-xl border border-line bg-surface pl-10 pr-3 text-base text-ink placeholder:text-ink-muted"
+              className="min-h-13 w-full rounded-xl border border-line bg-surface pl-10 pr-3 text-base text-ink placeholder:text-ink-muted ordi:pl-[54px]"
             />
           </div>
           <NouvelleBoutique />
@@ -346,7 +351,7 @@ function PatronBoutiques() {
               // ⚠ RONDE DE CORRECTION 1 (M5) — UN VRAI `<ul>`, PAS UNE PILE DE
               //   `<div>`. `CaissesReseau.jsx:407-411` rend ses 84 lignes de la
               //   même façon ; chaque carte est un `<li>` direct.
-              <ul className="flex flex-col gap-2.5">
+              <ul className={LISTE}>
                 {actives.map((c) => (
                   <CarteBoutique key={c.storeId} c={c} {...propsCarte} />
                 ))}
@@ -355,12 +360,12 @@ function PatronBoutiques() {
             {/* Les boutiques sans mouvement depuis 24 h : en bas, grisées,
                 hors du bilan (spec 2026-12-22-boutiques-actives, maquette). */}
             {inactives.length > 0 && (
-              <section aria-labelledby="titre-sans-mouvement" className="space-y-2.5 pt-1">
-                <h3 id="titre-sans-mouvement" className="flex items-center gap-2 px-1 text-sm font-extrabold uppercase tracking-wide text-warn">
+              <section aria-labelledby="titre-sans-mouvement" className="space-y-2.5 pt-1 ordi:pt-[21px]">
+                <h3 id="titre-sans-mouvement" className="flex items-center gap-2 px-1 text-sm font-extrabold uppercase tracking-wide text-warn ordi:mb-[13px] ordi:text-base ordi:normal-case ordi:tracking-normal">
                   <span aria-hidden="true" className="h-2.5 w-2.5 flex-none rounded-full bg-warn" />
                   {`Sans mouvement depuis 24 h (${inactives.length})`}
                 </h3>
-                <ul className="flex flex-col gap-2.5">
+                <ul className={LISTE}>
                   {inactives.map((c) => (
                     <CarteBoutique key={c.storeId} c={c} {...propsCarte} rienDepuis={rienDepuis(c.derniereActivite, luA)} />
                   ))}

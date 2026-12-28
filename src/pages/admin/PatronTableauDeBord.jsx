@@ -68,7 +68,7 @@ function PatronTableauDeBord() {
 
   return (
     <div className="h-full min-h-0 overflow-y-auto">
-      <div className="mx-auto flex max-w-3xl flex-col gap-3 px-3 py-3">
+      <div className="mx-auto flex max-w-3xl flex-col gap-3 px-3 py-3 ordi:max-w-none ordi:gap-[13px] ordi:px-(--marge-page) ordi:pt-[21px] ordi:pb-[34px]">
         <h2 className="sr-only">Tableau de bord du réseau</h2>
         <TotauxReseau />
         <input
@@ -77,7 +77,7 @@ function PatronTableauDeBord() {
           placeholder="Chercher une boutique"
           value={filtre}
           onChange={(e) => setFiltre(e.target.value)}
-          className="min-h-11 rounded-lg border border-line bg-surface px-3 text-base text-ink placeholder:text-ink-muted"
+          className="min-h-11 rounded-lg border border-line bg-surface px-3 text-base text-ink placeholder:text-ink-muted ordi:min-h-13 ordi:rounded-xl ordi:px-[21px]"
         />
         {liste}
       </div>

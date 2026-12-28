@@ -36,9 +36,9 @@ const enLigne = () => typeof navigator === 'undefined' || navigator.onLine !== f
 
 function Ligne({ libelle, children, phrase }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-t border-line py-2.5 first:mt-2.5 last:pb-0">
-      <span aria-hidden="true" className="text-[15px] text-ink">{libelle}</span>
-      <span aria-hidden="true" className="flex flex-none flex-col items-end gap-1 text-right">{children}</span>
+    <div className="flex items-center justify-between gap-3 border-t border-line py-2.5 first:mt-2.5 last:pb-0 ordi:block ordi:py-[13px]">
+      <span aria-hidden="true" className="text-[15px] text-ink ordi:block ordi:text-sm ordi:text-ink-muted">{libelle}</span>
+      <span aria-hidden="true" className="flex flex-none flex-col items-end gap-1 text-right ordi:flex-row ordi:flex-wrap ordi:items-center ordi:gap-[13px]">{children}</span>
       {phrase && <span className="sr-only">{phrase}</span>}
     </div>
   )
@@ -140,8 +140,8 @@ function PaiementBanqueBoutique({ storeId, jour, essai = 0, banque = BANQUE_ACTI
   }
 
   return (
-    <section aria-label={titre} aria-busy={!horsLigne && !lus} className="rounded-xl border-2 border-brand-400 bg-surface p-4">
-      <h2 className="text-lg font-extrabold text-brand-500">{titre}</h2>
+    <section aria-label={titre} aria-busy={!horsLigne && !lus} className="rounded-xl border-2 border-brand-400 bg-surface p-4 ordi:order-1 ordi:rounded-2xl ordi:border-transparent ordi:p-[19px]">
+      <h2 className="text-lg font-extrabold text-brand-500 ordi:text-ink">{titre}</h2>
       {gardee && <Fraicheur enDirect={false} misAJour={gardee.luA} />}
       {corps}
     </section>

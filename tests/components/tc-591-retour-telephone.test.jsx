@@ -49,8 +49,12 @@ const App = ({ coquille = <AdminLayout /> }) => (
   </BrowserRouter>
 )
 
-// jsdom, comme un navigateur, ne parcourt l'historique qu'après coup.
-const respirer = () => act(() => new Promise((fin) => { setTimeout(fin, 30) }))
+// jsdom, comme un navigateur, ne parcourt l'historique qu'après coup, en plusieurs
+// étapes qui s'enchaînent : on laisse passer autant de tours, pas une durée fixe, trop
+// courte sur une machine occupée.
+const respirer = () => act(async () => {
+  for (let tour = 0; tour < 10; tour += 1) await new Promise((fin) => { setTimeout(fin, 5) })
+})
 const toucher = async (nom) => { fireEvent.click(screen.getByRole('button', { name: nom })); await respirer() }
 const retour = async () => { window.history.back(); await respirer() }
 const fenetre = (nom) => screen.queryByRole('dialog', { name: nom })

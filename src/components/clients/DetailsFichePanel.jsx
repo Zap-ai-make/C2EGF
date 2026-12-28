@@ -69,7 +69,7 @@ function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer
 
       <section data-testid="details-personne" className="border-b border-line pb-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">La personne</h3>
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-muted ordi:text-base ordi:font-semibold ordi:normal-case ordi:tracking-normal ordi:text-ink">La personne</h3>
           {onModifier && (
             <button
               type="button"
@@ -111,7 +111,7 @@ function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer
 
       <section className="mt-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">Ses SIM ({sims.length})</h3>
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-muted ordi:text-base ordi:font-semibold ordi:normal-case ordi:tracking-normal ordi:text-ink">Ses SIM ({sims.length})</h3>
           <p role="status" className={annonce ? 'w-full text-sm font-medium text-success' : 'sr-only'}>{annonce}</p>
           {onAjouterSim && (
             <button
@@ -135,7 +135,7 @@ function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer
             // et « Supprimer » se répètent d'une carte à l'autre (UI-09, M-12).
             const numero = <>{' '}<span className="sr-only">la SIM {sim.codeAgent || sim.numeroAgent}</span></>
             return (
-              <article key={sim.id} data-testid="carte-sim" className="rounded-lg border border-line p-4">
+              <article key={sim.id} data-testid="carte-sim" className="rounded-lg border border-line p-4 ordi:rounded-xl ordi:border-0 ordi:bg-surface-2">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                   <p className="text-base font-semibold tabular-nums text-ink">SIM {sim.codeAgent || sim.numeroAgent || '—'}</p>
                   {sim.codeAgent && sim.numeroAgent && (
@@ -186,7 +186,7 @@ function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer
                         onClick={() => onRetirer(sim)}
                         disabled={!retirable}
                         className={retirable
-                          ? 'min-h-10 rounded border border-danger px-3 text-sm font-medium text-danger hover:bg-danger-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400'
+                          ? 'min-h-10 rounded border border-danger px-3 text-sm font-medium text-danger hover:bg-danger-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ordi:min-h-12 ordi:rounded-xl ordi:bg-surface ordi:px-[21px] ordi:text-base'
                           : 'min-h-10 cursor-not-allowed rounded bg-gray-200 px-3 text-sm font-medium text-gray-500'}
                       >
                         Supprimer{numero}

@@ -66,7 +66,7 @@ function Mesures({ resume, nom, vide }) {
   )
 }
 
-const TITRE = 'text-[10px] font-bold uppercase tracking-wider text-ink-muted'
+const TITRE = 'text-[10px] font-bold uppercase tracking-wider text-ink-muted ordi:text-base ordi:font-semibold ordi:normal-case ordi:tracking-normal ordi:text-ink'
 
 function StatistiquesClient({ statistiques, parBoutique = [], detailBoutiques = true }) {
   const [periode, setPeriode] = useState('30j')
@@ -81,7 +81,7 @@ function StatistiquesClient({ statistiques, parBoutique = [], detailBoutiques = 
     <section
       data-testid="statistiques-client"
       aria-label="Statistiques du client"
-      className="mb-3 space-y-3 rounded-xl border border-brand-200 bg-surface px-4 py-3"
+      className="mb-3 space-y-3 rounded-xl border border-brand-200 bg-surface px-4 py-3 ordi:rounded-2xl ordi:border-transparent ordi:p-[21px] ordi:order-1 ordi:mb-0"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className={TITRE}>Remboursements</h3>
@@ -95,7 +95,7 @@ function StatistiquesClient({ statistiques, parBoutique = [], detailBoutiques = 
             type="button"
             aria-pressed={p.cle === periode}
             onClick={() => setPeriode(p.cle)}
-            className={`min-h-11 rounded-lg px-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
+            className={`min-h-11 rounded-lg px-3 text-sm font-semibold ordi:whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
               p.cle === periode ? 'bg-brand-500 text-white' : 'bg-brand-50 text-ink hover:bg-brand-100'
             }`}
           >

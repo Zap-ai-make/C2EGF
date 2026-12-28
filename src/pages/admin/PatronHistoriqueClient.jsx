@@ -121,19 +121,22 @@ function PatronHistoriqueClient() {
         </div>
       ) : (
         <>
-          <div className="flex flex-none items-center gap-3 bg-brand-500 px-3 py-3">
+          <div className="flex flex-none items-center gap-3 bg-brand-500 px-3 py-3 ordi:grid ordi:grid-cols-[minmax(0,1fr)_auto] ordi:gap-y-1 ordi:bg-canvas ordi:px-(--marge-page)">
             <Link
               to="/admin"
               aria-label="Retour au tableau"
-              className="grid h-11 w-11 flex-none place-items-center rounded-xl bg-white/15 text-white hover:bg-white/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              /* `text-surface`, pas `text-white` : ce lien n'est un rond plein qu'au
+                 téléphone. Sur ordinateur, son mot s'écrit sur le fond de la page. */
+              className="grid h-11 w-11 flex-none place-items-center rounded-xl bg-white/15 text-surface hover:bg-white/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-white ordi:col-span-2 ordi:flex ordi:w-auto ordi:items-center ordi:gap-1 ordi:justify-self-start ordi:bg-transparent ordi:pr-2 ordi:font-semibold ordi:text-brand-400 ordi:hover:underline ordi:hover:underline-offset-4 ordi:focus-visible:ring-brand-400"
             >
-              <ChevronLeft className="h-6 w-6" aria-hidden="true" />
+              <ChevronLeft className="h-6 w-6 ordi:h-5 ordi:w-5" aria-hidden="true" />
+              <span className="hidden ordi:inline">Retour au tableau</span>
             </Link>
-            <div className="min-w-0">
-              <p className="truncate font-bold text-white">
+            <div className="min-w-0 ordi:flex ordi:items-baseline ordi:gap-[21px]">
+              <p className="truncate font-bold text-white ordi:text-2xl ordi:text-ink">
                 {`${client.nom ?? ''} ${client.prenom ?? ''}`.trim() || 'Client'}
               </p>
-              <p className="truncate text-xs text-brand-200 tabular-nums">
+              <p className="truncate text-xs text-brand-200 tabular-nums ordi:flex-none ordi:text-ink-muted">
                 {agent?.codeAgent ? `Code ${agent.codeAgent}` : 'Sans code agent'}
               </p>
             </div>
@@ -143,7 +146,7 @@ function PatronHistoriqueClient() {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="Envoyer la fiche par WhatsApp"
-                className="ml-auto flex h-11 flex-none items-center gap-1.5 rounded-xl bg-success px-3 text-sm font-bold text-white hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="ml-auto flex h-11 flex-none items-center gap-1.5 rounded-xl bg-success px-3 text-sm font-bold text-white hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-white ordi:h-12 ordi:px-[21px] ordi:text-base"
               >
                 <Send className="h-4 w-4" aria-hidden="true" />
                 Envoyer
@@ -151,9 +154,9 @@ function PatronHistoriqueClient() {
             )}
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+          <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 ordi:grid ordi:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)] ordi:content-start ordi:items-start ordi:gap-x-[21px] ordi:px-(--marge-page) ordi:pb-[34px]">
             {gardee && (
-              <div className="mb-2">
+              <div className="mb-2 ordi:col-span-2">
                 <Fraicheur enDirect={false} misAJour={gardee.luA} echec={gardee.echec} onReessayer={reessayer} />
               </div>
             )}
@@ -183,42 +186,46 @@ function PatronHistoriqueClient() {
               <StatistiquesClient statistiques={statistiques} parBoutique={totaux?.parBoutique} />
             )}
 
-            {(etat === 'inactif' || etat === 'chargement') && (
-              <p className="px-1 py-6 text-center text-ink-muted">Chargement de l'historique…</p>
-            )}
+            {/* Les opérations : à gauche des statistiques sur ordinateur, en dessous
+                au téléphone. */}
+            <div className="min-w-0">
+              {(etat === 'inactif' || etat === 'chargement') && (
+                <p className="px-1 py-6 text-center text-ink-muted">Chargement de l'historique…</p>
+              )}
 
-            {/* ⚠ RONDE DE CORRECTION 1 (M-5) — `ErrorState` REMPLACE LE BANDEAU
-                MAISON. Deux widgets d'erreur pour la même panne (un bandeau
-                écrit à la main ici, `ErrorState` importé mais utilisé seulement
-                plus haut) n'avaient aucune raison de différer — et `ErrorState`
-                porte déjà son `role="alert"` et son bouton Réessayer. */}
-            {etat === 'erreur' && (
-              <div className="mb-3">
-                <ErrorState message={erreur} onRetry={reessayer} />
+              {/* ⚠ RONDE DE CORRECTION 1 (M-5) — `ErrorState` REMPLACE LE BANDEAU
+                  MAISON. Deux widgets d'erreur pour la même panne (un bandeau
+                  écrit à la main ici, `ErrorState` importé mais utilisé seulement
+                  plus haut) n'avaient aucune raison de différer — et `ErrorState`
+                  porte déjà son `role="alert"` et son bouton Réessayer. */}
+              {etat === 'erreur' && (
+                <div className="mb-3">
+                  <ErrorState message={erreur} onRetry={reessayer} />
+                </div>
+              )}
+
+              {/* ⚠ RONDE DE CORRECTION 1 (M-4) — DES `<div>`, PAS UN `<ul>`. Un
+                  `<ul>` dont les enfants directs sont des `<div>` (la racine de
+                  `LigneHistorique`) n'est, pour un lecteur d'écran, une liste
+                  d'AUCUN élément — les `<li>` manquants ne comptent pas comme du
+                  contenu de liste. Même choix que `HistoriqueClientPanel.jsx`. */}
+              <div className="flex flex-col gap-2 ordi:gap-0 ordi:overflow-hidden ordi:rounded-2xl ordi:bg-surface">
+                {lignes.map((ligne) => (
+                  <LigneHistorique key={ligne.id} ligne={ligne} />
+                ))}
               </div>
-            )}
 
-            {/* ⚠ RONDE DE CORRECTION 1 (M-4) — DES `<div>`, PAS UN `<ul>`. Un
-                `<ul>` dont les enfants directs sont des `<div>` (la racine de
-                `LigneHistorique`) n'est, pour un lecteur d'écran, une liste
-                d'AUCUN élément — les `<li>` manquants ne comptent pas comme du
-                contenu de liste. Même choix que `HistoriqueClientPanel.jsx`. */}
-            <div className="flex flex-col gap-2">
-              {lignes.map((ligne) => (
-                <LigneHistorique key={ligne.id} ligne={ligne} />
-              ))}
+              {/* ⚠ RONDE DE CORRECTION 1 (M-5) — `LoadMoreButton` REMPLACE LE
+                  BOUTON MAISON. Le bouton écrit à la main n'avait ni `loading` ni
+                  `disabled` : le patron pouvait le taper deux fois sans retour
+                  visible pendant que la page suivante arrivait déjà.
+                  `LoadMoreButton` (`src/components/ui/LoadMoreButton.jsx`) porte
+                  les deux, et c'est déjà celui que `HistoriqueClientPanel.jsx`
+                  utilise pour le même geste. */}
+              {encore && etat !== 'erreur' && (
+                <LoadMoreButton loading={etat === 'chargementPage'} onClick={chargerPlus} />
+              )}
             </div>
-
-            {/* ⚠ RONDE DE CORRECTION 1 (M-5) — `LoadMoreButton` REMPLACE LE
-                BOUTON MAISON. Le bouton écrit à la main n'avait ni `loading` ni
-                `disabled` : le patron pouvait le taper deux fois sans retour
-                visible pendant que la page suivante arrivait déjà.
-                `LoadMoreButton` (`src/components/ui/LoadMoreButton.jsx`) porte
-                les deux, et c'est déjà celui que `HistoriqueClientPanel.jsx`
-                utilise pour le même geste. */}
-            {encore && etat !== 'erreur' && (
-              <LoadMoreButton loading={etat === 'chargementPage'} onClick={chargerPlus} />
-            )}
           </div>
         </>
       )}

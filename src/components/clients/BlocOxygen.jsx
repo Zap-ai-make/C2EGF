@@ -16,7 +16,7 @@ const personneEnLigne = (personne) => [personne?.nom, personne?.numero].map((v) 
 
 /** La provenance d'une valeur : Oxygen l'a envoyée, la boutique ne l'a pas saisie. */
 const Pastille = () => (
-  <span data-pastille-oxygen className="ml-1.5 inline-flex rounded-full bg-brand-100 px-1.5 py-px align-middle text-[10px] font-semibold uppercase tracking-wide text-brand-500">
+  <span data-pastille-oxygen className="ml-1.5 inline-flex rounded-full bg-brand-100 px-1.5 py-px align-middle text-[10px] font-semibold uppercase tracking-wide text-brand-500 ordi:text-sm ordi:normal-case ordi:tracking-normal">
     Oxygen
   </span>
 )
@@ -63,7 +63,7 @@ function BlocOxygen({ fiche, verification }) {
   return (
     <section data-testid="bloc-oxygen" className="mt-5 border-b border-line pb-5">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">Oxygen</h3>
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-muted ordi:text-base ordi:font-semibold ordi:normal-case ordi:tracking-normal ordi:text-ink">Oxygen</h3>
         <BadgeVerification verification={verification} />
       </div>
       {phrase && <p className="mb-3 text-sm font-medium text-ink">{phrase}</p>}

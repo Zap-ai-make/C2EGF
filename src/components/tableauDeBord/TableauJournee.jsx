@@ -38,14 +38,18 @@ function TableauJournee({ journee, maintenant, misAJour, titre, avertissement, c
   const vide = journee.depots.nombre + journee.retraits.nombre + journee.autres.nombre === 0
 
   return (
-    <div className="space-y-4">
-      <PageHeader title={titre} subtitle={dateDuJour(misAJour ?? maintenant)} actions={filtresPeriode ? <FiltresPeriode /> : undefined} />
-      {avertissement && (
-        <p role="alert" className="-mt-2 rounded-lg bg-warn-soft px-3 py-2 text-sm font-semibold text-warn">{avertissement}</p>
-      )}
-      {vide && (
-        <p className="-mt-2 text-sm text-ink-muted">Aucune opération aujourd'hui pour l'instant.</p>
-      )}
+    // Sur l'ordinateur du patron, deux colonnes : la journée et son activité à
+    // gauche, les faits et la carte paiement et banque à droite.
+    <div className="space-y-4 ordi:grid ordi:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)] ordi:gap-[21px] ordi:space-y-0">
+      <div className="space-y-4 ordi:col-span-2 ordi:space-y-1">
+        <PageHeader title={titre} subtitle={dateDuJour(misAJour ?? maintenant)} actions={filtresPeriode ? <FiltresPeriode /> : undefined} />
+        {avertissement && (
+          <p role="alert" className="-mt-2 rounded-lg bg-warn-soft px-3 py-2 text-sm font-semibold text-warn ordi:mt-2">{avertissement}</p>
+        )}
+        {vide && (
+          <p className="-mt-2 text-sm text-ink-muted ordi:mt-0">Aucune opération aujourd'hui pour l'instant.</p>
+        )}
+      </div>
       <Journee journee={journee} />
       {apresJournee}
       <ActiviteHeures parHeure={journee.parHeure} maintenant={maintenant} />

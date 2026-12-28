@@ -13,6 +13,10 @@ import BadgeVerification from './clients/BadgeVerification.jsx'
  * @param {boolean} peutRetirer  Supprimer actif : la SIM a été enregistrée par
  *   la boutique de la caissière (ou c'est le patron de C2EGF).
  */
+// Sur l'ordinateur du patron (`ordi:`, index.css), des lignes unies, séparées par
+// un filet ; les colonnes absentes le sont aussi de l'en-tête (`PatronClients`).
+const LIGNE_ORDINATEUR = 'ordi:bg-surface ordi:hover:bg-surface-2 ordi:*:border-t ordi:*:border-line ordi:*:px-[13px] ordi:*:py-2 ordi:*:first:pl-[21px] ordi:max-[1330px]:*:px-1.5'
+
 const TableRow = memo(({ client, index, onEdit, onHistorique, onDetails, onRetirer, peutRetirer = false, nomFige = false, verification = null }) => {
   // Une fiche d'avant la séparation n'a qu'un champ : il se range ici, à la
   // lecture, sans que la base soit réécrite (utils/agentFields.js).
@@ -20,9 +24,9 @@ const TableRow = memo(({ client, index, onEdit, onHistorique, onDetails, onRetir
   const fondLigne = index % 2 === 0 ? 'bg-surface' : 'bg-canvas'
 
   return (
-    <tr className={fondLigne}>
+    <tr className={`${fondLigne} ${LIGNE_ORDINATEUR}`}>
       <td className="px-4 py-3 text-base">
-        <span className="inline-flex rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-700">
+        <span className="inline-flex rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-700 ordi:bg-transparent ordi:p-0 ordi:text-base ordi:font-normal ordi:text-ink">
           {client.registeredStoreName || 'Ancienne base'}
         </span>
       </td>
@@ -34,11 +38,11 @@ const TableRow = memo(({ client, index, onEdit, onHistorique, onDetails, onRetir
           ordinaires de la même ligne, mais sous l'en-tête (`z-20`/`z-30`,
           PatronClients.jsx) qui doit toujours rester visible par-dessus les
           lignes qui défilent sous lui. */}
-      <td className={`px-4 py-3 text-base ${nomFige ? `sticky left-0 z-10 ${fondLigne}` : ''}`}>
+      <td className={`px-4 py-3 text-base ${nomFige ? `sticky left-0 z-10 ${fondLigne} ordi:static ordi:bg-transparent ordi:font-semibold` : ''}`}>
         {client.nom}
         {/* Le badge de la FICHE (vérifier mon compte) : le même sur chaque SIM. */}
         {verification && (
-          <span className="ml-2 align-middle">
+          <span className="ml-2 align-middle ordi:ml-0 ordi:block">
             <BadgeVerification verification={verification} avecSaisie />
           </span>
         )}
@@ -55,16 +59,16 @@ const TableRow = memo(({ client, index, onEdit, onHistorique, onDetails, onRetir
       </td>
       <td className="px-4 py-3 text-base tabular-nums">{agent.codeAgent}</td>
       <td className="px-4 py-3 text-base tabular-nums">{agent.numeroAgent}</td>
-      <td className="px-4 py-3 text-base max-w-48 break-words">{client.localite}</td>
-      <td className="px-4 py-3 text-base">{client.agentCommercial}</td>
-      <td className="px-4 py-3 text-base">{client.dateAjout}</td>
+      <td className="px-4 py-3 text-base max-w-48 break-words ordi:max-[1330px]:hidden">{client.localite}</td>
+      <td className="px-4 py-3 text-base ordi:hidden">{client.agentCommercial}</td>
+      <td className="px-4 py-3 text-base ordi:hidden">{client.dateAjout}</td>
       <td className="px-4 py-3 text-center">
         {onHistorique && (
           <button
             type="button"
             onClick={() => onHistorique(client)}
             aria-label={`Historique de ${client.nom ?? ''} ${client.prenom ?? ''}`.trim()}
-            className="inline-flex min-h-11 items-center justify-center rounded border border-line px-3 text-sm font-medium text-ink transition-colors hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            className="inline-flex min-h-11 items-center justify-center rounded border border-line px-3 text-sm font-medium text-ink transition-colors hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ordi:min-h-11 ordi:rounded-xl ordi:px-[13px] ordi:bg-surface"
           >
             Historique
           </button>
@@ -83,7 +87,7 @@ const TableRow = memo(({ client, index, onEdit, onHistorique, onDetails, onRetir
                 type="button"
                 data-details-fiche={client.id}
                 onClick={() => onDetails(client)}
-                className="rounded border border-brand-500 px-3 py-1 text-sm font-medium text-brand-500 transition-colors hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                className="rounded border border-brand-500 px-3 py-1 text-sm font-medium text-brand-500 transition-colors hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ordi:min-h-11 ordi:rounded-xl ordi:px-[13px] ordi:border-line ordi:bg-surface ordi:text-ink"
               >
                 Détails
               </button>
@@ -104,7 +108,7 @@ const TableRow = memo(({ client, index, onEdit, onHistorique, onDetails, onRetir
               <button
                 type="button"
                 onClick={() => onRetirer(client)}
-                className="rounded border border-outflow px-3 py-1 text-sm font-medium text-outflow transition-colors hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                className="rounded border border-outflow px-3 py-1 text-sm font-medium text-outflow transition-colors hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ordi:min-h-11 ordi:rounded-xl ordi:px-[13px] ordi:border-transparent ordi:font-normal ordi:hover:border-outflow ordi:hover:bg-surface"
               >
                 Supprimer
               </button>

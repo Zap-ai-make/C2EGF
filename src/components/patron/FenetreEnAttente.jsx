@@ -7,6 +7,7 @@ import { formatCurrency } from '../../utils/formatCurrency.js'
 import { useMaintenant } from '../../hooks/useMaintenant.js'
 import { useNonTermineesDe, useReseauEnDirect } from '../../hooks/useReseauEnDirect.js'
 import { pluriel } from '../tableauDeBord/format.js'
+import Montant from './Montant.jsx'
 
 /**
  * La fenêtre que le patron ouvre en touchant « Crédit » ou « Retraits non
@@ -38,7 +39,7 @@ const THEMES = {
     recents: 'Récents · moins d’un jour',
     Icone: ArrowDownLeft,
     tuile: 'bg-brand-100 text-brand-400',
-    bandeau: 'from-brand-400 to-brand-500',
+    bandeau: 'from-brand-400 to-brand-500 ordi:bg-brand-500',
     filet: 'border-l-brand-400',
     point: 'bg-brand-400',
   },
@@ -49,7 +50,7 @@ const THEMES = {
     recents: 'Récents · moins de 2 h',
     Icone: ArrowUpRight,
     tuile: 'bg-outflow-soft text-outflow',
-    bandeau: 'from-outflow to-outflow-deep',
+    bandeau: 'from-outflow to-outflow-deep ordi:bg-outflow-deep',
     filet: 'border-l-outflow',
     point: 'bg-outflow',
   },
@@ -72,7 +73,7 @@ function Groupe({ id, titre, agents, enRetard, theme }) {
   if (agents.length === 0) return null
   return (
     <section aria-labelledby={id} className="mt-4">
-      <h3 id={id} className={`mb-2 flex items-center gap-2 text-sm font-extrabold uppercase tracking-wide ${enRetard ? 'text-danger' : 'text-ink-muted'}`}>
+      <h3 id={id} className={`mb-2 flex items-center gap-2 text-sm font-extrabold uppercase tracking-wide ordi:normal-case ordi:tracking-normal ${enRetard ? 'text-danger' : 'text-ink-muted ordi:text-ink'}`}>
         <span aria-hidden="true" className={`h-2.5 w-2.5 flex-none rounded-full ${enRetard ? 'bg-danger' : theme.point}`} />
         {titre}
       </h3>
@@ -81,11 +82,11 @@ function Groupe({ id, titre, agents, enRetard, theme }) {
           <li
             key={a.cle}
             className={`flex items-center gap-3 rounded-2xl border border-l-[6px] py-3 pr-3 pl-3.5 ${
-              enRetard ? 'border-danger-soft border-l-danger bg-danger-soft/40' : `border-brand-100 ${theme.filet} bg-surface`
-            }`}
+              enRetard ? 'border-danger-soft border-l-danger bg-danger-soft/40 ordi:bg-danger-soft' : `border-brand-100 ${theme.filet} bg-surface ordi:bg-surface-2`
+            } ordi:rounded-xl ordi:border-0 ordi:px-[13px]`}
           >
             <div className="min-w-0 flex-1">
-              <p className="break-words text-[17px] font-bold text-ink">{a.nom}</p>
+              <p className="break-words text-[17px] font-bold text-ink ordi:text-base">{a.nom}</p>
               {(a.code || a.operations > 1) && (
                 <p className="mt-0.5 text-sm text-ink-muted">
                   {[a.code && `Code ${a.code}`, a.operations > 1 && `${a.operations} opérations`].filter(Boolean).join(' · ')}
@@ -93,9 +94,9 @@ function Groupe({ id, titre, agents, enRetard, theme }) {
               )}
             </div>
             <div className="flex flex-none flex-col items-end gap-1">
-              <p className="whitespace-nowrap text-lg font-extrabold tabular-nums text-ink">{formatCurrency(a.reste)}</p>
+              <p className="whitespace-nowrap text-lg font-extrabold tabular-nums text-ink"><Montant>{formatCurrency(a.reste)}</Montant></p>
               {a.depuisMs !== null && (
-                <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-bold ${enRetard ? 'bg-danger-soft text-danger' : 'bg-canvas text-ink-muted'}`}>
+                <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-bold ordi:bg-transparent ordi:px-0 ordi:py-0 ordi:text-sm ${enRetard ? 'bg-danger-soft text-danger' : 'bg-canvas text-ink-muted ordi:font-normal'}`}>
                   {ageCourt(a.depuisMs)}
                 </span>
               )}
@@ -171,9 +172,9 @@ function FenetreEnAttente({ boutique, sens, onClose }) {
           <p className="py-6 text-base text-ink-muted">Rien en attente</p>
         ) : (
           <>
-            <div className={`rounded-2xl bg-linear-to-br px-4 py-4 text-white ${theme.bandeau}`}>
+            <div className={`rounded-2xl bg-linear-to-br px-4 py-4 text-white ordi:rounded-xl ordi:bg-none ordi:p-[21px] ${theme.bandeau}`}>
               <p className="text-base font-semibold text-white/90">{theme.phrase(agents.length)}</p>
-              <p data-testid="fenetre-total" className="mt-1 whitespace-nowrap text-[32px] leading-tight font-extrabold tabular-nums">
+              <p data-testid="fenetre-total" className="mt-1 whitespace-nowrap text-[32px] leading-tight ordi:text-2xl ordi:leading-tight font-extrabold tabular-nums">
                 {formatCurrency(total)}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
@@ -184,7 +185,7 @@ function FenetreEnAttente({ boutique, sens, onClose }) {
                   </span>
                 )}
                 {recents.length > 0 && (
-                  <span className="rounded-full bg-white/20 px-3 py-1 text-sm font-bold text-white">
+                  <span className="rounded-full bg-white/20 px-3 py-1 text-sm font-bold text-white ordi:bg-white/15">
                     {pluriel(recents.length, 'récent', 'récents')}
                   </span>
                 )}
@@ -217,7 +218,7 @@ function FenetreEnAttente({ boutique, sens, onClose }) {
       bas
       fermerEnClair
       icone={(
-        <span aria-hidden="true" className={`inline-flex h-12 w-12 flex-none items-center justify-center rounded-2xl ${theme.tuile}`}>
+        <span aria-hidden="true" className={`inline-flex h-12 w-12 flex-none items-center justify-center rounded-2xl ordi:rounded-xl ${theme.tuile}`}>
           <Icone className="h-6 w-6" strokeWidth={2.4} />
         </span>
       )}

@@ -31,9 +31,9 @@ function Journee({ journee }) {
   return (
     <section
       aria-label="La journée"
-      className="grid overflow-hidden rounded-xl border border-line bg-surface lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
+      className="grid overflow-hidden rounded-xl border border-line bg-surface lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] ordi:col-span-2 ordi:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)] ordi:gap-[21px] ordi:rounded-none ordi:border-0 ordi:bg-transparent"
     >
-      <div className="p-5 sm:p-6">
+      <div className="p-5 sm:p-6 ordi:rounded-2xl ordi:bg-surface ordi:p-[21px]">
         <p className="text-sm text-ink-muted">Chiffre d'affaires</p>
         <p className="mt-0.5 text-3xl font-extrabold tracking-tight tabular-nums text-ink sm:text-4xl">{formatFrancs(ca)}</p>
         <div className="mt-4 mb-2.5">
@@ -53,7 +53,7 @@ function Journee({ journee }) {
         )}
       </div>
 
-      <dl className="grid grid-cols-2 gap-4 border-t border-line bg-surface-2 p-5 sm:p-6 lg:grid-cols-1 lg:content-start lg:gap-5 lg:border-t-0 lg:border-l">
+      <dl className="grid grid-cols-2 gap-4 border-t border-line bg-surface-2 p-5 sm:p-6 lg:grid-cols-1 lg:content-start lg:gap-5 lg:border-t-0 lg:border-l ordi:rounded-2xl ordi:border-l-0 ordi:bg-surface ordi:p-[21px]">
         <div>
           <dt className="text-sm text-ink-muted">Agents servis</dt>
           <dd className="mt-0.5 text-xl font-bold tabular-nums text-ink">{agentsServis}</dd>

@@ -52,11 +52,11 @@ function useEnLigne() {
   return enLigne
 }
 
-const CHAMP = 'min-h-11 w-full rounded-xl border border-brand-200 bg-surface px-3 text-sm text-ink'
+const CHAMP = 'min-h-11 w-full rounded-xl border border-brand-200 bg-surface px-3 text-sm text-ink ordi:min-h-13 ordi:border-ink-muted ordi:text-base'
 const ETIQUETTE = 'mb-1 block text-sm font-medium text-ink'
-const BOUTON = 'min-h-11 rounded-xl border px-4 text-sm font-semibold disabled:opacity-50'
-const BOUTON_PRINCIPAL = `${BOUTON} border-brand-500 bg-brand-500 text-white`
-const BOUTON_SECONDAIRE = `${BOUTON} border-brand-200 bg-surface text-ink`
+const BOUTON = 'min-h-11 rounded-xl border px-4 text-sm font-semibold disabled:opacity-50 ordi:min-h-12 ordi:px-[21px] ordi:text-base'
+const BOUTON_PRINCIPAL = `${BOUTON} border-brand-500 bg-brand-500 text-white ordi:border-vif ordi:bg-vif ordi:text-vif-encre`
+const BOUTON_SECONDAIRE = `${BOUTON} border-brand-200 bg-surface text-ink ordi:hover:bg-surface-2`
 
 function NouvelleBoutique({ onCreee }) {
   const enLigne = useEnLigne()
@@ -150,7 +150,7 @@ function NouvelleBoutique({ onCreee }) {
           type="button"
           onClick={() => setOuvert(true)}
           disabled={!enLigne}
-          className="inline-flex min-h-13 items-center gap-1.5 whitespace-nowrap rounded-xl border border-brand-500 bg-brand-500 px-3.5 text-base font-bold text-white disabled:opacity-50"
+          className="inline-flex min-h-13 items-center gap-1.5 whitespace-nowrap rounded-xl border border-brand-500 bg-brand-500 px-3.5 text-base font-bold text-white disabled:opacity-50 ordi:border-vif ordi:bg-vif ordi:px-[21px] ordi:text-vif-encre"
         >
           <Plus className="h-5 w-5" aria-hidden="true" strokeWidth={2.4} />
           Nouvelle boutique

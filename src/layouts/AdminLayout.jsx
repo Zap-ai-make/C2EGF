@@ -50,6 +50,13 @@ import OngletsGardes, { ongletDe } from '../components/patron/OngletsGardes.jsx'
 
 const AUCUN = []
 
+/** La marque, en blanc sur le bandeau : sur ordinateur seulement, la place ne manque pas. */
+const Marque = () => (
+  <svg aria-hidden="true" width="41" height="28" viewBox="0 0 35 24" fill="currentColor" className="hidden flex-none text-white ordi:block">
+    <path d="M0 14h9v10H0zM26 0h9v24h-9zM13 24V12l4.500-3L22 12v12zM13 9V4l4.500-3L22 4v5l-4.500-3z" />
+  </svg>
+)
+
 const ICONES = { '/admin': Users, '/admin/boutiques': Store, '/admin/tableau-de-bord': LayoutDashboard }
 
 /**
@@ -81,11 +88,12 @@ function AdminLayout({ onglets = AUCUN }) {
       className="flex h-screen supports-[height:100dvh]:h-[100dvh] flex-col bg-canvas pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
       data-testid="admin-layout"
     >
-      <header className="flex flex-none items-center justify-between gap-3 bg-brand-500 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
+      <header className="flex flex-none items-center justify-between gap-3 bg-brand-500 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] ordi:justify-start ordi:bg-tete ordi:px-(--marge-page) ordi:py-3">
+        <Marque />
         <div className="min-w-0">
           <p className="truncate text-lg font-extrabold leading-tight text-white">{APP_NAME}</p>
           {userProfile?.name && (
-            <p className="truncate text-sm text-brand-200">{userProfile.name}</p>
+            <p className="truncate text-sm text-brand-200 ordi:text-white/80">{userProfile.name}</p>
           )}
         </div>
         {/* Un patron âgé sur téléphone (spec 2026-12-21-disposition-patron) :
@@ -93,7 +101,7 @@ function AdminLayout({ onglets = AUCUN }) {
         <button
           type="button"
           onClick={logout}
-          className="flex min-h-12 flex-none items-center rounded-lg border border-white/30 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          className="flex min-h-12 flex-none items-center rounded-lg border border-white/30 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white ordi:ml-auto ordi:rounded-xl ordi:px-[21px] ordi:text-base"
         >
           Se déconnecter
         </button>
@@ -107,7 +115,7 @@ function AdminLayout({ onglets = AUCUN }) {
         aria-label="Navigation patron"
         // Un appui long ouvrait le menu du navigateur (« Copier le lien »…).
         onContextMenu={(e) => e.preventDefault()}
-        className="grid flex-none select-none grid-cols-3 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]"
+        className="grid flex-none select-none grid-cols-3 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] ordi:flex ordi:justify-center ordi:gap-2 ordi:p-2"
       >
         {ADMIN_NAV_ITEMS.map((item) => {
           const Icone = ICONES[item.path] ?? Users
@@ -119,8 +127,8 @@ function AdminLayout({ onglets = AUCUN }) {
               onClick={() => remonter(item.path)}
               draggable={false}
               className={({ isActive }) =>
-                `flex min-h-14 flex-col items-center justify-center gap-1 py-1.5 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
-                  isActive ? 'font-extrabold text-brand-500' : 'font-semibold text-ink-muted'
+                `flex min-h-14 flex-col items-center justify-center gap-1 py-1.5 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ordi:w-[233px] ordi:gap-0.5 ordi:rounded-xl ${
+                  isActive ? 'font-extrabold text-brand-500 ordi:bg-canvas' : 'font-semibold text-ink-muted ordi:font-normal ordi:hover:bg-surface-2'
                 }`
               }
             >

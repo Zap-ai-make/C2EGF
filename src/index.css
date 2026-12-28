@@ -1,5 +1,53 @@
 @import "tailwindcss";
 
+/* Barlow, l'écriture de l'espace du patron sur ordinateur (licence OFL, à côté des
+   fichiers). Déclarée pour tous, chargée par lui seul : un navigateur ne télécharge
+   que la police qu'un texte affiché emploie.
+
+   L'espace des milliers (U+202F) y fait 0,1 em : « 116 937 908 » se lisait d'un
+   bloc. Il est pris à part, et élargi. */
+@font-face {
+  font-family: Barlow;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./polices/barlow-400.woff2") format("woff2");
+  unicode-range: U+0-202E, U+2030-FFFF;
+}
+@font-face {
+  font-family: Barlow;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./polices/barlow-400.woff2") format("woff2");
+  unicode-range: U+202F;
+  size-adjust: 280%;
+}
+@font-face {
+  font-family: Barlow;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./polices/barlow-600.woff2") format("woff2");
+  unicode-range: U+0-202E, U+2030-FFFF;
+}
+@font-face {
+  font-family: Barlow;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./polices/barlow-600.woff2") format("woff2");
+  unicode-range: U+202F;
+  size-adjust: 280%;
+}
+
+/* `ordi:` — sur ordinateur, dans l'espace du patron, et nulle part ailleurs (spec
+   2026-12-28-patron-ordinateur). Un composant partagé avec les boutiques peut la
+   porter : chez elles, elle ne fait rien. */
+@custom-variant ordi {
+  @media (width >= 64rem) {
+    &:where(.espace-patron *) {
+      @slot;
+    }
+  }
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
    Jetons C2EGF BURKINA — source unique de vérité des couleurs.
 
@@ -119,6 +167,11 @@
   --color-danger-soft:  #fdeaea;
   --color-pending:      #51637a;  /* brouillon, en attente de règlement */
   --color-pending-soft: #eef1f6;
+
+  /* ── L'espace du patron sur ordinateur ─────────────────────────────────── */
+  --color-tete:         #173863;  /* le bandeau du haut */
+  --color-vif:          #ffcb1f;  /* le bouton principal, un seul par écran */
+  --color-vif-encre:    #0f1d2e;
 }
 
 /* ── Neutres ────────────────────────────────────────────────────────────────
@@ -201,6 +254,118 @@ body {
 
 .espace-patron :is(a, button):active {
   opacity: 0.7;
+}
+
+/* ── L'espace du patron sur ordinateur ──────────────────────────────────────
+   Les mêmes écrans que sur son téléphone, habillés pour un grand écran (spec
+   2026-12-28-patron-ordinateur, maquette v4 validée « avec les deux thèmes »). Ce
+   bloc ne redéfinit que des jetons ; la disposition est dans les composants, sous
+   `ordi:`. Le thème suit le réglage de l'ordinateur.
+
+   Trois tailles d'écriture (17, 20, 34 px), deux graisses : les tailles et les
+   graisses de Tailwind y sont toutes ramenées, composants partagés compris.
+
+   Contrastes et portée verrouillés par TC-592. */
+@media (width >= 64rem) {
+  .espace-patron {
+    --color-canvas:    #edf2f9;
+    --color-surface-2: #f1f5fb;  /* une case, dans une carte */
+    --color-line:      #d9e2ee;
+    --color-brand-200: #d9e2ee;
+
+    --text-xs: 17px;
+    --text-sm: 17px;
+    --text-base: 20px;
+    --text-lg: 20px;
+    --text-xl: 20px;
+    --text-2xl: 34px;
+    --text-3xl: 34px;
+    --text-4xl: 34px;
+    --font-weight-medium: 600;
+    --font-weight-semibold: 600;
+    --font-weight-bold: 600;
+    --font-weight-extrabold: 600;
+    --radius-lg: 13px;
+    --radius-xl: 13px;
+    --radius-2xl: 21px;
+
+    /* Les marges de chaque page : 34 px, ou de quoi centrer 1508 px. */
+    --marge-page: max(34px, calc((100% - 1508px) / 2));
+    --bas-occupe: 77px;
+  }
+
+  .espace-patron body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: Barlow, system-ui, sans-serif;
+    font-size: var(--text-base);
+  }
+
+  .espace-patron :is(a, button:not(:disabled), summary) {
+    cursor: pointer;
+  }
+}
+
+@media (width >= 64rem) and (prefers-color-scheme: dark) {
+  .espace-patron {
+    color-scheme: dark;
+
+    --color-tete:      #10243f;
+    --color-canvas:    #161a20;
+    --color-surface:   #212730;
+    --color-surface-2: #2d3540;
+    --color-line:      #3b4654;
+    --color-ink:       #e4e9f0;
+    --color-ink-muted: #a7b2c1;
+
+    --color-brand-50:  #2d3540;
+    --color-brand-100: #33404f;
+    --color-brand-200: #3b4654;
+    --color-brand-400: #a3c4ee;
+    --color-brand-500: #a3c4ee;
+    --color-brand-600: #c3daf7;
+
+    --color-inflow:       #6fd3a8;
+    --color-inflow-soft:  #1f3a30;
+    --color-outflow:      #e39a8c;
+    --color-outflow-soft: #3d2a2c;
+    --color-outflow-deep: #74271d;
+    --color-siege:        #7cc4f0;
+    --color-siege-soft:   #1f3445;
+    --color-success:      #6fd3a8;
+    --color-success-soft: #1f3a30;
+    --color-warn:         #ffd98a;
+    --color-warn-soft:    #3b3422;
+    --color-danger:       #ff9d92;
+    --color-danger-soft:  #3d2a2c;
+    --color-pending:      #a7b2c1;
+    --color-pending-soft: #2d3540;
+    --color-net-orange:   #ff8a55;
+
+    --color-gray-50:  #262d37;
+    --color-gray-100: #2d3540;
+    --color-gray-200: #3b4654;
+    --color-gray-300: #4a5665;
+    --color-gray-400: #7d8a9b;
+    --color-gray-500: #a7b2c1;
+    --color-gray-600: #bcc6d3;
+    --color-gray-700: #d3dae4;
+    --color-gray-800: #e4e9f0;
+    --color-gray-900: #f2f5fa;
+  }
+
+  /* Un fond plein sous un texte blanc (bouton, bandeau, badge) reste foncé : le
+     texte ne change pas, lui. Ce qui est posé dedans garde donc aussi le clair. */
+  .espace-patron .text-white {
+    --color-surface:      #ffffff;
+    --color-brand-400:    #2760a5;
+    --color-brand-500:    #2760a5;
+    --color-brand-600:    #173863;
+    --color-success:      #0f7a52;
+    --color-warn:         #8a5a00;
+    --color-danger:       #a01b1b;
+    --color-outflow:      #8a3324;
+  }
 }
 
 /* Une ligne d'une longue liste, pas mise en page tant qu'elle est loin de

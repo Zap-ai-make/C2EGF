@@ -37,13 +37,13 @@ import { formatFrancs, pluriel } from '../tableauDeBord/format.js'
  */
 function Ligne({ libelle, pastille, montant, grand = false, detail }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-t border-line py-2.5 first:mt-2.5 last:pb-0">
-      <span className={`flex items-center gap-2 ${grand ? 'text-base font-bold' : 'text-[15px]'} text-ink`}>
+    <div className="flex items-center justify-between gap-3 border-t border-line py-2.5 first:mt-2.5 last:pb-0 ordi:block ordi:rounded-xl ordi:border-t-0 ordi:bg-surface-2 ordi:px-[13px] ordi:py-2 ordi:first:mt-0 ordi:last:pb-2">
+      <span className={`flex items-center gap-2 ${grand ? 'text-base font-bold' : 'text-[15px]'} text-ink ordi:text-sm ordi:font-normal ordi:text-ink-muted`}>
         {pastille && <span aria-hidden="true" className={`h-2.5 w-2.5 flex-none rounded-full ${pastille}`} />}
         {libelle}
       </span>
-      <span className="text-right">
-        <span className={`block whitespace-nowrap font-extrabold tabular-nums text-ink ${grand ? 'text-[22px]' : 'text-lg'}`}>
+      <span className="text-right ordi:block ordi:text-left">
+        <span className={`block whitespace-nowrap font-extrabold tabular-nums text-ink ${grand ? 'text-[22px] ordi:text-2xl' : 'text-lg'}`}>
           {formatFrancs(montant)}
         </span>
         {detail && <span className="block text-sm text-ink-muted">{detail}</span>}
@@ -73,7 +73,7 @@ function TotauxReseau() {
     corps = (
       <div>
         <Fraicheur enDirect={false} misAJour={luA} enCours={enCours} echec={echec !== null} onReessayer={relire} />
-        <div>
+        <div className="ordi:mt-[13px] ordi:grid ordi:grid-cols-[1.2fr_1fr_1fr] ordi:gap-2">
           <Ligne libelle="Chiffre d'affaires" montant={totaux.ca} grand />
           <Ligne
             libelle="Dépôts"
@@ -110,9 +110,9 @@ function TotauxReseau() {
   }
 
   return (
-    <section aria-label="Totaux du réseau" className="rounded-xl border border-line bg-surface p-4">
+    <section aria-label="Totaux du réseau" className="rounded-xl border border-line bg-surface p-4 ordi:rounded-2xl ordi:border-transparent ordi:p-[21px]">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-xl font-extrabold text-brand-500">Aujourd'hui</h3>
+        <h3 className="text-xl font-extrabold text-brand-500 ordi:text-ink">Aujourd'hui</h3>
         {horsLigne || boutiques === null ? (
           <p className="text-sm text-ink-muted">tout le réseau</p>
         ) : (
@@ -121,7 +121,7 @@ function TotauxReseau() {
             {boutiques && (
               <>
                 {' '}
-                <span className="text-[13px] font-bold">{boutiques.total > 1 ? 'boutiques' : 'boutique'}</span>
+                <span className="text-[13px] font-bold ordi:text-sm">{boutiques.total > 1 ? 'boutiques' : 'boutique'}</span>
               </>
             )}
           </span>

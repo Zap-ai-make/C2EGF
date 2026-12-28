@@ -90,7 +90,7 @@ const LigneHistorique = memo(function LigneHistorique({ ligne, maintenant }) {
   const codeReglement = texte(ligne.settlementAgentCode)
 
   return (
-    <div className={`border-b border-line px-4 py-3 ${supprimee ? 'opacity-60' : ''}`}>
+    <div className={`border-b border-line px-4 py-3 ordi:px-[21px] ${supprimee ? 'opacity-60' : ''}`}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="text-sm tabular-nums text-ink-muted">{texte(ligne.date) || '—'}</span>
         <span className={`text-sm font-medium ${teinteType}`}>
@@ -142,7 +142,7 @@ const LigneHistorique = memo(function LigneHistorique({ ligne, maintenant }) {
 
           {duree && (
             <span className="inline-flex items-baseline gap-2" data-testid="duree-transaction">
-              <span className="font-mono text-sm font-semibold tabular-nums text-ink">{duree.texte}</span>
+              <span className="font-mono text-sm font-semibold tabular-nums text-ink ordi:[font-family:inherit]">{duree.texte}</span>
               <span className="text-xs tabular-nums text-ink-muted">
                 {formaterHeure(duree.debut)} → {formaterHeure(duree.fin)}
               </span>

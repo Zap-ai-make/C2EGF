@@ -21,7 +21,7 @@ function ErrorState({ message = 'Une erreur est survenue.', onRetry }) {
         <button
           type="button"
           onClick={onRetry}
-          className="mt-3 inline-flex min-h-11 items-center rounded bg-danger px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-danger/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-danger"
+          className="mt-3 inline-flex min-h-11 items-center rounded bg-danger px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-danger/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-danger ordi:min-h-12 ordi:rounded-xl ordi:bg-vif ordi:px-[21px] ordi:text-base ordi:text-vif-encre"
         >
           Réessayer
         </button>

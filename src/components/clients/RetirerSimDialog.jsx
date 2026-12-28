@@ -52,7 +52,7 @@ function FenetreRetrait({ ligne, onConfirmer, onClose }) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded border border-line bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            className="rounded border border-line bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-brand-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ordi:min-h-12 ordi:rounded-xl ordi:px-[21px] ordi:text-base"
           >
             Annuler
           </button>
@@ -60,7 +60,7 @@ function FenetreRetrait({ ligne, onConfirmer, onClose }) {
             type="button"
             onClick={confirmer}
             disabled={enCours}
-            className="rounded bg-danger px-4 py-2 text-sm font-medium text-white disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            className="rounded bg-danger px-4 py-2 text-sm font-medium text-white disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ordi:min-h-12 ordi:rounded-xl ordi:px-[21px] ordi:text-base"
           >
             {enCours ? 'Suppression…' : 'Supprimer'}
           </button>

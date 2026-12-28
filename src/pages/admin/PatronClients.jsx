@@ -22,6 +22,15 @@ import { executerCommandeSim } from '../../services/simService.js'
 const AFFICHAGE_MAX = 50
 const DEBOUNCE_MS = 150
 
+// Ce que l'ordinateur ne montre pas dans le tableau, pour qu'il tienne sans
+// glisser sur le côté : c'est dans Détails. La même règle dans `TableRow`.
+const HORS_ORDINATEUR = {
+  agentCommercial: 'ordi:hidden',
+  dateAjout: 'ordi:hidden',
+  localite: 'ordi:max-[1330px]:hidden',
+}
+const TITRE_ORDINATEUR = 'ordi:border-line ordi:bg-surface ordi:px-[13px] ordi:py-3 ordi:text-sm ordi:font-normal ordi:normal-case ordi:tracking-normal ordi:text-ink-muted ordi:max-[1330px]:px-1.5 ordi:max-[1330px]:whitespace-normal'
+
 /**
  * Le tableau des clients du réseau — l'écran d'accueil du patron.
  *
@@ -96,22 +105,22 @@ function PatronClients() {
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="patron-clients">
-      <div className="flex-none bg-brand-500 px-3 pb-3">
+      <div className="flex-none bg-brand-500 px-3 pb-3 ordi:bg-canvas ordi:px-(--marge-page) ordi:pt-[21px] ordi:pb-[13px]">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-muted ordi:left-[21px]" aria-hidden="true" />
           <input
             type="search"
             value={terme}
             onChange={(e) => setTerme(e.target.value)}
             aria-label="Chercher un client"
             placeholder="Code agent, numéro, nom…"
-            className="min-h-13 w-full rounded-xl bg-surface py-3 pl-11 pr-3 text-base text-ink placeholder:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            className="min-h-13 w-full rounded-xl bg-surface py-3 pl-11 pr-3 text-base text-ink placeholder:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ordi:border ordi:border-line ordi:pl-[54px]"
           />
         </div>
       </div>
 
       {!erreur && (
-        <p className="flex-none bg-canvas px-4 py-2 text-xs font-bold uppercase tracking-wider text-ink-muted tabular-nums">
+        <p className="flex-none bg-canvas px-4 py-2 text-xs font-bold uppercase tracking-wider text-ink-muted tabular-nums ordi:px-(--marge-page) ordi:py-0 ordi:pb-2 ordi:font-normal ordi:normal-case ordi:tracking-normal">
           {compteur}
         </p>
       )}
@@ -129,8 +138,8 @@ function PatronClients() {
             : 'Aucune fiche enregistrée pour le moment.'}
         </p>
       ) : (
-        <div className="min-h-0 flex-1 overflow-auto bg-surface">
-          <table className="w-max min-w-full border-separate border-spacing-0 text-sm">
+        <div className="min-h-0 flex-1 overflow-auto bg-surface ordi:bg-canvas ordi:px-(--marge-page) ordi:pb-[34px]">
+          <table className="w-max min-w-full border-separate border-spacing-0 text-sm ordi:w-full ordi:rounded-2xl ordi:bg-surface">
             <thead>
               <tr>
                 {TABLE_HEADERS.map((header) => (
@@ -149,14 +158,14 @@ function PatronClients() {
                       // doivent rester au-dessus du `td` Nom des lignes
                       // (z-10, sticky à gauche seulement — TableRow.jsx).
                       header.key === 'nom' ? 'left-0 z-30' : 'z-20'
-                    } ${header.width}`}
+                    } ${header.width} ${TITRE_ORDINATEUR} ordi:min-w-0 ordi:first:rounded-tl-2xl ordi:first:pl-[21px] ${HORS_ORDINATEUR[header.key] ?? ''}`}
                   >
                     {header.label}
                   </th>
                 ))}
                 <th
                   scope="col"
-                  className="sticky top-0 z-20 whitespace-nowrap border-b border-brand-200 bg-brand-100 px-4 py-2 text-center text-[10px] font-bold uppercase tracking-wider text-brand-500"
+                  className={`sticky top-0 z-20 whitespace-nowrap border-b border-brand-200 bg-brand-100 px-4 py-2 text-center text-[10px] font-bold uppercase tracking-wider text-brand-500 ${TITRE_ORDINATEUR} ordi:rounded-tr-2xl`}
                 >
                   Actions
                 </th>

@@ -112,11 +112,11 @@ function PatronJourneeBoutique() {
 
   return (
     <div className="h-full min-h-0 overflow-y-auto">
-      <div className="mx-auto max-w-6xl px-3 py-3 sm:px-6">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="mx-auto max-w-6xl px-3 py-3 sm:px-6 ordi:max-w-none ordi:px-(--marge-page) ordi:pb-[34px]">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 ordi:mb-1">
           <Link
             to="/admin/tableau-de-bord"
-            className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-400 focus-visible:outline-2 focus-visible:outline-brand-400"
+            className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-400 ordi:text-base ordi:hover:underline ordi:hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand-400"
           >
             <ChevronLeft aria-hidden="true" className="h-4 w-4" />
             Toutes les boutiques
@@ -127,7 +127,7 @@ function PatronJourneeBoutique() {
             <button
               type="button"
               onClick={() => setEssai((n) => n + 1)}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-brand-500 focus-visible:outline-2 focus-visible:outline-brand-400"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-brand-500 focus-visible:outline-2 focus-visible:outline-brand-400 ordi:min-h-12 ordi:px-[21px] ordi:text-base ordi:text-ink ordi:hover:bg-surface-2"
             >
               <RefreshCw aria-hidden="true" className="h-4 w-4" />
               Actualiser
