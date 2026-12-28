@@ -12,18 +12,28 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 
 vi.mock('../../src/services/chiffreAffairesService.js', () => ({ totauxReseau: vi.fn() }))
-vi.mock('../../src/services/journeeBoutiqueService.js', () => ({ lireJourneeBoutique: vi.fn() }))
+// La journée est suivie en direct (TC-586) ; ici, chaque ouverture ou relance du
+// suivi est une lecture simulée.
+const { lireJourneeBoutique, listNetworkCaisses } = vi.hoisted(() => ({ lireJourneeBoutique: vi.fn(), listNetworkCaisses: vi.fn() }))
+vi.mock('../../src/services/journeeBoutiqueService.js', () => ({
+  suivreJourneeBoutique: (storeId, jour, { onNext, onError }) => {
+    lireJourneeBoutique(storeId, jour).then(onNext, onError)
+    return () => {}
+  },
+}))
 vi.mock('../../src/services/boutiquesActives.js', () => ({ lireBoutiquesActives: vi.fn() }))
 // La carte paiement et banque d'une boutique (TC-560) lit ses chiffres à part :
 // ici, ils restent en lecture.
 vi.mock('../../src/services/tableauReseauService.js', () => ({ chiffresBoutique: vi.fn(() => new Promise(() => {})) }))
 // Les caisses donnent la pastille « 2/3 boutiques » (chantier 6, spec 2026-12-22).
-vi.mock('../../src/services/dealerService.js', () => ({ listNetworkCaisses: vi.fn() }))
+vi.mock('../../src/services/reseauEnDirect.js', async () => (await import('./doubles/reseauEnDirect.js')).reseauDepuis({
+  caisses: () => listNetworkCaisses(),
+  dehors: () => new Promise(() => {}),
+}))
 
 import { totauxReseau } from '../../src/services/chiffreAffairesService.js'
-import { lireJourneeBoutique } from '../../src/services/journeeBoutiqueService.js'
 import { lireBoutiquesActives } from '../../src/services/boutiquesActives.js'
-import { listNetworkCaisses } from '../../src/services/dealerService.js'
+import { oublierPatron } from '../../src/services/reservePatron.js'
 import { businessDateKey } from '../../src/utils/businessDate.js'
 import PatronTableauDeBord from '../../src/pages/admin/PatronTableauDeBord.jsx'
 import PatronJourneeBoutique from '../../src/pages/admin/PatronJourneeBoutique.jsx'
@@ -60,9 +70,9 @@ const BOUTIQUES = [
 const HEURE = 3_600_000
 const CAISSES = {
   caisses: [
-    { storeId: 'ouaga', derniereActivite: new Date(Date.now() - HEURE) },
-    { storeId: 'koupela', derniereActivite: new Date(Date.now() - 2 * HEURE) },
-    { storeId: 'kaya', derniereActivite: new Date(Date.now() - 72 * HEURE) },
+    { storeId: 'ouaga', name: 'C2EGF OUAGA', derniereActivite: new Date(Date.now() - HEURE) },
+    { storeId: 'koupela', name: 'C2EGF KOUPELA', derniereActivite: new Date(Date.now() - 2 * HEURE) },
+    { storeId: 'kaya', name: 'C2EGF KAYA', derniereActivite: new Date(Date.now() - 72 * HEURE) },
   ],
   total: 3,
 }
@@ -70,6 +80,9 @@ const espaces = (t) => t.replace(/\s+/g, ' ').trim()
 
 beforeEach(() => {
   listNetworkCaisses.mockResolvedValue(CAISSES)
+  // Les derniers chiffres se gardent d'une ouverture à l'autre (TC-588) : chaque
+  // cas est une première ouverture.
+  oublierPatron()
   localStorage.clear()
   lireBoutiquesActives.mockResolvedValue(BOUTIQUES)
   totauxReseau.mockResolvedValue(TOTAUX)
@@ -93,7 +106,7 @@ describe('TC-486 — les totaux du réseau', () => {
     expect(screen.queryByRole('button', { name: "Aujourd'hui" })).toBeNull()
     expect(screen.queryByRole('combobox', { name: 'Choisir un mois' })).toBeNull()
     expect(screen.queryByText(/opérations/)).toBeNull()
-    expect(totauxReseau).toHaveBeenCalledWith({ type: 'jour', cle: businessDateKey() })
+    expect(totauxReseau).toHaveBeenCalledWith({ type: 'jour', cle: businessDateKey() }, { nonTerminees: expect.any(Function) })
   })
 
   it('[TG-02] un dépôt, aucun retrait : au singulier, comme en français', async () => {
@@ -112,6 +125,7 @@ describe('TC-486 — les totaux du réseau', () => {
     expect(screen.queryByText(feuille('0 F'))).not.toBeInTheDocument()
     unmount()
 
+    oublierPatron()
     totauxReseau.mockResolvedValue(INDISPONIBLE)
     const deuxieme = afficher('/admin/tableau-de-bord')
     expect(await screen.findByText('Chiffre indisponible')).toBeInTheDocument()
@@ -121,6 +135,7 @@ describe('TC-486 — les totaux du réseau', () => {
     expect(await screen.findByText(feuille('48 260 000 F'))).toBeInTheDocument()
     deuxieme.unmount()
 
+    oublierPatron()
     totauxReseau.mockResolvedValue({ ...INDISPONIBLE, incomplet: true })
     afficher('/admin/tableau-de-bord')
     expect(await screen.findByText('Total incomplet')).toBeInTheDocument()
@@ -131,7 +146,6 @@ describe('TC-486 — les totaux du réseau', () => {
     afficher('/admin/tableau-de-bord')
     expect(await screen.findByText('Hors connexion : les totaux reviendront avec le réseau.')).toBeInTheDocument()
     expect(totauxReseau).not.toHaveBeenCalled()
-    expect(listNetworkCaisses).not.toHaveBeenCalled()
     expect(screen.getByText('tout le réseau')).toBeInTheDocument()
   })
 

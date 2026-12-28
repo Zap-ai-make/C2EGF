@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
-import { totauxReseau } from '../../services/chiffreAffairesService.js'
-import { listNetworkCaisses } from '../../services/dealerService.js'
+import { useMemo } from 'react'
 import { aTravaille } from '../../utils/activiteBoutiques.js'
+import { useEnLigne } from '../../hooks/useEnLigne.js'
 import { usePeriodeReseau } from '../../hooks/usePeriodeReseau.js'
+import { useReseauEnDirect } from '../../hooks/useReseauEnDirect.js'
+import { useTotauxDuJour } from '../../hooks/useTotauxDuJour.js'
+import Fraicheur from './Fraicheur.jsx'
 import { formatFrancs, pluriel } from '../tableauDeBord/format.js'
 
 /**
@@ -21,16 +23,18 @@ import { formatFrancs, pluriel } from '../tableauDeBord/format.js'
  *   « Chiffre indisponible » (une agrégation a échoué), « Total incomplet »
  *   (une réponse illisible), « Hors connexion » : afficher 0 F à leur place
  *   ferait lire au patron que son réseau n'a pas travaillé.
+ * ⚠ LES DERNIERS TOTAUX DU JOUR S'AFFICHENT TOUT DE SUITE, AVEC LEUR HEURE (spec
+ *   2026-12-28-patron-instantane) : une relecture en cours, en échec ou hors
+ *   connexion les laisse à l'écran et le dit. Les états ci-dessus ne valent que
+ *   lorsqu'il n'y en a aucun.
  * ⚠ TOUJOURS AUJOURD'HUI, MÊME APRÈS MINUIT : `usePeriodeReseau` passe au jour
  *   suivant quand l'écran reste ouvert.
  * ⚠ « 80/87 BOUTIQUES » (spec 2026-12-22-boutiques-actives §3) : celles qui ont
- *   bougé ces dernières 24 h, lues sur leurs soldes (≈ 90 lectures). Le chiffre
+ *   bougé ces dernières 24 h, lues sur les soldes que l'espace tient déjà. Le chiffre
  *   d'affaires n'en dépend pas : une boutique qui a travaillé aujourd'hui a
  *   forcément bougé, et une inactive y compte déjà 0. Sans ce compte, la carte
  *   dit « tout le réseau », comme avant.
  */
-const enLigne = () => typeof navigator === 'undefined' || navigator.onLine !== false
-
 function Ligne({ libelle, pastille, montant, grand = false, detail }) {
   return (
     <div className="flex items-center justify-between gap-3 border-t border-line py-2.5 first:mt-2.5 last:pb-0">
@@ -50,70 +54,25 @@ function Ligne({ libelle, pastille, montant, grand = false, detail }) {
 
 function TotauxReseau() {
   const [periode] = usePeriodeReseau()
-  const [totaux, setTotaux] = useState(null)
-  const [horsLigne, setHorsLigne] = useState(() => !enLigne())
-  const [essai, setEssai] = useState(0)
-  // undefined = en lecture, null = illisible, sinon { comptees, total }.
-  const [boutiques, setBoutiques] = useState(undefined)
+  const horsLigne = !useEnLigne()
+  const reseau = useReseauEnDirect()
+  const { totaux, luA, enCours, echec, relire } = useTotauxDuJour(periode.cle, reseau, horsLigne)
 
-  useEffect(() => {
-    const suivre = () => setHorsLigne(!enLigne())
-    window.addEventListener('online', suivre)
-    window.addEventListener('offline', suivre)
-    return () => {
-      window.removeEventListener('online', suivre)
-      window.removeEventListener('offline', suivre)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (horsLigne) return undefined
-    let vivant = true
-    setTotaux(null)
-    totauxReseau(periode)
-      .then((r) => { if (vivant) setTotaux(r) })
-      .catch(() => { if (vivant) setTotaux({ ca: null, depots: null, retraits: null, incomplet: false }) })
-    return () => { vivant = false }
-  }, [periode, horsLigne, essai])
-
-  useEffect(() => {
-    if (horsLigne) return undefined
-    let vivant = true
-    setBoutiques(undefined)
-    listNetworkCaisses()
-      .then(({ caisses, depuisCache }) => {
-        if (!vivant) return
-        // Des soldes du cache ne disent pas qui a travaillé ces dernières 24 h
-        // (relecture finale du chantier 6, I-1) : « tout le réseau », comme avant.
-        if (depuisCache) { setBoutiques(null); return }
-        const maintenant = Date.now()
-        setBoutiques({ comptees: caisses.filter((c) => aTravaille(c, maintenant)).length, total: caisses.length })
-      })
-      .catch(() => { if (vivant) setBoutiques(null) })
-    return () => { vivant = false }
-  }, [horsLigne])
+  // undefined = en lecture, null = illisible, sinon { comptees, total }. Des
+  // soldes du cache ne disent pas qui a travaillé ces dernières 24 h (relecture
+  // finale du chantier 6, I-1) : « tout le réseau », comme avant.
+  const boutiques = useMemo(() => {
+    const { caisses, caissesErreur, luA: luesA } = reseau
+    if (!caisses) return caissesErreur ? null : undefined
+    if (caisses.depuisCache) return null
+    return { comptees: caisses.caisses.filter((c) => aTravaille(c, luesA)).length, total: caisses.caisses.length }
+  }, [reseau])
 
   let corps
-  if (horsLigne) {
-    corps = <p className="mt-2 text-sm text-ink-muted">Hors connexion : les totaux reviendront avec le réseau.</p>
-  } else if (!totaux) {
-    corps = <p role="status" className="mt-2 text-2xl font-bold text-ink-muted">Lecture en cours…</p>
-  } else if (totaux.ca === null) {
-    corps = (
-      <div className="mt-2 flex flex-wrap items-center gap-3">
-        <p className="text-2xl font-bold text-ink">{totaux.incomplet ? 'Total incomplet' : 'Chiffre indisponible'}</p>
-        <button
-          type="button"
-          onClick={() => setEssai((n) => n + 1)}
-          className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold text-brand-500 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand-400"
-        >
-          Réessayer
-        </button>
-      </div>
-    )
-  } else {
+  if (totaux) {
     corps = (
       <div>
+        <Fraicheur enDirect={false} misAJour={luA} enCours={enCours} echec={echec !== null} onReessayer={relire} />
         <Ligne libelle="Chiffre d'affaires" montant={totaux.ca} grand />
         <Ligne
           libelle="Dépôts"
@@ -129,6 +88,23 @@ function TotauxReseau() {
         />
       </div>
     )
+  } else if (horsLigne) {
+    corps = <p className="mt-2 text-sm text-ink-muted">Hors connexion : les totaux reviendront avec le réseau.</p>
+  } else if (echec && !enCours) {
+    corps = (
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <p className="text-2xl font-bold text-ink">{echec === 'incomplet' ? 'Total incomplet' : 'Chiffre indisponible'}</p>
+        <button
+          type="button"
+          onClick={relire}
+          className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold text-brand-500 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand-400"
+        >
+          Réessayer
+        </button>
+      </div>
+    )
+  } else {
+    corps = <p role="status" className="mt-2 text-2xl font-bold text-ink-muted">Lecture en cours…</p>
   }
 
   return (

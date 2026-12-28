@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { chargerHistoriqueClient, CODE_CURSEUR_PERIME } from '../services/clientHistoryService.js'
+import { valeursGardees } from '../services/valeursGardees.js'
 
 /**
  * Le cumul des pages de l'historique d'un agent.
@@ -15,8 +16,16 @@ import { chargerHistoriqueClient, CODE_CURSEUR_PERIME } from '../services/client
  * ⚠ LE CURSEUR EST OPAQUE : `{ chemin: string }`, le chemin du dernier document
  *   lu côté serveur. Le hook ne l'inspecte jamais ni ne le reconstruit — il le
  *   reçoit dans `curseurSuivant` et le renvoie tel quel au service.
+ *
+ * ⚠ `garder` : L'ESPACE DU PATRON SEUL (spec 2026-12-28-patron-instantane §3). La
+ *   première page d'un client déjà ouvert s'affiche tout de suite, puis est
+ *   relue ; `gardee` dit son heure, et si la relecture a échoué. En mémoire
+ *   seulement : ces opérations ne vont pas sur le téléphone. Sans `garder`, le
+ *   panneau des boutiques, rien ne change.
  */
-export function useHistoriqueClient(clientId) {
+const premieresPages = valeursGardees('historiques', 20, { surTelephone: false })
+
+export function useHistoriqueClient(clientId, { garder = false } = {}) {
   const [etat, setEtat] = useState('inactif')
   const [erreur, setErreur] = useState(null)
   const [enCours, setEnCours] = useState([])
@@ -26,6 +35,8 @@ export function useHistoriqueClient(clientId) {
   // de la première page seulement, comme les totaux.
   const [statistiques, setStatistiques] = useState(null)
   const [encore, setEncore] = useState(false)
+  // La page affichée vient de la mémoire : { luA, echec }, sinon `null`.
+  const [gardee, setGardee] = useState(null)
   const curseurRef = useRef(null)
   // Le jeton de la requête EN COURS. Incrémenté à chaque appel : une réponse ne
   // s'applique que si son jeton est encore le jeton courant.
@@ -50,16 +61,35 @@ export function useHistoriqueClient(clientId) {
    */
   const enVolRef = useRef(null) // { id, jeton } de la requête qui détient le verrou
 
+  const poserPremierePage = useCallback((reponse) => {
+    setLignes(reponse.lignes ?? [])
+    setEnCours(reponse.enCours ?? [])
+    setTotaux(reponse.totaux ?? null)
+    setStatistiques(reponse.statistiques ?? null)
+    curseurRef.current = reponse.curseurSuivant ?? null
+    setEncore(Boolean(reponse.encore))
+  }, [])
+
   const charger = useCallback(async (id, curseur) => {
     if (enVolRef.current?.id === id) return
     const jeton = jetonRef.current + 1
     jetonRef.current = jeton
     enVolRef.current = { id, jeton }
-    setEtat(curseur ? 'chargementPage' : 'chargement')
+    const connue = garder && !curseur ? premieresPages.lire(id) : null
+    if (connue) {
+      poserPremierePage(connue.reponse)
+      setGardee({ luA: connue.luA, echec: false })
+      setEtat('pret')
+    } else {
+      setGardee(null)
+      setEtat(curseur ? 'chargementPage' : 'chargement')
+    }
     setErreur(null)
     try {
       const reponse = await chargerHistoriqueClient(id, curseur)
+      if (garder && !curseur) premieresPages.garder(id, { reponse, luA: Date.now() })
       if (jetonRef.current !== jeton) return
+      setGardee(null)
 
       setLignes((precedentes) => {
         const base = curseur ? precedentes : []
@@ -76,6 +106,10 @@ export function useHistoriqueClient(clientId) {
       setEtat('pret')
     } catch (err) {
       if (jetonRef.current !== jeton) return
+      if (connue) {
+        setGardee({ luA: connue.luA, echec: true })
+        return
+      }
       // ⚠ UN CURSEUR PÉRIMÉ SE JETTE, SINON « RÉESSAYER » BOUCLE À VIE. Le
       //   serveur refuse un repère dont le document a disparu — ce qui arrive
       //   pour de vrai : `reopenHistory` supprime la ligne d'historique qu'il
@@ -90,7 +124,7 @@ export function useHistoriqueClient(clientId) {
       // réponse périmée ne doit pas libérer la requête qui lui a succédé.
       if (enVolRef.current?.jeton === jeton) enVolRef.current = null
     }
-  }, [])
+  }, [garder, poserPremierePage])
 
   useEffect(() => {
     if (!clientId) {
@@ -127,8 +161,9 @@ export function useHistoriqueClient(clientId) {
 
   const reessayer = useCallback(async () => {
     if (!clientId) return
-    await charger(clientId, curseurRef.current)
-  }, [charger, clientId])
+    // Une page gardée porte son curseur : c'est elle qu'on relit, pas la suivante.
+    await charger(clientId, gardee ? null : curseurRef.current)
+  }, [charger, clientId, gardee])
 
-  return { enCours, lignes, totaux, statistiques, etat, erreur, encore, chargerPlus, reessayer }
+  return { enCours, lignes, totaux, statistiques, etat, erreur, encore, gardee, chargerPlus, reessayer }
 }

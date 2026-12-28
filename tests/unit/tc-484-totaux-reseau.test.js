@@ -1,36 +1,30 @@
 /**
- * TC-484 — Les lectures du gérant : totaux du réseau (validées ET non
- * terminées) et journée d'une boutique. Forme des appels du VRAI service,
- * Firestore simulé ; la sémantique Firestore réelle est vérifiée par TC-485
- * sur l'émulateur.
+ * TC-484 — Les totaux du réseau pour le gérant (validées ET non terminées).
+ * Forme des appels du VRAI service, Firestore simulé ; la sémantique Firestore
+ * réelle est vérifiée par TC-485 sur l'émulateur. La journée d'une boutique
+ * (TR-05, TR-06) est tenue par TC-586 depuis qu'elle est suivie en direct.
  *
  * Spec : docs/superpowers/specs/2026-12-15-tableau-de-bord-design.md §6.4.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { getBusinessDayBounds } from '../../src/utils/businessDate.js'
 
 const getAggregateFromServer = vi.fn()
-const getDocs = vi.fn()
 const sum = vi.fn((champ) => ({ sum: champ }))
 const count = vi.fn(() => ({ count: true }))
 const collectionGroup = vi.fn((_db, nom) => ({ groupe: nom }))
-const collection = vi.fn((_db, chemin) => ({ chemin }))
 const query = vi.fn((base, ...c) => ({ base, c }))
 const where = vi.fn((f, op, v) => ({ f, op, v }))
 vi.mock('firebase/firestore', () => ({
   getAggregateFromServer: (...a) => getAggregateFromServer(...a),
-  getDocs: (...a) => getDocs(...a),
   sum: (...a) => sum(...a),
   count: (...a) => count(...a),
   collectionGroup: (...a) => collectionGroup(...a),
-  collection: (...a) => collection(...a),
   query: (...a) => query(...a),
   where: (...a) => where(...a),
 }))
 vi.mock('../../src/config/firebase.js', () => ({ db: {} }))
 
 const { totauxReseau } = await import('../../src/services/chiffreAffairesService.js')
-const { lireJourneeBoutique } = await import('../../src/services/journeeBoutiqueService.js')
 
 const filtres = (q) => Object.fromEntries(q.c.filter((w) => w.op === '==').map((w) => [w.f, w.v]))
 
@@ -53,8 +47,7 @@ const repondre = (q) => {
 
 beforeEach(() => {
   getAggregateFromServer.mockReset()
-  getDocs.mockReset()
-  for (const f of [sum, count, collectionGroup, collection, query, where]) f.mockClear()
+  for (const f of [sum, count, collectionGroup, query, where]) f.mockClear()
 })
 
 describe('TC-484 — totaux du réseau', () => {
@@ -98,39 +91,5 @@ describe('TC-484 — totaux du réseau', () => {
     ))
     expect(await totauxReseau({ type: 'mois', cle: '2026-12' }))
       .toEqual({ ca: null, depots: null, retraits: null, incomplet: true })
-  })
-})
-
-describe('TC-484 — la journée d’une boutique', () => {
-  it('[TR-05] lit drafts et history de la boutique, sur la journée d’exploitation', async () => {
-    const instantane = (docs) => ({ docs: docs.map(([id, data]) => ({ id, data: () => data })) })
-    getDocs.mockImplementation(async (q) => (
-      q.base.chemin.endsWith('/drafts')
-        ? instantane([['d1', { type: 'Dépôt', montant: 5 }]])
-        : instantane([['h1', { type: 'Retrait', montant: 7 }]])
-    ))
-    const r = await lireJourneeBoutique('s1', '2026-12-15')
-
-    expect(collection.mock.calls.map((c) => c[1]).sort()).toEqual(['clients/s1/drafts', 'clients/s1/history'])
-    const { start, end } = getBusinessDayBounds('2026-12-15')
-    for (const q of query.mock.calls.map(([base, ...c]) => ({ base, c }))) {
-      expect(q.c).toContainEqual({ f: 'createdAt', op: '>=', v: start })
-      expect(q.c).toContainEqual({ f: 'createdAt', op: '<', v: end })
-    }
-    expect(r).toEqual({
-      nonTerminees: [{ id: 'd1', type: 'Dépôt', montant: 5 }],
-      historique: [{ id: 'h1', type: 'Retrait', montant: 7 }],
-      depuisServeur: true,
-    })
-  })
-
-  // Sans réseau, `getDocs` ne lève pas : il répond avec ce que l'appareil a
-  // gardé (`firestore.js`, `lireCollection`). Le gérant doit le savoir.
-  it('[TR-06] une réponse venue du cache de l’appareil le dit', async () => {
-    getDocs.mockImplementation(async (q) => ({
-      docs: [],
-      metadata: { fromCache: q.base.chemin.endsWith('/history') },
-    }))
-    expect((await lireJourneeBoutique('s1', '2026-12-15')).depuisServeur).toBe(false)
   })
 })

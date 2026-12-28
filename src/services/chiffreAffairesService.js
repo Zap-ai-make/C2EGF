@@ -2,7 +2,7 @@ import { collectionGroup, count, getAggregateFromServer, query, sum, where } fro
 import { db } from '../config/firebase.js'
 import { getBusinessDayBounds } from '../utils/businessDate.js'
 import { STATUTS_DEFAITS, TYPES_HORS_CA } from '../constants/chiffreAffaires.js'
-import { GROUPES, combinerTotaux, requetesTotaux } from '../utils/totauxReseau.js'
+import { GROUPES, combinerTotaux, requetesTotaux, resultatsEnMemoire } from '../utils/totauxReseau.js'
 
 /**
  * Le chiffre d'affaires du réseau, sur une journée ou un mois.
@@ -292,14 +292,25 @@ async function agregerTotaux({ groupe, debut, fin, type, statut }) {
  * §6.4). Les requêtes et l'arithmétique sont dans `utils/totauxReseau.js` ;
  * `history` est entièrement lu avant `drafts` (voir son en-tête).
  *
+ * `nonTerminees` : les non terminées du réseau, si l'appelant les tient déjà
+ * (`reseauEnDirect.js`). Appelée une fois `history` lu ; `null` : elles sont
+ * agrégées au serveur, comme sans elle.
+ *
+ * @param {{type: 'jour'|'mois', cle: string}} periode
+ * @param {{ nonTerminees?: () => Promise<object[]|null> }} [options]
  * @returns {Promise<{ ca: number|null, depots: {nombre, montant}|null,
  *   retraits: {nombre, montant}|null, incomplet: boolean }>}
  */
-export async function totauxReseau({ type, cle }) {
+export async function totauxReseau({ type, cle }, { nonTerminees } = {}) {
   const { debut, fin } = bornesPeriode({ type, cle })
   const requetes = requetesTotaux()
   const resultats = new Map()
   for (const groupe of GROUPES) {
+    const enMemoire = groupe === 'drafts' ? await nonTerminees?.() : null
+    if (enMemoire) {
+      resultatsEnMemoire(enMemoire, { debut, fin }).forEach((resultat, cleTotal) => resultats.set(cleTotal, resultat))
+      continue
+    }
     const duGroupe = requetes.filter((r) => r.groupe === groupe)
     const reponses = await Promise.all(duGroupe.map((r) => agregerTotaux({ ...r, debut, fin })))
     duGroupe.forEach((r, i) => resultats.set(r.cle, reponses[i]))

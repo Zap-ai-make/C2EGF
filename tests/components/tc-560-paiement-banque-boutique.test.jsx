@@ -16,6 +16,7 @@ vi.mock('../../src/services/tableauReseauService.js', () => ({ chiffresBoutique:
 
 import { chiffresBoutique } from '../../src/services/tableauReseauService.js'
 import PaiementBanqueBoutique from '../../src/components/patron/PaiementBanqueBoutique.jsx'
+import { oublierPatron } from '../../src/services/reservePatron.js'
 
 const MINUTE = 60_000
 const lu = (moyenneMs, badge, passages, depots) => ({
@@ -27,6 +28,8 @@ const JOUR = '2026-12-21'
 const afficher = (props = {}) => render(<PaiementBanqueBoutique storeId="ouaga" jour={JOUR} banque {...props} />)
 
 beforeEach(() => {
+  // La dernière valeur se garde (TC-588-09) : chaque cas est une première ouverture.
+  oublierPatron()
   chiffresBoutique.mockReset()
   chiffresBoutique.mockResolvedValue(lu(45 * MINUTE, 'bon', 3, 2))
 })

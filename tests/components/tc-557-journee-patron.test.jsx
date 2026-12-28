@@ -9,7 +9,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 
-vi.mock('../../src/services/journeeBoutiqueService.js', () => ({ lireJourneeBoutique: vi.fn() }))
+const { lireJourneeBoutique } = vi.hoisted(() => ({ lireJourneeBoutique: vi.fn() }))
+vi.mock('../../src/services/journeeBoutiqueService.js', () => ({
+  suivreJourneeBoutique: (storeId, jour, { onNext, onError }) => {
+    lireJourneeBoutique(storeId, jour).then(onNext, onError)
+    return () => {}
+  },
+}))
+vi.mock('../../src/services/reseauEnDirect.js', async () => (await import('./doubles/reseauEnDirect.js')).reseauPose().module)
 vi.mock('../../src/services/boutiquesActives.js', () => ({ lireBoutiquesActives: vi.fn() }))
 vi.mock('../../src/services/tableauReseauService.js', () => ({ chiffresBoutique: vi.fn(() => new Promise(() => {})) }))
 const propsRecues = []
@@ -20,7 +27,6 @@ vi.mock('../../src/components/tableauDeBord/TableauJournee.jsx', () => ({
   },
 }))
 
-import { lireJourneeBoutique } from '../../src/services/journeeBoutiqueService.js'
 import { lireBoutiquesActives } from '../../src/services/boutiquesActives.js'
 import { businessDateKey } from '../../src/utils/businessDate.js'
 import PatronJourneeBoutique from '../../src/pages/admin/PatronJourneeBoutique.jsx'

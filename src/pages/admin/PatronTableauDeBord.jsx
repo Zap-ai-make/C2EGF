@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { lireBoutiquesActives } from '../../services/boutiquesActives.js'
+import { useReseauEnDirect } from '../../hooks/useReseauEnDirect.js'
 import TotauxReseau from '../../components/patron/TotauxReseau.jsx'
 import BoutiquesReseau from '../../components/patron/BoutiquesReseau.jsx'
 
@@ -9,31 +10,42 @@ import BoutiquesReseau from '../../components/patron/BoutiquesReseau.jsx'
  * (`PatronJourneeBoutique`), où vivent désormais sa moyenne des paiements de
  * retrait et ses passages à la banque (spec 2026-12-21-credit-et-tableau-patron).
  *
- * La liste vient de l'écoute partagée des boutiques actives
- * (`lireBoutiquesActives`), déjà ouverte par l'onglet Boutiques.
+ * La liste vient du réseau en direct (`reseauEnDirect.js`), que toute la session
+ * partage ; à défaut, de l'écoute des boutiques actives.
  *
  * La coquille ne défile pas (`AdminLayout.jsx`) : la page porte son propre
  * conteneur défilant.
  */
 function PatronTableauDeBord() {
-  const [boutiques, setBoutiques] = useState(null)
+  const { caisses } = useReseauEnDirect()
+  const [lues, setLues] = useState(null)
   const [erreur, setErreur] = useState(false)
   const [essai, setEssai] = useState(0)
   const [filtre, setFiltre] = useState('')
 
+  // Les noms viennent du réseau déjà lu ; la liste seule n'est demandée que tant
+  // qu'il manque (première ouverture, ou soldes refusés).
+  const connues = useMemo(
+    () => caisses?.caisses.map((c) => ({ id: c.storeId, nom: c.name ?? c.storeId })) ?? null,
+    [caisses],
+  )
+  const aLire = connues === null
+  const boutiques = connues ?? lues
+
   useEffect(() => {
+    if (!aLire) return undefined
     let vivant = true
     setErreur(false)
     lireBoutiquesActives()
       .then((docs) => {
-        if (vivant) setBoutiques(docs.map((d) => ({ id: d.id, nom: d.data()?.name ?? d.id })))
+        if (vivant) setLues(docs.map((d) => ({ id: d.id, nom: d.data()?.name ?? d.id })))
       })
       .catch(() => { if (vivant) setErreur(true) })
     return () => { vivant = false }
-  }, [essai])
+  }, [aLire, essai])
 
   let liste
-  if (erreur) {
+  if (erreur && !boutiques) {
     liste = (
       <div className="flex flex-wrap items-center gap-3 px-1 py-6">
         <p className="text-sm text-ink">La liste des boutiques n'a pas pu être lue.</p>

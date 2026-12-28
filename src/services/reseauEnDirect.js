@@ -293,6 +293,17 @@ export function nonTermineesDe(storeId) {
 /** Les non terminées de tout le réseau, `null` tant que le serveur n'a pas répondu. */
 export const toutesNonTerminees = () => toutes
 
+/**
+ * Toutes les non terminées, après une seconde d'attente, ou `null` si le direct
+ * n'est pas là. Pour un calcul qui vient de lire l'historique au serveur : une
+ * opération validée juste avant a quitté les non terminées là-bas, et doit avoir
+ * eu le temps de les quitter ici — sinon elle compterait deux fois.
+ */
+export async function nonTermineesAJour() {
+  await new Promise((resolve) => { setTimeout(resolve, 1_000) })
+  return lireReseau().enDirect ? toutes : null
+}
+
 /** « Réessayer » : tout est relu, les derniers chiffres restent en attendant. */
 export function relancerReseau() {
   fermer()

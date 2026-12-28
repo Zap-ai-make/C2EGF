@@ -27,6 +27,7 @@ import ClientsTable from '../../src/components/ClientsTable.jsx'
 import PatronClients from '../../src/pages/admin/PatronClients.jsx'
 import RetirerSimDialog from '../../src/components/clients/RetirerSimDialog.jsx'
 import { AuthContext } from '../../src/context/AuthContext.jsx'
+import { oublierPatron } from '../../src/services/reservePatron.js'
 import { ClientsContext } from '../../src/context/ClientsContext.jsx'
 import { ThemeProvider } from '../../src/context/ThemeContext.jsx'
 import { appliquerGeste, lignesSim } from '../../src/utils/simsFiche.js'
@@ -57,6 +58,8 @@ const monterCaisse = (props = {}) => render(
 const lignesDuCorps = () => within(screen.getAllByRole('rowgroup')[1]).getAllByRole('row')
 
 beforeEach(() => {
+  // L'annuaire du patron se garde d'un écran à l'autre (TC-587).
+  oublierPatron()
   executerCommandeSim.mockReset()
   executerCommandeSim.mockResolvedValue({ success: true })
 })

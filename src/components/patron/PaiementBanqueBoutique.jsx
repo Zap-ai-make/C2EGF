@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { chiffresBoutique } from '../../services/tableauReseauService.js'
+import { valeursGardees } from '../../services/valeursGardees.js'
 import { detailPassages } from '../../utils/tableauReseau.js'
 import { dureeLisible } from '../../utils/dureeLisible.js'
 import { BANQUE_ACTIVE } from '../../utils/banque.js'
 import { LIBELLES_BADGE } from '../../utils/badgeRemboursement.js'
 import BadgeRemboursement from '../clients/BadgeRemboursement.jsx'
+import Fraicheur from './Fraicheur.jsx'
 
 /**
  * La carte « Paiement des retraits et banque » de la page d'une boutique, côté
@@ -27,6 +29,9 @@ import BadgeRemboursement from '../clients/BadgeRemboursement.jsx'
  * @param {number} [essai]  incrémenté par « Actualiser » de la page
  * @param {boolean} [banque]  la banque est-elle active au profil
  */
+// La dernière valeur de chaque boutique, affichée pendant la suivante.
+const gardees = valeursGardees('paiements', 12)
+
 const enLigne = () => typeof navigator === 'undefined' || navigator.onLine !== false
 
 function Ligne({ libelle, children, phrase }) {
@@ -46,6 +51,7 @@ function PaiementBanqueBoutique({ storeId, jour, essai = 0, banque = BANQUE_ACTI
   const [relance, setRelance] = useState(0)
   const [horsLigne, setHorsLigne] = useState(() => !enLigne())
   const cle = `${storeId}|${jour}|${essai}|${relance}|${banque}`
+  const cleGardee = `${storeId}|${jour}|${banque}`
 
   useEffect(() => {
     const suivre = () => setHorsLigne(!enLigne())
@@ -62,15 +68,22 @@ function PaiementBanqueBoutique({ storeId, jour, essai = 0, banque = BANQUE_ACTI
     let vivant = true
     chiffresBoutique(storeId, { type: 'jour', cle: jour }, { banque })
       .catch(() => ({ ok: false }))
-      .then((chiffres) => { if (vivant) setLecture({ cle, chiffres }) })
+      .then((chiffres) => {
+        if (!vivant) return
+        if (chiffres.ok) gardees.garder(cleGardee, { chiffres, luA: Date.now() })
+        setLecture({ cle, chiffres })
+      })
     return () => { vivant = false }
-  }, [cle, storeId, jour, banque, horsLigne])
+  }, [cle, cleGardee, storeId, jour, banque, horsLigne])
 
   const titre = banque ? 'Paiement des retraits et banque' : 'Paiement des retraits'
-  const chiffres = lecture?.cle === cle ? lecture.chiffres : null
+  const lus = lecture?.cle === cle ? lecture.chiffres : null
+  // Rien de lu cette fois : la dernière valeur, avec son heure.
+  const gardee = lus ? null : gardees.lire(cleGardee)
+  const chiffres = lus ?? gardee?.chiffres ?? null
 
   let corps
-  if (horsLigne) {
+  if (horsLigne && !chiffres) {
     corps = <p className="mt-2 text-sm text-ink-muted">Hors connexion</p>
   } else if (chiffres && !chiffres.ok) {
     corps = (
@@ -127,8 +140,9 @@ function PaiementBanqueBoutique({ storeId, jour, essai = 0, banque = BANQUE_ACTI
   }
 
   return (
-    <section aria-label={titre} aria-busy={!horsLigne && !chiffres} className="rounded-xl border-2 border-brand-400 bg-surface p-4">
+    <section aria-label={titre} aria-busy={!horsLigne && !lus} className="rounded-xl border-2 border-brand-400 bg-surface p-4">
       <h2 className="text-lg font-extrabold text-brand-500">{titre}</h2>
+      {gardee && <Fraicheur enDirect={false} misAJour={gardee.luA} />}
       {corps}
     </section>
   )

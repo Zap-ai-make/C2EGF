@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ChevronLeft, Send } from 'lucide-react'
 import { firestoreService } from '../../services/firestore.js'
+import { ficheEnMemoire } from '../../services/annuairePatron.js'
 import { useHistoriqueClient } from '../../hooks/useHistoriqueClient.js'
+import Fraicheur from '../../components/patron/Fraicheur.jsx'
 import { champsAgent } from '../../utils/agentFields.js'
 import { texteFiche, lienWhatsApp } from '../../utils/ficheWhatsApp.js'
 import LigneHistorique from '../../components/clients/LigneHistorique.jsx'
@@ -53,11 +55,14 @@ function PatronHistoriqueClient() {
     return firestoreService.subscribeToClient(clientId, onFiche)
   }, [clientId])
 
-  const ficheRecue = reponse.id === clientId
-  const ficheErreur = ficheRecue ? reponse.erreur : null
-  const client = ficheRecue ? reponse.client : null
+  // La liste d'où vient le patron tient déjà la fiche : elle s'affiche en
+  // attendant la réponse, qui a le dernier mot (corrigée, supprimée, refusée).
+  const enMemoire = reponse.id === clientId ? null : ficheEnMemoire(clientId)
+  const ficheRecue = reponse.id === clientId || enMemoire !== null
+  const ficheErreur = reponse.id === clientId ? reponse.erreur : null
+  const client = reponse.id === clientId ? reponse.client : enMemoire
 
-  const { lignes, totaux, statistiques, etat, erreur, encore, chargerPlus, reessayer } = useHistoriqueClient(clientId)
+  const { lignes, totaux, statistiques, etat, erreur, encore, gardee, chargerPlus, reessayer } = useHistoriqueClient(clientId, { garder: true })
 
   const agent = client ? champsAgent(client) : null
 
@@ -147,6 +152,11 @@ function PatronHistoriqueClient() {
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+            {gardee && (
+              <div className="mb-2">
+                <Fraicheur enDirect={false} misAJour={gardee.luA} echec={gardee.echec} onReessayer={reessayer} />
+              </div>
+            )}
             {/* ⚠ RONDE DE CORRECTION 1 (I-1) — PAS DE VERDICT AVANT D'AVOIR
                 DEMANDÉ, MÊME MOTIF QUE `HistoriqueClientPanel.jsx:144-150`. Le
                 hook démarre à `inactif` puis `chargement`, avec `lignes ===

@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search } from 'lucide-react'
-import { firestoreService } from '../../services/firestore.js'
+import { abonnerAnnuaire, lireAnnuaire } from '../../services/annuairePatron.js'
 import { TABLE_HEADERS } from '../../constants'
 import { chercherClients } from '../../utils/rechercheClients.js'
 import TableRow from '../../components/TableRow.jsx'
@@ -46,9 +46,8 @@ const DEBOUNCE_MS = 150
  */
 function PatronClients() {
   const navigate = useNavigate()
-  const [clients, setClients] = useState([])
-  const [pret, setPret] = useState(false)
-  const [erreur, setErreur] = useState(null)
+  // L'annuaire vit hors de l'écran : revenir ici le retrouve, sans attente.
+  const { clients, pret, erreur } = useSyncExternalStore(abonnerAnnuaire, lireAnnuaire)
   const [terme, setTerme] = useState('')
   const [termeDebounce, setTermeDebounce] = useState('')
   const [ligneARetirer, setLigneARetirer] = useState(null)
@@ -58,25 +57,6 @@ function PatronClients() {
   // Le badge « Vérifié » de chaque fiche (spec 2026-12-23), sur les fiches en mémoire.
   const verificationDe = useMemo(() => creerVerificationDe(clients, jourUTC(Date.now())), [clients])
   const ficheDetails = ficheDetailsId ? clients.find((c) => c.id === ficheDetailsId) ?? null : null
-
-  useEffect(() => {
-    const onClients = (data) => {
-      setClients(data)
-      setPret(true)
-      setErreur(null)
-    }
-    // Comme ClientsContext.jsx : `subscribeToAllClients` passe par
-    // `normalizeSubscriptionObserver`, qui cherche `callback.onError`. Sans ce
-    // crochet, un `permission-denied` ou une coupure de listener finit dans
-    // `console.error` et rien n'atteint l'écran — qui reste bloqué sur
-    // « Chargement… » pour toujours : le pire mode de défaillance possible
-    // pour un écran qui ne sert qu'à trouver une fiche.
-    onClients.onError = (err) => {
-      setErreur(err?.message || 'Erreur de chargement.')
-      setPret(true)
-    }
-    return firestoreService.subscribeToAllClients(onClients)
-  }, [])
 
   useEffect(() => {
     const minuteur = setTimeout(() => setTermeDebounce(terme), DEBOUNCE_MS)

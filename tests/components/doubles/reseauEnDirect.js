@@ -41,6 +41,7 @@ function boite({ aLOuverture = () => {}, aLaFermeture = () => {}, relancer = () 
       lireReseau: () => b.etat,
       nonTermineesDe: (storeId) => (b.lignes ? (b.lignes[storeId] ??= []) : null),
       toutesNonTerminees: () => (b.lignes ? Object.values(b.lignes).flat() : null),
+      nonTermineesAJour: async () => null,
       relancerReseau: () => relancer(),
     },
   }

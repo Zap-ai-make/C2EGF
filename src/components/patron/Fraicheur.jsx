@@ -16,9 +16,10 @@ import { momentDesChiffres } from '../../utils/momentDesChiffres.js'
  * @param {number|null} p.misAJour  l'instant des chiffres, `null` tant qu'il n'y en a pas
  * @param {boolean} [p.sansServeur]
  * @param {boolean} [p.echec]
+ * @param {boolean} [p.enCours]  `false` : ces chiffres ne se mettent pas à jour en ce moment
  * @param {() => void} [p.onReessayer]
  */
-function Fraicheur({ enDirect, misAJour, sansServeur = false, echec = false, onReessayer }) {
+function Fraicheur({ enDirect, misAJour, sansServeur = false, echec = false, enCours = true, onReessayer }) {
   const enLigne = useEnLigne()
   const maintenant = useMaintenant()
 
@@ -52,7 +53,7 @@ function Fraicheur({ enDirect, misAJour, sansServeur = false, echec = false, onR
   const coupe = !enLigne || sansServeur
   return (
     <p data-testid="fraicheur" className={`text-sm font-semibold ${coupe ? 'text-warn' : 'text-ink-muted'}`}>
-      {coupe ? `Hors connexion : chiffres ${moment}` : `Chiffres ${moment} · mise à jour…`}
+      {coupe ? `Hors connexion : chiffres ${moment}` : `Chiffres ${moment}${enCours ? ' · mise à jour…' : ''}`}
     </p>
   )
 }

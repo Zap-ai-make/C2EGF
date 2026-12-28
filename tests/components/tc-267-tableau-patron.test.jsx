@@ -38,6 +38,8 @@ vi.mock('../../src/services/firestore.js', () => ({
 }))
 
 const { default: PatronClients } = await import('../../src/pages/admin/PatronClients.jsx')
+const { oublierPatron } = await import('../../src/services/reservePatron.js')
+const { GARDE_MS } = await import('../../src/services/annuairePatron.js')
 
 const fiche = (over = {}) => ({
   id: 'c1', nom: 'OUEDRAOGO', prenom: 'Salif', registeredStoreName: 'FADA',
@@ -53,7 +55,8 @@ const ecran = () => render(<MemoryRouter><PatronClients /></MemoryRouter>)
 const pousser = (fiches) => act(() => { recoit(fiches) })
 
 beforeEach(() => { navigate.mockClear(); recoit = null })
-afterEach(cleanup)
+// L'annuaire se garde d'un écran à l'autre (TC-587) : chaque cas repart sans lui.
+afterEach(() => { cleanup(); oublierPatron() })
 
 describe('TC-267 — ce que le tableau montre', () => {
   // Neuf colonnes de données plus Actions (spec 2026-12-04) : le patron a
@@ -133,10 +136,15 @@ describe('TC-267 — l’historique est une page', () => {
 })
 
 describe('TC-267 — le cycle de l’abonnement', () => {
-  it('[TC-267-09] il se coupe au démontage', () => {
+  it('[TC-267-09] il se coupe après le démontage, passé le temps de garde', () => {
+    vi.useFakeTimers()
+    desabonner.mockClear()
     const { unmount } = ecran()
     unmount()
-    expect(desabonner).toHaveBeenCalled()
+    expect(desabonner).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(GARDE_MS)
+    expect(desabonner).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
   })
 })
 
