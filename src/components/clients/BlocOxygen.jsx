@@ -1,6 +1,8 @@
 import BadgeVerification from './BadgeVerification.jsx'
 import { phraseRaison } from '../../utils/phrasesVerification.js'
-import { cleNumeroIdentite, jourUTC, nomConcorde, positionValable } from '../../utils/verificationCompte.js'
+import {
+  cleNumeroIdentite, comparerCommercial, jourUTC, nomConcorde, personneAPrevenirRemplie, positionValable, prevenirConcorde,
+} from '../../utils/verificationCompte.js'
 import { simsDe } from '../../utils/simsFiche.js'
 
 /** `AAAA-MM-JJ` → `JJ/MM/AAAA` ; `''` pour autre chose. */
@@ -8,6 +10,9 @@ export const dateFr = (iso) => (typeof iso === 'string' && /^\d{4}-\d{2}-\d{2}$/
 
 /** Un instant (ms) → `JJ/MM/AAAA`, le jour en UTC — l'heure du Burkina. */
 export const dateFrDe = (ms) => (Number.isFinite(ms) && ms > 0 ? dateFr(jourUTC(ms)) : '')
+
+/** « ZONGO ADAMA · 70556677 », ou ce qu'il y en a. */
+const personneEnLigne = (personne) => [personne?.nom, personne?.numero].map((v) => String(v ?? '').trim()).filter(Boolean).join(' · ')
 
 /** La provenance d'une valeur : Oxygen l'a envoyée, la boutique ne l'a pas saisie. */
 const Pastille = () => (
@@ -41,15 +46,18 @@ function BlocOxygen({ fiche, verification }) {
   const lecture = fiche?.oxygen?.lecture
   const declare = fiche?.oxygen?.declare ?? {}
   const positions = fiche?.oxygen?.positions ?? {}
-  const simSansPosition = simsDe(fiche).find((sim) => !positionValable(positions[sim.id], sim))
+  const sims = simsDe(fiche)
+  const simSansPosition = sims.find((sim) => !positionValable(positions[sim.id], sim))
   const phrase = verification?.statut === 'nonVerifie'
     ? phraseRaison(verification.raison, {
       autreFiche: verification.autreFiche,
+      prevenirSurFiche: personneAPrevenirRemplie(fiche?.personneAPrevenir),
       codeSim: simSansPosition ? (simSansPosition.codeAgent || simSansPosition.numeroAgent) : '',
     })
     : ''
 
   const numeroFiche = String(fiche?.numeroIdentite ?? '').trim()
+  const commerciaux = [...new Set(sims.map((sim) => sim.agentCommercial).filter(Boolean))].join(', ')
   const nomFiche = `${fiche?.nom ?? ''} ${fiche?.prenom ?? ''}`.trim()
 
   return (
@@ -76,6 +84,20 @@ function BlocOxygen({ fiche, verification }) {
           {declare.quartier && <Valeur libelle="Quartier" valeur={declare.quartier} />}
           {declare.numeroPersonnel && <Valeur libelle="Numéro personnel" valeur={declare.numeroPersonnel} />}
           {declare.whatsapp && <Valeur libelle="WhatsApp" valeur={declare.whatsapp} />}
+          {declare.prevenir && (
+            <Valeur
+              libelle="Personne à prévenir"
+              valeur={personneEnLigne(declare.prevenir)}
+              fiche={prevenirConcorde(declare.prevenir, fiche?.personneAPrevenir) ? null : personneEnLigne(fiche?.personneAPrevenir)}
+            />
+          )}
+          {declare.commercial && (
+            <Valeur
+              libelle="Commercial"
+              valeur={declare.commercial}
+              fiche={comparerCommercial(declare.commercial, sims) === 'concorde' ? null : commerciaux}
+            />
+          )}
         </div>
       )}
     </section>

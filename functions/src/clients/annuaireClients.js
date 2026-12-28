@@ -51,6 +51,9 @@ export const CHAMPS_ANNUAIRE = Object.freeze([
   // verrait que la principale, et sans `identifiantsAgent` son contrôle de
   // doublon raterait les autres.
   'sims', 'identifiantsAgent',
+  // La personne à prévenir (v11 §14.3) : le badge s'y compare, et « Modifier »
+  // la pré-remplit d'ici.
+  'personneAPrevenir',
   // Vérifier mon compte (spec 2026-12-23) : la liste, la saisie et la fiche
   // calculent le badge sur l'annuaire, sans lecture de plus.
   'oxygen',

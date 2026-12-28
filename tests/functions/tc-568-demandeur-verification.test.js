@@ -46,7 +46,9 @@ const FICHE = {
   nom: 'OUEDRAOGO', prenom: 'Issa', numeroIdentite: 'B12345678', codeAgent: '1234567', numeroAgent: '', orange: '1234567',
   sims: [{ id: 'principale', codeAgent: '1234567', numeroAgent: '' }, { id: 's2', codeAgent: '', numeroAgent: '76445566' }],
   identifiantsAgent: ['1234567', '76445566'],
+  personneAPrevenir: { nom: 'ZONGO ADAMA', numero: '70556677' },
   oxygen: {
+    declare: { prevenir: { nom: 'ZONGO ADAMA', numero: '70556677' } },
     lecture: { nom: 'OUEDRAOGO', prenoms: 'ISSA', numero: 'B12345678', expiration: '2030-01-01', controlesJustes: true, lignePleine: false, luLe: 1, recuLe: 1 },
     positions: { principale: POS_PRINCIPALE, s2: POS_S2 },
   },

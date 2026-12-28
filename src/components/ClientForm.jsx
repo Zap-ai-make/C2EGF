@@ -7,6 +7,7 @@ import {
   messageNumeroPersonnelPris, porteurNumeroIdentite, porteurNumeroPersonnel,
 } from '../utils/agentFields.js'
 import { porteurDe, simsDe } from '../utils/simsFiche.js'
+import { lirePersonneAPrevenir } from '../utils/personneAPrevenir.js'
 import { ClientsContext } from '../context/ClientsContext.jsx'
 import { AuthContext } from '../context/AuthContext'
 import Toast from './Toast'
@@ -38,6 +39,8 @@ const EMPTY_CLIENT_FORM = {
   // Jusqu'à trois numéros personnels (spec 2026-12-04) : le premier, et deux
   // autres. Une case vide ne part pas.
   autresNumerosPersonnels: ['', ''],
+  // Recopiée du dos de la CNIB (contrat Oxygen v11 §14.3). Vide, elle ne part pas.
+  personneAPrevenir: { nom: '', numero: '' },
   // Deux champs distincts depuis la séparation. `orange` n'est plus saisi : il
   // reste lu sur les fiches d'avant, et jamais réécrit.
   codeAgent: '',
@@ -116,6 +119,7 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
         numeroIdentite: initialData.numeroIdentite || '',
         numeroPersonnel: initialData.numeroPersonnel || '',
         autresNumerosPersonnels: [0, 1].map((i) => initialData.autresNumerosPersonnels?.[i] || ''),
+        personneAPrevenir: { nom: initialData.personneAPrevenir?.nom || '', numero: initialData.personneAPrevenir?.numero || '' },
         // Une fiche d'avant la séparation arrive avec son seul `orange` : on la
         // PRÉ-RÉPARTIT ici, pour que la modifier suffise à la ranger pour de bon.
         ...champsAgent(initialData),
@@ -152,6 +156,10 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
       ...prev,
       autresNumerosPersonnels: prev.autresNumerosPersonnels.map((n, i) => (i === index ? value : n)),
     }))
+  }
+
+  const changerPersonneAPrevenir = (cle, value) => {
+    setFormData(prev => ({ ...prev, personneAPrevenir: { ...prev.personneAPrevenir, [cle]: value } }))
   }
 
   /**
@@ -344,11 +352,23 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
       return null
     }
 
+    const prevenir = lirePersonneAPrevenir(formData.personneAPrevenir)
+    if (prevenir.erreur) {
+      showToast(prevenir.erreur, 'error')
+      return null
+    }
+
     // Les autres numéros : seulement ceux qui sont remplis, et la clé absente
     // s'il n'y en a aucun — une fiche sans eux reste exactement celle d'avant.
-    const { autresNumerosPersonnels, ...donnees } = formData
+    // La personne à prévenir de même ; vidée sur une fiche qui en avait une,
+    // `null` la retire.
+    const { autresNumerosPersonnels, personneAPrevenir: _saisie, ...donnees } = formData
     const autres = autresNumerosPersonnels.map((n) => n.trim()).filter(Boolean)
-    return autres.length > 0 ? { ...donnees, autresNumerosPersonnels: autres } : donnees
+    return {
+      ...donnees,
+      ...(autres.length > 0 ? { autresNumerosPersonnels: autres } : {}),
+      ...(prevenir.personne || initialData?.personneAPrevenir ? { personneAPrevenir: prevenir.personne } : {}),
+    }
   }
 
   const handleSubmit = async (e) => {
@@ -581,6 +601,39 @@ function ClientForm({ onSubmit, initialData = null, title = 'Ajouter un client',
             />
           </div>
         ))}
+
+        {/* Pas dans la création depuis une transaction, qui doit rester courte
+            (décision du 2026-12-28) : la fiche se complète ensuite. */}
+        {!pourUneTransaction && (
+          <>
+            <div>
+              <label htmlFor="client-prevenir-nom" className="block text-sm font-medium text-gray-700 mb-1">
+                Personne à prévenir
+              </label>
+              <input
+                id="client-prevenir-nom"
+                type="text"
+                value={formData.personneAPrevenir.nom}
+                onChange={(e) => changerPersonneAPrevenir('nom', e.target.value)}
+                placeholder="au dos de la CNIB"
+                className={inputClasses}
+              />
+            </div>
+            <div>
+              <label htmlFor="client-prevenir-numero" className="block text-sm font-medium text-gray-700 mb-1">
+                Numéro de la personne à prévenir
+              </label>
+              <input
+                id="client-prevenir-numero"
+                type="tel"
+                value={formData.personneAPrevenir.numero}
+                onChange={(e) => changerPersonneAPrevenir('numero', e.target.value)}
+                placeholder="8 chiffres"
+                className={inputClasses}
+              />
+            </div>
+          </>
+        )}
 
         {/* Les nom, prénom, localité et commercial peuvent se répéter, pas les
             numéros personnels ni d'identité (retours de l'essai du 2026-12-09) :

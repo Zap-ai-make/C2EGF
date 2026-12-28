@@ -24,7 +24,8 @@ const LECTURE = { nom: 'TRAORE', prenoms: 'AWA', numero: 'B12345678', expiration
 const POS = { position: { lat: 12.37, lng: -1.52, accordLe: 1 }, envoyeLe: 1, recuLe: 1, sim: { codeAgent: '1234567', numeroAgent: '' } }
 const AWA = {
   id: 'f1', nom: 'TRAORE', prenom: 'Awa', numeroIdentite: 'B12345678', codeAgent: '1234567', numeroAgent: '',
-  oxygen: { lecture: LECTURE, positions: { principale: POS } },
+  personneAPrevenir: { nom: 'ZONGO ADAMA', numero: '70556677' },
+  oxygen: { lecture: LECTURE, declare: { prevenir: { nom: 'ZONGO ADAMA', numero: '70556677' } }, positions: { principale: POS } },
 }
 
 describe('TC-572 — le badge', () => {

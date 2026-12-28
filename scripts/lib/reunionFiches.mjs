@@ -644,6 +644,13 @@ export function reunirGroupe(fiches, gardeeId, { nouvelId, exclues = new Set() }
     if (autre) gardee = { ...gardee, [champ]: texte(autre[champ]) }
   }
 
+  // La personne à prévenir (contrat Oxygen v11) : le nom et le numéro vont
+  // ensemble, jamais l'un d'une fiche et l'autre d'une autre.
+  if (!gardee.personneAPrevenir) {
+    const autre = ordre.slice(1).find((f) => f.personneAPrevenir)
+    if (autre) gardee = { ...gardee, personneAPrevenir: autre.personneAPrevenir }
+  }
+
   const { gardes, enTrop } = numerosReunis(ordre, { exclues })
   if (gardes.length > 0) {
     gardee = { ...gardee, numeroPersonnel: gardes[0] }

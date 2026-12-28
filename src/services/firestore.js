@@ -25,6 +25,7 @@ import { FIRESTORE_CONFIG } from '../constants/firestoreConstants'
 import { CLIENT_ID, getFirestoreCollectionPath } from '../config/clientIsolation'
 import { parseFcfaAmount } from '../utils/fcfaAmount.js'
 import { champsAgent, messageDoublonAgent } from '../utils/agentFields.js'
+import { lirePersonneAPrevenir } from '../utils/personneAPrevenir.js'
 import { runStoreTransactionCommand } from './storeTransactionCommandService.js'
 import {
   validateFcfaAmount as _validateFcfaAmountFn,
@@ -272,6 +273,16 @@ export class FirestoreService {
       if (!Array.isArray(autres) || autres.length > 2
         || autres.some((numero) => typeof numero !== 'string' || !rules.PHONE_REGEX.test(numero))) {
         errors.push('Les autres numéros personnels : deux au plus, de 8 à 120 caractères (chiffres, +, -, espaces, /, ())')
+      }
+    }
+
+    // --- personneAPrevenir (optionnelle, ou null) ---
+    // Aligné sur validPersonneAPrevenir() de firestore.rules (contrat Oxygen v11).
+    const { personneAPrevenir } = data
+    if (personneAPrevenir !== undefined && personneAPrevenir !== null) {
+      const { personne } = lirePersonneAPrevenir(personneAPrevenir)
+      if (!personne || personne.nom !== personneAPrevenir.nom || personne.numero !== personneAPrevenir.numero) {
+        errors.push('La personne à prévenir : un nom et un numéro de 8 chiffres')
       }
     }
 

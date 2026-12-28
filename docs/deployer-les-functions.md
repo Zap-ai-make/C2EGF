@@ -1240,6 +1240,54 @@ dit « Saisie à la main le … », et le badge suit la fiche (nom, numéro, pos
 
 ---
 
+## 32. La personne à prévenir et le commercial (contrat v11 §14) : règles, quatre functions, puis le front
+
+Décisions du 27 et du 28 décembre. La fiche reçoit une **personne à prévenir**
+(un nom, un numéro de 8 chiffres), recopiée du dos de la CNIB. Oxygen envoie la
+sienne et, s'il est connu, le commercial qui a remis la SIM. Trois raisons
+s'ajoutent au statut : `prevenirAbsent`, `prevenirDifferent`,
+`commercialDifferent`. La liste et la fiche disent « Vérifié · saisie » quand la
+CNIB a été tapée ; pas le formulaire de transaction.
+
+⚠ **Une fiche sans personne à prévenir ne vérifie plus** (décision de
+l'utilisateur) : chaque patron passe une fois à la boutique pour la faire ajouter.
+
+⚠ **Oxygen passe en premier.** Son relais doit déjà connaître les trois raisons
+en production (contrat §14.6, étape 1) : une raison inconnue lui rendrait le
+statut illisible. Attendre sa confirmation avant l'étape 2.
+
+**Ce déploiement contient aussi le §31** (la saisie à la main) : s'il n'est pas
+encore fait, il n'y a rien à faire de plus.
+
+**Dans cet ordre :**
+
+1. **Les règles** : la forme exacte de la personne à prévenir.
+   ```powershell
+   npx firebase deploy --only firestore:rules --project production
+   ```
+2. **Les quatre functions** :
+   ```powershell
+   $env:FUNCTIONS_DISCOVERY_TIMEOUT = "120"
+   npx firebase deploy --only "functions:majAnnuaireClients,functions:reconstruireAnnuaireClients,functions:pointEntreeOxygen,functions:storeTransactionCommand" --project production
+   ```
+   - `majAnnuaireClients` : l'annuaire porte la personne à prévenir. **Avant le
+     front** : sinon la caisse l'enregistre et ne la voit pas ;
+   - `reconstruireAnnuaireClients` : la réparation de l'annuaire, qui
+     l'effacerait dans une version ancienne ;
+   - `pointEntreeOxygen` : les deux champs reçus, le statut ;
+   - `storeTransactionCommand` : une opération ne garde jamais la personne à
+     prévenir, même envoyée par un poste resté sur l'ancien écran.
+3. **Le front** : push de `feat/espace-patron`, Preview, Production, puis
+   recharger les postes.
+4. **Prévenir Oxygen** : « v10 et v11 en service ». Il active alors l'envoi, puis
+   allume « Vérifier mon compte » en dernier.
+
+**Essai** : dans « Modifier la fiche », remplir la personne à prévenir et
+enregistrer : elle se lit dans Détails, sous « La personne ». La vider des deux
+côtés la retire.
+
+---
+
 ## Ce qu'il n'y a PAS à déployer
 
 - `firestore.rules` et `firestore.indexes.json` ne changent que si on les a

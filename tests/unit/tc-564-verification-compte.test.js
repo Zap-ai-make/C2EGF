@@ -26,12 +26,21 @@ const fiche = (o = {}, lecture = {}) => ({
   ...o,
 })
 
+// La personne à prévenir concorde partout ici (v11 §14.4) : elle a ses propres
+// cas dans TC-576, et ne doit pas masquer la raison que chaque test regarde.
+const PREVENIR = { nom: 'ZONGO ADAMA', numero: '70556677' }
+const avecPrevenir = (f) => ({
+  ...f,
+  personneAPrevenir: PREVENIR,
+  ...(f.oxygen ? { oxygen: { ...f.oxygen, declare: { prevenir: PREVENIR } } } : {}),
+})
+
 const NON = (raison) => ({ statut: 'nonVerifie', raison, base: 'pieceEtFiche' })
 const OUI = { statut: 'verifie', base: 'pieceEtFiche' }
 
 describe.each([['écran', ecran], ['serveur', serveur]])('TC-564 — le statut (%s)', (_, m) => {
   const calc = (f, { lu = ['f1'], pf = null, jour = '2026-12-23' } = {}) =>
-    m.statutVerification({ fiche: f, porteursLu: lu, porteursFiche: pf, aujourdhui: jour })
+    m.statutVerification({ fiche: avecPrevenir(f), porteursLu: lu, porteursFiche: pf, aujourdhui: jour })
 
   it('[TC-564-01] tout concorde : vérifié, sans raison', () => {
     const statut = calc(fiche())
@@ -129,7 +138,8 @@ describe.each([['écran', ecran], ['serveur', serveur]])('TC-564 — le statut (
   it('[TC-564-15] les raisons, dans l’ordre du contrat', () => {
     expect(m.RAISONS_VERIFICATION).toEqual([
       'aucuneLecture', 'controleFaux', 'pieceExpiree', 'numeroSurAutreFiche',
-      'aucunNumeroSurFiche', 'numeroDifferent', 'nomDifferent', 'positionManquante',
+      'aucunNumeroSurFiche', 'numeroDifferent', 'nomDifferent',
+      'prevenirAbsent', 'prevenirDifferent', 'commercialDifferent', 'positionManquante',
     ])
     expect(Object.isFrozen(m.RAISONS_VERIFICATION)).toBe(true)
     expect(m.SEUIL_REMPLISSAGE_IDENTITE).toBe(3)

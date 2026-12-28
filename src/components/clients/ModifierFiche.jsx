@@ -7,6 +7,8 @@ import {
   cleNumeroIdentite, clesNumerosPersonnels, messageNumeroIdentitePris, messageNumeroPersonnelPris, porteurNumeroIdentite, porteurNumeroPersonnel,
 } from '../../utils/agentFields.js'
 
+import { lirePersonneAPrevenir } from '../../utils/personneAPrevenir.js'
+
 /**
  * Modifier ouvre la fiche entière : la personne, puis ses SIM (spec 2026-12-04,
  * maquette validée).
@@ -47,8 +49,12 @@ const personneDe = (fiche) => {
     prenom: fiche.prenom ?? '',
     numeroIdentite: fiche.numeroIdentite ?? '',
     numeros: [fiche.numeroPersonnel ?? '', autres[0] ?? '', autres[1] ?? ''],
+    prevenir: { nom: fiche.personneAPrevenir?.nom ?? '', numero: fiche.personneAPrevenir?.numero ?? '' },
   }
 }
+
+/** La personne à prévenir a-t-elle été touchée depuis l'ouverture ? */
+const prevenirChange = (personne, depart) => ['nom', 'numero'].some((c) => personne.prevenir[c].trim() !== depart.prevenir[c].trim())
 
 /** Les champs de la personne qui ont changé depuis l'ouverture, et eux seuls. */
 function personneChangee(personne, depart) {
@@ -63,6 +69,8 @@ function personneChangee(personne, depart) {
     changes.numeroPersonnel = premier
     changes.autresNumerosPersonnels = autres.filter(Boolean)
   }
+  // Le nom et le numéro vont ensemble ; vidés tous les deux, `null` la retire.
+  if (prevenirChange(personne, depart)) changes.personneAPrevenir = lirePersonneAPrevenir(personne.prevenir).personne
   return changes
 }
 
@@ -189,6 +197,7 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
 
   const changerPersonne = (cle, valeur) => setPersonne((p) => ({ ...p, [cle]: valeur }))
   const changerNumero = (index, valeur) => setPersonne((p) => ({ ...p, numeros: p.numeros.map((n, i) => (i === index ? valeur : n)) }))
+  const changerPrevenir = (cle, valeur) => setPersonne((p) => ({ ...p, prevenir: { ...p.prevenir, [cle]: valeur } }))
   const changerSim = (id, cle, valeur) => setSims((liste) => liste.map((s) => (s.id === id ? { ...s, [cle]: valeur } : s)))
   const changerNouvelle = (cle, champSim, valeur) => setNouvelles((liste) => liste.map((s) => (s.cle === cle ? { ...s, [champSim]: valeur } : s)))
 
@@ -198,6 +207,12 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
     // Les règles de `validClient`, comme dans le formulaire de création.
     if (personne.nom.length < 2 || personne.nom.length > 50 || personne.prenom.length < 2 || personne.prenom.length > 50) {
       setErreur('Le nom et le prénom doivent comporter de 2 à 50 caractères.')
+      return
+    }
+    // Avant les SIM : une personne à prévenir mal remplie n'en laisse partir aucune.
+    const erreurPrevenir = prevenirChange(personne, depart) ? lirePersonneAPrevenir(personne.prevenir).erreur : ''
+    if (erreurPrevenir) {
+      setErreur(erreurPrevenir)
       return
     }
 
@@ -357,6 +372,16 @@ function ModifierFiche({ fiche, focus = null, onFermer }) {
                 )}
               </div>
             ))}
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="fiche-prevenir-nom" className="mb-1 block text-sm font-medium text-gray-700">Personne à prévenir</label>
+              <input id="fiche-prevenir-nom" type="text" value={personne.prevenir.nom} onChange={(e) => changerPrevenir('nom', e.target.value)} placeholder="au dos de la CNIB" className={champ} />
+            </div>
+            <div>
+              <label htmlFor="fiche-prevenir-numero" className="mb-1 block text-sm font-medium text-gray-700">Numéro de la personne à prévenir</label>
+              <input id="fiche-prevenir-numero" type="tel" value={personne.prevenir.numero} onChange={(e) => changerPrevenir('numero', e.target.value)} placeholder="8 chiffres" className={champ} />
+            </div>
           </div>
         </fieldset>
 

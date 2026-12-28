@@ -113,6 +113,28 @@ describe('TC-426 — la liste des SIM est au serveur', () => {
     await assertFails(setDoc(fiche('uid-a', 'n5'), nouvelle({ autresNumerosPersonnels: [12345678] })))
   })
 
+  it('[TC-578-01] personneAPrevenir : la forme exacte, à la création comme à la modification, depuis toute boutique (v11 §14.3)', async () => {
+    const ZONGO = { nom: 'ZONGO ADAMA', numero: '70556677' }
+    await assertSucceeds(setDoc(fiche('uid-a', 'p1'), nouvelle({ personneAPrevenir: ZONGO })))
+    // Une autre boutique la corrige, y compris sur une fiche à plusieurs SIM ; null la retire.
+    await assertSucceeds(updateDoc(fiche('uid-b', 'f-simple'), { personneAPrevenir: ZONGO }))
+    await assertSucceeds(updateDoc(fiche('uid-b', 'f-multi'), { personneAPrevenir: ZONGO }))
+    await assertSucceeds(updateDoc(fiche('uid-b', 'f-simple'), { personneAPrevenir: null }))
+  })
+
+  it('[TC-578-02] personneAPrevenir : toute autre forme est refusée', async () => {
+    const mauvaises = [
+      'ZONGO', ['ZONGO'], {}, { nom: 'ZONGO ADAMA' }, { numero: '70556677' },
+      { nom: 'ZONGO ADAMA', numero: '70556677', adresse: 'x' }, { nom: 'Z', numero: '70556677' },
+      { nom: 'Z'.repeat(81), numero: '70556677' }, { nom: 12, numero: '70556677' },
+      { nom: 'ZONGO ADAMA', numero: '7055667' }, { nom: 'ZONGO ADAMA', numero: '70 55 66 77' }, { nom: 'ZONGO ADAMA', numero: 70556677 },
+    ]
+    for (const [i, personneAPrevenir] of mauvaises.entries()) {
+      await assertFails(setDoc(fiche('uid-a', `m${i}`), nouvelle({ personneAPrevenir })))
+      await assertFails(updateDoc(fiche('uid-b', 'f-simple'), { personneAPrevenir }))
+    }
+  })
+
   it('[TC-426-07] une fiche à plusieurs SIM ne se supprime pas directement, même par sa boutique', async () => {
     await assertFails(deleteDoc(fiche('uid-a', 'f-multi')))
     await assertSucceeds(deleteDoc(fiche('uid-a', 'f-simple')))

@@ -62,9 +62,13 @@ describe('TC-575 — la forme d’une lecture et sa source (§13.2)', () => {
 })
 
 const POS = { position: { lat: 12.37, lng: -1.52, accordLe: 1 }, envoyeLe: 1, recuLe: 1, sim: { codeAgent: '1234567', numeroAgent: '' } }
+// La personne à prévenir concorde partout ici (v11 §14.4) : elle a ses propres
+// cas dans TC-576, et ne doit pas masquer la raison que chaque test regarde.
+const PREVENIR = { nom: 'ZONGO ADAMA', numero: '70556677' }
 const fiche = (lecture = {}, o = {}) => ({
   id: 'f1', nom: 'TRAORE', prenom: 'AWA', numeroIdentite: 'b 1234-5678', codeAgent: '1234567', numeroAgent: '',
-  oxygen: { lecture: { ...SAISIE, recuLe: 1, ...lecture }, positions: { principale: POS } },
+  personneAPrevenir: PREVENIR,
+  oxygen: { lecture: { ...SAISIE, recuLe: 1, ...lecture }, declare: { prevenir: PREVENIR }, positions: { principale: POS } },
   ...o,
 })
 const NON = (raison) => ({ statut: 'nonVerifie', raison, base: 'pieceEtFiche' })

@@ -153,7 +153,12 @@ const LECTURE = {
   controlesJustes: true, lignePleine: false, luLe: 1, recuLe: 1,
 }
 const POS = { position: { lat: 12.37, lng: -1.52, accordLe: 1 }, envoyeLe: 1, recuLe: 1, sim: { codeAgent: '1234567', numeroAgent: '' } }
-const AVEC_LECTURE = { ...FICHE, oxygen: { lecture: LECTURE, positions: { principale: POS } } }
+// La personne à prévenir concorde partout ici (v11 §14.4) : elle a ses propres
+// cas dans TC-576, et ne doit pas masquer la raison que chaque test regarde.
+const PREVENIR = { nom: 'ZONGO ADAMA', numero: '70556677' }
+const AVEC_LECTURE = {
+  ...FICHE, personneAPrevenir: PREVENIR, oxygen: { lecture: LECTURE, declare: { prevenir: PREVENIR }, positions: { principale: POS } },
+}
 const MAINTENANT = Date.UTC(2026, 11, 23, 10)
 
 describe('TC-570 — le statut côté serveur', () => {

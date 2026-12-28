@@ -20,6 +20,13 @@ const PHRASES = Object.freeze({
   aucunNumeroSurFiche: () => 'La fiche n\'a pas de numéro d\'identité : saisissez celui de la carte.',
   numeroDifferent: () => 'Le numéro de la carte ne correspond pas à la fiche.',
   nomDifferent: () => 'Le nom de la carte ne correspond pas à la fiche.',
+  // Manquante sur la fiche, la caissière l'ajoute ; manquante dans la lecture
+  // (déposée avant la v11), seul un nouveau scan l'apporte.
+  prevenirAbsent: ({ prevenirSurFiche }) => (prevenirSurFiche
+    ? 'La personne à prévenir n\'a pas été lue : il doit scanner la carte à nouveau.'
+    : 'La fiche n\'a pas de personne à prévenir : recopiez celle de la carte.'),
+  prevenirDifferent: () => 'La personne à prévenir ne correspond pas à la fiche.',
+  commercialDifferent: () => 'Le commercial donné par l\'agent n\'est sur aucune de ses SIM.',
   positionManquante: ({ codeSim }) => (codeSim
     ? `La SIM ${codeSim} n'a pas encore la position de son point de vente.`
     : 'Une SIM n\'a pas encore la position de son point de vente.'),

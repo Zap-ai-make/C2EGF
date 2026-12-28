@@ -2,7 +2,8 @@
  * verificationCompte.js — le statut « Vérifié / Non vérifié » d'une fiche.
  *
  * Contrat : C:\dev\oxygen\docs\contrats\liaison-agent.md, version 8, §11.3,
- * et version 10, §13.3 (une saisie à la main échappe à controleFaux).
+ * version 10, §13.3 (une saisie à la main échappe à controleFaux), et version
+ * 11, §14.4 (la personne à prévenir et le commercial).
  * Spec : docs/superpowers/specs/2026-12-23-verifier-mon-compte-design.md §6.2.
  *
  * Le CRM compare la DERNIÈRE lecture de CNIB déposée par Oxygen avec la fiche
@@ -32,7 +33,8 @@ export { cleNumeroIdentite }
 /** Les raisons, dans l'ordre où elles s'évaluent : la première qui échoue est rendue. */
 export const RAISONS_VERIFICATION = Object.freeze([
   'aucuneLecture', 'controleFaux', 'pieceExpiree', 'numeroSurAutreFiche',
-  'aucunNumeroSurFiche', 'numeroDifferent', 'nomDifferent', 'positionManquante',
+  'aucunNumeroSurFiche', 'numeroDifferent', 'nomDifferent',
+  'prevenirAbsent', 'prevenirDifferent', 'commercialDifferent', 'positionManquante',
 ])
 
 /**
@@ -80,6 +82,40 @@ export function nomConcorde({ nom, prenoms, lignePleine } = {}, fiche = {}) {
 }
 
 const chiffres = (valeur) => String(valeur ?? '').replace(/\D/g, '')
+
+/** Tous les mots de `a` sont-ils dans `b` ? Jamais pour une liste vide. */
+const tousDans = (a, b) => a.length > 0 && a.every((mot) => b.includes(mot))
+
+/** Une personne à prévenir utilisable : au moins un mot et un chiffre (v11 §14.4). */
+export const personneAPrevenirRemplie = (personne) => motsDuNom(personne?.nom).length > 0 && chiffres(personne?.numero) !== ''
+
+/**
+ * La personne à prévenir lue par Oxygen est-elle celle de la fiche ? Tous les
+ * mots lus sont sur la fiche, dans n'importe quel ordre — un mot en trop sur la
+ * fiche (« FRERE ») ne compte pas —, et les 8 derniers chiffres sont égaux.
+ *
+ * ⚠ FAIL CLOSED : un nom lu sans aucun mot, ou un numéro de moins de 8
+ *   chiffres, ne concorde avec rien.
+ */
+export function prevenirConcorde(lue, personne) {
+  const numeroLu = chiffres(lue?.numero).slice(-8)
+  return tousDans(motsDuNom(lue?.nom), motsDuNom(personne?.nom))
+    && numeroLu.length === 8 && numeroLu === chiffres(personne?.numero).slice(-8)
+}
+
+/**
+ * Le commercial donné par l'agent, face à ceux des SIM actuelles : tous les
+ * mots de l'un sont dans l'autre, dans un sens ou dans l'autre (la caissière
+ * tape souvent un seul nom). Une SIM qui concorde suffit.
+ *
+ * @returns {'rien'|'concorde'|'differe'}  `rien` : vide d'un côté, rien à comparer
+ */
+export function comparerCommercial(donne, sims = []) {
+  const lus = motsDuNom(donne)
+  const portes = sims.map((sim) => motsDuNom(sim?.agentCommercial)).filter((mots) => mots.length > 0)
+  if (lus.length === 0 || portes.length === 0) return 'rien'
+  return portes.some((mots) => tousDans(lus, mots) || tousDans(mots, lus)) ? 'concorde' : 'differe'
+}
 
 /** Les identifiants d'une SIM, en chiffres : ceux pour lesquels une position est déclarée. */
 export const identifiantsDeSim = (sim) => ({ codeAgent: chiffres(sim?.codeAgent), numeroAgent: chiffres(sim?.numeroAgent) })
@@ -140,9 +176,18 @@ export function statutVerification({ fiche, porteursLu = [], porteursFiche = nul
 
   if (!nomConcorde(lecture, fiche)) return non('nomDifferent')
 
+  // La personne à prévenir et le commercial (v11 §14.4), déposés avec la
+  // lecture. Une lecture d'avant la v11 n'en a pas : elle ne vérifie plus.
+  const { prevenir, commercial } = fiche.oxygen.declare ?? {}
+  if (!prevenir || !personneAPrevenirRemplie(fiche.personneAPrevenir)) return non('prevenirAbsent')
+  if (!prevenirConcorde(prevenir, fiche.personneAPrevenir)) return non('prevenirDifferent')
+
   // Les SIM ACTUELLES seulement : une SIM partie ne compte plus.
+  const sims = simsDe(fiche)
+  if (comparerCommercial(commercial, sims) === 'differe') return non('commercialDifferent')
+
   const positions = fiche.oxygen.positions ?? {}
-  if (simsDe(fiche).some((sim) => !positionValable(positions[sim.id], sim))) return non('positionManquante')
+  if (sims.some((sim) => !positionValable(positions[sim.id], sim))) return non('positionManquante')
 
   return { statut: 'verifie', base: BASE }
 }

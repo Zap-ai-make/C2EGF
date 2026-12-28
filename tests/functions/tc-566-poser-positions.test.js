@@ -38,12 +38,15 @@ const deps = () => ({ db, Timestamp, maintenant: () => maintenantMs, oxygen: OXY
 
 const CAISSIERE_A = { uid: 'u-a', role: 'store_admin', storeId: 'store-a', storeName: 'C2EGF OUAGA', active: true, name: 'C2EGF OUAGA' }
 const BOUTIQUE = { registeredStoreId: 'store-a', registeredStoreName: 'C2EGF OUAGA' }
-const FICHE = { nom: 'OUEDRAOGO', prenom: 'Awa', numeroIdentite: 'B12345678', codeAgent: '1234567', numeroAgent: '70112233', ...BOUTIQUE }
+// La personne à prévenir concorde partout ici (v11 §14.4) : elle a ses propres
+// cas dans TC-576, et ne doit pas masquer la raison que chaque test regarde.
+const PREVENIR = { nom: 'ZONGO ADAMA', numero: '70556677' }
+const FICHE = { nom: 'OUEDRAOGO', prenom: 'Awa', numeroIdentite: 'B12345678', codeAgent: '1234567', numeroAgent: '70112233', personneAPrevenir: PREVENIR, ...BOUTIQUE }
 const SIMS = [
   { id: 'principale', codeAgent: '1234567', numeroAgent: '70112233', localite: 'Tanghin', ...BOUTIQUE, dateAjout: '01/12/2026' },
   { id: 's2', codeAgent: '7654322', numeroAgent: '', localite: 'Gounghin', ...BOUTIQUE, dateAjout: '02/12/2026' },
 ]
-const ANCIENNE = { nom: 'KABORE', prenom: 'Issa', numeroIdentite: 'B87654321', orange: '7654321', ...BOUTIQUE }
+const ANCIENNE = { nom: 'KABORE', prenom: 'Issa', numeroIdentite: 'B87654321', orange: '7654321', personneAPrevenir: PREVENIR, ...BOUTIQUE }
 const LECTURE = {
   nom: 'OUEDRAOGO', prenoms: 'AWA', numero: 'B12345678', expiration: '2030-01-01',
   controlesJustes: true, lignePleine: false, luLe: T0 - 60_000,
@@ -81,7 +84,7 @@ const poser = (liaison, positions, { envoyeLe = T0 - 1000, envoyePar = ENVOYE_PA
   appeler({ action: 'poserPositions', distributeurId: 'c2egf', compteOxygen: 'cpt-1', liaison, envoyePar, envoyeLe, positions })
 
 const deposer = (liaison, lecture = LECTURE) =>
-  appeler({ action: 'deposerLecture', distributeurId: 'c2egf', compteOxygen: 'cpt-1', liaison, lecture })
+  appeler({ action: 'deposerLecture', distributeurId: 'c2egf', compteOxygen: 'cpt-1', liaison, lecture, declare: { prevenir: PREVENIR } })
 
 const journal = async () => (await db.collection(COLLECTION_JOURNAL_VERIFICATION).where('type', '==', 'position').get()).docs.map((d) => d.data())
 const fiche = async (id = 'f-awa') => (await db.doc(`globalClients/${id}`).get()).data()

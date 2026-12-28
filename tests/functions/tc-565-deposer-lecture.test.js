@@ -41,12 +41,14 @@ const CAISSIERE_A = { uid: 'u-a', role: 'store_admin', storeId: 'store-a', store
 const FICHE = {
   nom: 'OUEDRAOGO', prenom: 'Awa', numeroIdentite: 'B 1234-5678', codeAgent: '1234567', numeroAgent: '70112233',
   registeredStoreId: 'store-a', registeredStoreName: 'C2EGF OUAGA',
+  personneAPrevenir: { nom: 'Zongo Adama', numero: '70556677' },
 }
 const LECTURE = {
   nom: 'OUEDRAOGO', prenoms: 'AWA', numero: 'B12345678', naissance: '1990-05-14', expiration: '2030-01-01',
   controlesJustes: true, lignePleine: false, luLe: T0 - 60_000,
 }
-const DECLARE = { quartier: 'Tanghin', numeroPersonnel: '70112233', whatsapp: '+22670112233' }
+const PREVENIR = { nom: 'ZONGO ADAMA', numero: '70556677' }
+const DECLARE = { quartier: 'Tanghin', numeroPersonnel: '70112233', whatsapp: '+22670112233', prevenir: PREVENIR }
 
 beforeEach(async () => {
   maintenantMs = T0
@@ -143,9 +145,9 @@ describe('TC-565 — deposerLecture', () => {
     const positions = { principale: { position: { lat: 12.37, lng: -1.52, accordLe: 1 }, envoyeLe: 1, recuLe: 1, sim: { codeAgent: '1234567', numeroAgent: '70112233' } } }
     await db.doc('globalClients/f-awa').update({ 'oxygen.positions': positions })
     await deposer(liaison)
-    const { corps } = await deposer(liaison, { ...LECTURE, luLe: LECTURE.luLe + 1000 }, { whatsapp: '+22670112233' })
+    const { corps } = await deposer(liaison, { ...LECTURE, luLe: LECTURE.luLe + 1000 }, { whatsapp: '+22670112233', prevenir: PREVENIR })
     const lue = await fiche()
-    expect(lue.oxygen.declare).toEqual({ whatsapp: '+22670112233' })
+    expect(lue.oxygen.declare).toEqual({ whatsapp: '+22670112233', prevenir: PREVENIR })
     expect(lue.oxygen.positions).toEqual(positions)
     // Tout concorde, la position y est : vérifié.
     expect(corps.verification).toEqual({ statut: 'verifie', base: 'pieceEtFiche', calculeLe: T0 })
@@ -189,6 +191,44 @@ describe('TC-575 — une saisie à la main déposée (v10 §13)', () => {
     const { naissance: _n, ...sansNaissance } = SAISIE
     expect((await deposer(liaison, sansNaissance)).statut).toBe(400)
     expect((await deposer(liaison, { ...SAISIE, source: 'photo' })).statut).toBe(400)
+    expect(await journal()).toEqual([])
+    expect((await fiche()).oxygen).toBeUndefined()
+  })
+})
+
+describe('TC-578 — la personne à prévenir et le commercial déposés (v11 §14)', () => {
+  it('[TC-578-10] gardés sur la fiche, jamais au journal ; la raison y est', async () => {
+    const liaison = await relie()
+    const { corps } = await deposer(liaison, LECTURE, { prevenir: { nom: 'KONE ALI', numero: '76001122' }, commercial: 'Ilboudo Paul' })
+    expect(corps.verification).toEqual({ statut: 'nonVerifie', raison: 'prevenirDifferent', base: 'pieceEtFiche', calculeLe: T0 })
+    expect((await fiche()).oxygen.declare).toEqual({ prevenir: { nom: 'KONE ALI', numero: '76001122' }, commercial: 'Ilboudo Paul' })
+    const [entree] = await journal()
+    expect(entree.raison).toBe('prevenirDifferent')
+    expect(JSON.stringify(entree)).not.toMatch(/KONE|76001122|Ilboudo|Zongo/i)
+  })
+
+  it('[TC-578-11] sans personne à prévenir dans l’envoi, ou sur la fiche : prevenirAbsent', async () => {
+    const liaison = await relie()
+    expect((await deposer(liaison, LECTURE, null)).corps.verification.raison).toBe('prevenirAbsent')
+    await db.doc('globalClients/f-awa').update({ personneAPrevenir: FieldValue.delete() })
+    expect((await deposer(liaison, { ...LECTURE, luLe: LECTURE.luLe + 1 })).corps.verification.raison).toBe('prevenirAbsent')
+  })
+
+  it('[TC-578-12] renvoyé avec le même luLe : un rejeu, la correction est ignorée ; avec un luLe nouveau, elle compte', async () => {
+    const liaison = await relie()
+    const KONE = { prevenir: { nom: 'KONE ALI', numero: '76001122' } }
+    await deposer(liaison, LECTURE, KONE)
+    const rejeu = await deposer(liaison)
+    expect(rejeu.statut).toBe(200)
+    expect(rejeu.corps.verification.raison).toBe('prevenirDifferent')
+    expect((await fiche()).oxygen.declare).toEqual(KONE)
+    expect((await deposer(liaison, { ...LECTURE, luLe: LECTURE.luLe + 1 })).corps.verification.raison).toBe('positionManquante')
+  })
+
+  it('[TC-578-13] une forme fausse : 400, rien d’écrit', async () => {
+    const liaison = await relie()
+    expect((await deposer(liaison, LECTURE, { prevenir: { nom: 'ZONGO ADAMA' } })).statut).toBe(400)
+    expect((await deposer(liaison, LECTURE, { prevenir: PREVENIR, commercial: ' Paul' })).statut).toBe(400)
     expect(await journal()).toEqual([])
     expect((await fiche()).oxygen).toBeUndefined()
   })

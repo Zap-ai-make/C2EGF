@@ -63,7 +63,7 @@ function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer
       {/* Le badge en tête de la fiche (décision 10). */}
       {verification && (
         <div className="mb-4">
-          <BadgeVerification verification={verification} />
+          <BadgeVerification verification={verification} avecSaisie />
         </div>
       )}
 
@@ -86,6 +86,14 @@ function DetailsFichePanel({ fiche, onClose, onModifier, onAjouterSim, onRetirer
           <Champ libelle="Numéro d'identité"><span className="tabular-nums">{fiche.numeroIdentite}</span></Champ>
           <Champ libelle="Numéros personnels (3 au plus)">
             {numeros.length > 0 && numeros.map((numero) => <p key={numero} className="tabular-nums">{numero}</p>)}
+          </Champ>
+          <Champ libelle="Personne à prévenir">
+            {fiche.personneAPrevenir && (
+              <>
+                <p>{fiche.personneAPrevenir.nom}</p>
+                <p className="tabular-nums">{fiche.personneAPrevenir.numero}</p>
+              </>
+            )}
           </Champ>
         </div>
       </section>

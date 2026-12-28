@@ -921,13 +921,14 @@ function PosteFiche() {
   const fiche = {
     id: 'f-banc', nom: 'TRAORE', prenom: 'Awa', numeroIdentite: verifie ? 'B12345678' : 'B 1234-5679',
     numeroPersonnel: '70112233', codeAgent: '1234567', numeroAgent: '',
+    personneAPrevenir: verifie ? { nom: 'Zongo Adama', numero: '70556677' } : null,
     sims: [
       { id: 'principale', codeAgent: '1234567', numeroAgent: '', localite: 'Tanghin', agentCommercial: 'OUEDRAOGO Paul', registeredStoreId: 'a', registeredStoreName: 'C2EGF OUAGA', dateAjout: '01/12/2026' },
       { id: 's2', codeAgent: '7654321', numeroAgent: '', localite: 'Gounghin', agentCommercial: 'OUEDRAOGO Paul', registeredStoreId: 'a', registeredStoreName: 'C2EGF OUAGA', dateAjout: '02/12/2026' },
     ],
     oxygen: {
       lecture: { nom: 'TRAORE', prenoms: 'AWA MARIAM', numero: 'B12345678', naissance: '1990-05-14', expiration: '2030-01-01', controlesJustes: true, lignePleine: false, luLe: T, recuLe: T },
-      declare: { quartier: 'Tanghin', numeroPersonnel: '70112233', whatsapp: '+22670112233' },
+      declare: { quartier: 'Tanghin', numeroPersonnel: '70112233', whatsapp: '+22670112233', prevenir: { nom: 'ZONGO ADAMA', numero: '70556677' }, commercial: 'Ouedraogo' },
       positions: verifie ? { principale: pos('1234567'), s2: pos('7654321') } : { principale: pos('1234567') },
     },
   }

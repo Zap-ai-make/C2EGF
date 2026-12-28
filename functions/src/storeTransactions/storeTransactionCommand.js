@@ -320,9 +320,12 @@ function cleanNote(value) {
  * porte en plus. Un poste resté sur un ancien écran recopierait la fiche
  * entière — le numéro de CNIB, la date de naissance et les positions du bloc
  * `oxygen` resteraient dans l'historique et le journal d'audit (vérifier mon
- * compte, relecture de la branche, I-3).
+ * compte, relecture de la branche, I-3). La personne à prévenir est un tiers :
+ * son nom et son numéro n'ont rien à y faire non plus (v11 §14.3).
  */
-const clientSansFiche = ({ oxygen: _oxygen, sims: _sims, identifiantsAgent: _identifiants, ...client }) => client
+const clientSansFiche = ({
+  oxygen: _oxygen, sims: _sims, identifiantsAgent: _identifiants, personneAPrevenir: _prevenir, ...client
+}) => client
 
 function cleanTransaction(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) fail('STORE_TRANSACTION_INVALID', 'Transaction invalide.')

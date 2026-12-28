@@ -18,7 +18,7 @@ import { cleNumeroIdentite, statutVerification } from './verificationCompte.js'
 /**
  * @param {Array<object>} fiches      les fiches (avec `id`), telles que l'annuaire les donne
  * @param {string} aujourdhui         `AAAA-MM-JJ`, en UTC
- * @returns {(ficheId: string) => ({ statut: string, raison?: string, base: string, autreFiche?: { id: string, nom: string, prenom: string } } | null)}
+ * @returns {(ficheId: string) => ({ statut: string, raison?: string, base: string, saisie?: true, autreFiche?: { id: string, nom: string, prenom: string } } | null)}
  */
 export function creerVerificationDe(fiches = [], aujourdhui) {
   const parId = new Map()
@@ -49,9 +49,12 @@ export function creerVerificationDe(fiches = [], aujourdhui) {
     // L'écran nomme la fiche qui porte déjà le numéro : c'est là qu'il faut
     // aller pour réunir les deux. Toutes les boutiques lisent toutes les fiches.
     const autre = statut.raison === 'numeroSurAutreFiche' ? parId.get(porteursLu.find((id) => id !== ficheId)) : null
-    const resultat = autre
+    let resultat = autre
       ? { ...statut, autreFiche: { id: autre.id, nom: autre.nom ?? '', prenom: autre.prenom ?? '' } }
       : statut
+    // Un « Vérifié » dont la CNIB a été tapée, pas scannée : la liste et la
+    // fiche le disent (décision du 2026-12-28).
+    if (statut.statut === 'verifie' && fiche.oxygen?.lecture?.source === 'saisie') resultat = { ...resultat, saisie: true }
     calcules.set(ficheId, resultat)
     return resultat
   }

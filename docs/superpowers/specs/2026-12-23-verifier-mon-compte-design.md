@@ -243,6 +243,21 @@ est rendue :
      condition sur N s'applique ; si N est vide, c'est `nomDifferent` ;
    - quand `lignePleine` est vrai, le dernier mot lu compte s'il est le début
      d'un mot de la fiche.
+   Puis, depuis la v11 (§14.4, validée le 2026-12-28), trois raisons avant la
+   position (TC-576 à TC-578) :
+   - `prevenirAbsent` : la fiche n'a pas de personne à prévenir
+     (`personneAPrevenir: { nom, numero }`), ou `oxygen.declare` n'a pas de
+     `prevenir` (une lecture d'avant la v11) ;
+   - `prevenirDifferent` : un mot du nom lu manque sur la fiche, ou les 8
+     derniers chiffres diffèrent. Un mot en trop sur la fiche ne compte pas ; un
+     nom lu sans aucun mot ne concorde avec rien ;
+   - `commercialDifferent` : le commercial donné et ceux des SIM sont remplis,
+     et aucun ne concorde (les mots de l'un dans l'autre, dans un sens ou dans
+     l'autre).
+
+   La personne à prévenir est un tiers : elle ne va ni sur une opération, ni au
+   journal. Elle se saisit à la création et dans « Modifier la fiche », pas dans
+   la création depuis une transaction.
 8. `positionManquante` : une SIM de `simsDe(fiche)` n'a pas d'entrée dans
    `oxygen.positions`, son entrée vaut `null`, ou elle a été prise pour
    d'autres identifiants que ceux de la SIM aujourd'hui.

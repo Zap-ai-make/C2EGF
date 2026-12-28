@@ -39,7 +39,7 @@ const TableRow = memo(({ client, index, onEdit, onHistorique, onDetails, onRetir
         {/* Le badge de la FICHE (vérifier mon compte) : le même sur chaque SIM. */}
         {verification && (
           <span className="ml-2 align-middle">
-            <BadgeVerification verification={verification} />
+            <BadgeVerification verification={verification} avecSaisie />
           </span>
         )}
       </td>

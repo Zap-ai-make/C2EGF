@@ -43,19 +43,21 @@ const CLIENT_ANCIEN_POSTE = {
   id: 'client-a', nom: 'TRAORE', prenom: 'Awa', codeAgent: '1234567',
   sims: [{ id: 'principale', codeAgent: '1234567' }], identifiantsAgent: ['1234567'],
   oxygen: { lecture: { numero: 'B12345678', naissance: '1990-05-14' }, positions: {} },
+  personneAPrevenir: { nom: 'ZONGO ADAMA', numero: '70556677' },
 }
 
 describe('TC-574 — le client d’une opération, sans le bloc de la fiche', () => {
-  it('[TC-574-01] ni oxygen, ni la liste des SIM, ni les identifiants : ni sur l’opération, ni au journal', async () => {
+  it('[TC-574-01] ni oxygen, ni la liste des SIM, ni les identifiants, ni la personne à prévenir : ni sur l’opération, ni au journal', async () => {
     const { id } = await call({
       action: 'add',
       transaction: { clientId: 'client-a', client: CLIENT_ANCIEN_POSTE, type: 'Dépôt', reseau: 'Orange', montant: 100, statut: 'Non Terminées' },
     })
     const operation = (await db.doc(`clients/${STORE}/drafts/${id}`).get()).data()
     expect(operation.client).toMatchObject({ id: 'client-a', nom: 'TRAORE', prenom: 'Awa', codeAgent: '1234567' })
-    for (const cle of ['oxygen', 'sims', 'identifiantsAgent']) expect(operation.client).not.toHaveProperty(cle)
+    for (const cle of ['oxygen', 'sims', 'identifiantsAgent', 'personneAPrevenir']) expect(operation.client).not.toHaveProperty(cle)
     const journal = JSON.stringify((await db.collection(`clients/${STORE}/auditLogs`).get()).docs.map((d) => d.data()))
     expect(journal).not.toContain('B12345678')
     expect(journal).not.toContain('1990-05-14')
+    expect(journal).not.toMatch(/ZONGO|70556677/)
   })
 })

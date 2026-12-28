@@ -4,7 +4,8 @@
  *
  * Contrat : C:\dev\oxygen\docs\contrats\liaison-agent.md, version 8, §11.2
  * (`deposerLecture`) et §11.4 (`poserPositions`), complétés par la version 10,
- * §13.2 (la saisie à la main, `lecture.source`) ; contrat des demandes,
+ * §13.2 (la saisie à la main, `lecture.source`), et la version 11, §14.2 (la
+ * personne à prévenir et le commercial, dans `declare`) ; contrat des demandes,
  * version 14, §15.2 (le badge d'un gérant).
  *
  * Chaque fonction rend `{ ok: true, … }` ou `{ ok: false, message }`, comme
@@ -20,7 +21,7 @@ import { FORMAT_CODE_SIM } from './simsOxygen.js'
 const CLES_LECTURE = Object.freeze(['nom', 'prenoms', 'numero', 'naissance', 'expiration', 'controlesJustes', 'lignePleine', 'luLe', 'source'])
 /** D'où vient la lecture (v10 §13.2). Absente, c'est la bande : un relais d'avant la v10. */
 const SOURCES = Object.freeze(['bande', 'saisie'])
-const CLES_DECLARE = Object.freeze(['quartier', 'numeroPersonnel', 'whatsapp'])
+const CLES_DECLARE = Object.freeze(['quartier', 'numeroPersonnel', 'whatsapp', 'prevenir', 'commercial'])
 const CLES_POSITION = Object.freeze(['lat', 'lng', 'precisionM', 'accordLe'])
 
 /** Majuscules sans accents et espaces : la ligne 3 de la bande, `<` devenus des espaces. */
@@ -31,6 +32,10 @@ const FORMAT_NUMERO = /^[A-Z0-9]{5,20}$/
 /** Des chiffres, `+` permis en tête, 8 à 15 caractères en tout. */
 const FORMAT_TELEPHONE = /^(?=.{8,15}$)\+?[0-9]+$/
 const QUARTIER_MAX = 60
+/** La personne à prévenir (v11 §14.2), déjà mise en forme par Oxygen. */
+const FORMAT_PREVENIR_NOM = /^[A-Z ]{2,80}$/
+const FORMAT_PREVENIR_NUMERO = /^[0-9]{8}$/
+const COMMERCIAL_MAX = 60
 const POSITIONS_MAX = 10
 const PRECISION_MAX = 10_000
 const STATUTS = Object.freeze(['verifie', 'nonVerifie'])
@@ -53,6 +58,24 @@ function estDate(valeur) {
 }
 
 const estTelephone = (valeur) => typeof valeur === 'string' && FORMAT_TELEPHONE.test(valeur)
+
+/** Entière ou pas du tout : le nom et le numéro, rien d'autre. */
+const estPrevenir = (valeur) => estObjetSimple(valeur) && clesPermises(valeur, ['nom', 'numero'])
+  && typeof valeur.nom === 'string' && FORMAT_PREVENIR_NOM.test(valeur.nom)
+  && typeof valeur.numero === 'string' && FORMAT_PREVENIR_NUMERO.test(valeur.numero)
+
+/** Ni caractère de contrôle (U+0000 à U+001F, U+007F), ni chevron. */
+const caractereSimple = (c) => c.charCodeAt(0) > 0x1f && c.charCodeAt(0) !== 0x7f && c !== '<' && c !== '>'
+
+/**
+ * Le commercial tel que l'agent l'a tapé, espaces déjà resserrés par Oxygen :
+ * hors de cette forme, c'est refusé, jamais corrigé en silence (v11 §14.2).
+ */
+function estCommercial(valeur) {
+  if (typeof valeur !== 'string' || / {2}|^ | $/.test(valeur)) return false
+  const caracteres = [...valeur]
+  return caracteres.length >= 1 && caracteres.length <= COMMERCIAL_MAX && caracteres.every(caractereSimple)
+}
 
 /**
  * La lecture de la CNIB du patron et ce qu'il déclare (§11.2). Rendues telles
@@ -78,12 +101,14 @@ export function lectureRecue(corps) {
   if (source === 'saisie' && naissance === undefined) return refus('Date de naissance invalide.')
 
   if (!estObjetSimple(declare) || !clesPermises(declare, CLES_DECLARE)) return refus('Déclaration invalide.')
-  const { quartier, numeroPersonnel, whatsapp } = declare
+  const { quartier, numeroPersonnel, whatsapp, prevenir, commercial } = declare
   if (quartier !== undefined && (typeof quartier !== 'string' || !quartier.trim() || quartier.length > QUARTIER_MAX)) {
     return refus('Quartier invalide.')
   }
   if (numeroPersonnel !== undefined && !estTelephone(numeroPersonnel)) return refus('Numéro personnel invalide.')
   if (whatsapp !== undefined && !estTelephone(whatsapp)) return refus('WhatsApp invalide.')
+  if (prevenir !== undefined && !estPrevenir(prevenir)) return refus('Personne à prévenir invalide.')
+  if (commercial !== undefined && !estCommercial(commercial)) return refus('Commercial invalide.')
 
   return { ok: true, lecture, declare }
 }
