@@ -553,6 +553,32 @@ Spec : `docs/superpowers/specs/2026-12-22-boutiques-actives-et-credit-lisible-de
 - **Les index des sommes** (guide §28) ne changent pas le nombre de lectures :
   une agrégation reste facturée une lecture par tranche de 1 000 entrées d'index.
 
+### A12. L'espace du patron, en direct (2026-12-28)
+
+Spec : `docs/superpowers/specs/2026-12-28-patron-instantane-design.md`. Les
+nombres par durée sont des estimations ; rien n'a été mesuré en production.
+
+- **Boutiques : trois écoutes au lieu d'une relecture à chaque passage.** À
+  l'ouverture, les boutiques, leurs soldes et les non terminées du réseau (une
+  lecture chacun). Ensuite, une lecture par document qui change : environ deux par
+  opération saisie, soit **≈ 600 pour 30 minutes d'écran ouvert** un jour chargé.
+  Avant, chaque retour sur l'onglet relisait tout, non terminées comprises
+  (`listOutstandingDrafts`, côté serveur).
+- **Les écoutes se ferment 30 s après la mise en arrière-plan.** Rouvertes dans
+  les 30 minutes, elles ne paient que ce qui a changé ; au-delà, tout est relu.
+- **Totaux du jour : 27 agrégations au lieu de 54.** Les non terminées viennent de
+  l'écoute ci-dessus. Relus au plus toutes les 2 minutes, si le réseau a bougé et
+  si l'onglet est à l'écran. ⚠ Avec la taxe des règles (§A5), un tableau de bord
+  laissé ouvert 30 minutes peut coûter ≈ 800 lectures ; avant, il ne se mettait
+  pas à jour.
+- **Journée d'une boutique** : ≈ 60 à 80 lectures à l'ouverture, comme avant, puis
+  une par opération de cette boutique tant que la page est ouverte.
+- **Annuaire des clients** : préparé peu après l'ouverture, même sans aller sur
+  l'onglet. Une lecture si rien n'a changé, 65 sur un téléphone qui n'en a pas
+  encore la copie (≈ 7 Mo avant compression, une seule fois).
+- **Un onglet caché n'écoute rien** : garder les trois en place n'ajoute aucune
+  lecture.
+
 ### Ce que ça donne
 
 | Ouverture d'une session boutique | Lectures |
