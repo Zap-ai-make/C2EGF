@@ -4,6 +4,7 @@ import Dialog from '../ui/Dialog.jsx'
 import { creerBoutique } from '../../services/boutiquesService.js'
 import { attendreBoutiqueActive } from '../../services/boutiquesActives.js'
 import { genererMotDePasse } from '../../utils/motDePasse.js'
+import { useAuDepart } from '../../hooks/useAuDepart.js'
 
 /**
  * « Nouvelle boutique » — le compte de connexion, la fiche et le profil en un
@@ -37,6 +38,8 @@ function probleme({ nom, email, motDePasse }) {
 function useEnLigne() {
   const [enLigne, setEnLigne] = useState(() => navigator.onLine)
   useEffect(() => {
+    // Un onglet caché n'a pas entendu la coupure : on relit en rouvrant.
+    setEnLigne(navigator.onLine)
     const allume = () => setEnLigne(true)
     const eteint = () => setEnLigne(false)
     window.addEventListener('online', allume)
@@ -79,6 +82,7 @@ function NouvelleBoutique({ onCreee }) {
     setOuvert(false)
     if (creee) recommencer()
   }
+  useAuDepart(fermer)
 
   const changer = (champ) => (ev) => setChamps((c) => ({ ...c, [champ]: ev.target.value }))
 

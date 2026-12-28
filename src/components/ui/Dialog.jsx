@@ -262,7 +262,7 @@ function Dialog({ open, onClose, title, description, children, footer, testId, l
              corps déborde du panneau et se fait couper net par son
              `overflow-hidden`, sans barre de défilement. Ce qui dépasse devient
              inatteignable — y compris le pied de page et ses boutons. */
-          className={bas ? 'min-h-0 overflow-y-auto px-4 pt-2 pb-5' : `${spacious ? 'px-7 py-5' : 'px-5 py-4'} ${cote ? 'min-h-0 overflow-y-auto' : ''}`}
+          className={bas ? 'min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))]' : `${spacious ? 'px-7 py-5' : 'px-5 py-4'} ${cote ? 'min-h-0 overflow-y-auto' : ''}`}
         >
           {children}
         </div>

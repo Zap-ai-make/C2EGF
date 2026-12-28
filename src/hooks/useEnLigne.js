@@ -14,6 +14,8 @@ import { useEffect, useState } from 'react'
 export function useEnLigne() {
   const [enLigne, setEnLigne] = useState(() => navigator.onLine)
   useEffect(() => {
+    // Un onglet caché n'a pas entendu la coupure : on relit en rouvrant.
+    setEnLigne(navigator.onLine)
     const allume = () => setEnLigne(true)
     const eteint = () => setEnLigne(false)
     window.addEventListener('online', allume)

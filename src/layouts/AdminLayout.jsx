@@ -1,10 +1,12 @@
-import { useEffect } from 'react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { useEffect, useRef } from 'react'
+import { NavLink, useLocation } from 'react-router-dom'
 import { Users, Store, LayoutDashboard } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { ADMIN_NAV_ITEMS } from '../constants/navigation'
 import { APP_NAME } from '../constants/branding'
 import { abonnerReseau } from '../services/reseauEnDirect.js'
+import { useEcranDuTelephone } from '../hooks/useEcranDuTelephone.js'
+import OngletsGardes, { ongletDe } from '../components/patron/OngletsGardes.jsx'
 
 /**
  * Le poste du patron — un en-tête, le contenu, trois onglets en pied
@@ -46,21 +48,40 @@ import { abonnerReseau } from '../services/reseauEnDirect.js'
  *   active via `aria-current="page"`.
  */
 
+const AUCUN = []
+
 const ICONES = { '/admin': Users, '/admin/boutiques': Store, '/admin/tableau-de-bord': LayoutDashboard }
 
-function AdminLayout() {
+/**
+ * @param {{ onglets?: Array<{ path: string, element: React.ReactNode }> }} props
+ *   les écrans des onglets, gardés en place (`OngletsGardes`). Leurs routes
+ *   n'ont alors pas d'élément ; les autres pages passent par l'`Outlet`.
+ */
+function AdminLayout({ onglets = AUCUN }) {
   const { logout, userProfile } = useAuth()
+  const { pathname } = useLocation()
+  const contenu = useRef(null)
+  useEcranDuTelephone()
   // Tenu ici, pas par un onglet : passer aux Clients et revenir ne ferme pas les
   // écoutes, et les Boutiques se retrouvent à jour. La coquille n'affiche rien du
   // réseau : elle n'a pas à se redessiner quand il bouge.
   useEffect(() => abonnerReseau(() => {}), [])
 
+  // Sa position étant gardée, un onglet ne revient plus seul en haut : le
+  // toucher quand il est déjà ouvert y ramène, comme dans une app.
+  const remonter = (path) => {
+    if (ongletDe(onglets, pathname)?.path !== path) return
+    for (const el of contenu.current.querySelectorAll(`[data-onglet="${path}"] *`)) {
+      if (el.scrollTop > 0) el.scrollTop = 0
+    }
+  }
+
   return (
     <div
-      className="flex h-screen supports-[height:100dvh]:h-[100dvh] flex-col bg-canvas"
+      className="flex h-screen supports-[height:100dvh]:h-[100dvh] flex-col bg-canvas pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
       data-testid="admin-layout"
     >
-      <header className="flex flex-none items-center justify-between gap-3 bg-brand-500 px-4 py-3">
+      <header className="flex flex-none items-center justify-between gap-3 bg-brand-500 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
         <div className="min-w-0">
           <p className="truncate text-lg font-extrabold leading-tight text-white">{APP_NAME}</p>
           {userProfile?.name && (
@@ -78,11 +99,16 @@ function AdminLayout() {
         </button>
       </header>
 
-      <main className="min-h-0 flex-1 overflow-hidden">
-        <Outlet />
+      <main ref={contenu} className="min-h-0 flex-1 overflow-hidden">
+        <OngletsGardes onglets={onglets} />
       </main>
 
-      <nav aria-label="Navigation patron" className="grid flex-none grid-cols-3 border-t border-line bg-surface">
+      <nav
+        aria-label="Navigation patron"
+        // Un appui long ouvrait le menu du navigateur (« Copier le lien »…).
+        onContextMenu={(e) => e.preventDefault()}
+        className="grid flex-none select-none grid-cols-3 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]"
+      >
         {ADMIN_NAV_ITEMS.map((item) => {
           const Icone = ICONES[item.path] ?? Users
           return (
@@ -90,6 +116,8 @@ function AdminLayout() {
               key={item.path}
               to={item.path}
               end={item.path === '/admin'}
+              onClick={() => remonter(item.path)}
+              draggable={false}
               className={({ isActive }) =>
                 `flex min-h-14 flex-col items-center justify-center gap-1 py-1.5 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
                   isActive ? 'font-extrabold text-brand-500' : 'font-semibold text-ink-muted'

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Phone, Search } from 'lucide-react'
 import { relancerReseau } from '../../services/reseauEnDirect.js'
 import { useReseauEnDirect } from '../../hooks/useReseauEnDirect.js'
+import { useAuDepart } from '../../hooks/useAuDepart.js'
 import { TRI_DEFAUT, trierCaisses, filtrerCaisses } from '../../utils/caissesReseau.js'
 import { formatCurrency } from '../../utils/formatCurrency.js'
 import { DEALER_NETWORK } from '../../constants/dealerConstants.js'
@@ -218,6 +219,7 @@ function PatronBoutiques() {
   const [filtre, setFiltre] = useState('')
   // La fenêtre « Crédit » ou « Retraits non payés » ouverte, ou `null`.
   const [fenetre, setFenetre] = useState(null)
+  useAuDepart(() => setFenetre(null))
 
   const parBoutique = useMemo(() => {
     const index = new Map()

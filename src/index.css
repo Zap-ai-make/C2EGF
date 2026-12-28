@@ -177,6 +177,32 @@ body {
 }
 
 
+/* ── L'espace du patron, comme une app ──────────────────────────────────────
+   Posé sur <html> par `useEcranDuTelephone`, donc sur cet espace seulement :
+   tirer vers le bas ne recharge plus la page, le halo du navigateur laisse place
+   à un bouton qui s'estompe sous le doigt, et un double toucher ne zoome pas (le
+   zoom à deux doigts reste).
+
+   `--bas-occupe` : la hauteur des onglets (min-h-14, plus leur filet), pour que
+   le bandeau hors ligne se pose au-dessus d'eux. */
+.espace-patron {
+  --bas-occupe: calc(3.5rem + 1px + env(safe-area-inset-bottom));
+  -webkit-tap-highlight-color: transparent;
+}
+
+.espace-patron,
+.espace-patron body {
+  overscroll-behavior: none;
+}
+
+.espace-patron :is(a, button, input, label) {
+  touch-action: manipulation;
+}
+
+.espace-patron :is(a, button):active {
+  opacity: 0.7;
+}
+
 /* ── La part compensable d'une poutre ──────────────────────────────────────
    Le seul motif de l'application, et il porte une information : c'est ce que
    les deux bras d'un partenaire ont en commun — le montant que la compensation

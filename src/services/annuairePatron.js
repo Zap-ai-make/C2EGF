@@ -54,6 +54,19 @@ export function abonnerAnnuaire(rappel) {
   }
 }
 
+/**
+ * Lit l'annuaire en avance, une fois : l'onglet Clients s'ouvrira sur sa liste.
+ * L'écoute se referme ensuite comme après n'importe quel lecteur.
+ */
+export async function preparerAnnuaire() {
+  let quitter
+  await new Promise((pret) => {
+    quitter = abonnerAnnuaire(() => { if (etat.pret) pret() })
+    if (etat.pret) pret()
+  })
+  quitter()
+}
+
 /** Le même objet tant que rien ne change. */
 export const lireAnnuaire = () => etat
 

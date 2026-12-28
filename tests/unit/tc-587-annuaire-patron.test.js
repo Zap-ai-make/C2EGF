@@ -102,4 +102,27 @@ describe('TC-587 — l’annuaire du patron', () => {
     expect(mocks.ecoutes[0].fermee).toBe(true)
     expect(service.lireAnnuaire()).toEqual({ clients: [], pret: false, erreur: null })
   })
+
+  // Au repos après l'ouverture : l'onglet Clients s'ouvrira sur sa liste.
+  it('[TC-587-07] préparée en avance : lue une fois, puis l’écoute se ferme comme après un lecteur', async () => {
+    let prete = false
+    const preparation = service.preparerAnnuaire().then(() => { prete = true })
+    expect(mocks.ecoutes).toHaveLength(1)
+    await Promise.resolve()
+    expect(prete).toBe(false)
+    mocks.ecoutes[0].rappel(FICHES)
+    await preparation
+    expect(service.lireAnnuaire()).toMatchObject({ clients: FICHES, pret: true })
+    vi.advanceTimersByTime(service.GARDE_MS)
+    expect(mocks.ecoutes[0].fermee).toBe(true)
+  })
+
+  it('[TC-587-08] préparer une liste déjà là ne rouvre rien', async () => {
+    lire()
+    mocks.ecoutes[0].rappel(FICHES)
+    await service.preparerAnnuaire()
+    expect(mocks.ecoutes).toHaveLength(1)
+    vi.advanceTimersByTime(service.GARDE_MS)
+    expect(mocks.ecoutes[0].fermee).toBe(false)
+  })
 })

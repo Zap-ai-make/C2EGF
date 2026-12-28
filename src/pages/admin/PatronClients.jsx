@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search } from 'lucide-react'
 import { abonnerAnnuaire, lireAnnuaire } from '../../services/annuairePatron.js'
+import { useAuDepart } from '../../hooks/useAuDepart.js'
 import { TABLE_HEADERS } from '../../constants'
 import { chercherClients } from '../../utils/rechercheClients.js'
 import TableRow from '../../components/TableRow.jsx'
@@ -53,6 +54,10 @@ function PatronClients() {
   const [ligneARetirer, setLigneARetirer] = useState(null)
   const [ficheDetailsId, setFicheDetailsId] = useState(null)
   const [annonceDetails, setAnnonceDetails] = useState('')
+  useAuDepart(() => {
+    setFicheDetailsId(null)
+    setLigneARetirer(null)
+  })
   const lignes = useMemo(() => lignesSim(clients), [clients])
   // Le badge « Vérifié » de chaque fiche (spec 2026-12-23), sur les fiches en mémoire.
   const verificationDe = useMemo(() => creerVerificationDe(clients, jourUTC(Date.now())), [clients])

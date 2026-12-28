@@ -11,6 +11,8 @@ const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`
  *   d'envoi (lot G3c), elle, sait qu'une opération n'est pas partie. Le
  *   bandeau s'affiche dès qu'une opération attend, même quand le navigateur se
  *   croit en ligne : c'est le seul signal qui ne trompe pas la caissière.
+ * ⚠ IL SE POSE AU-DESSUS DES ONGLETS DU PATRON (`--bas-occupe`, index.css) : sur
+ *   eux, il empêchait de changer d'écran, hors connexion justement.
  */
 export default function OfflineBanner() {
   const [isOnline, setIsOnline] = useState(() => navigator.onLine)
@@ -50,7 +52,7 @@ export default function OfflineBanner() {
           role="status"
           aria-live="polite"
           data-testid="bandeau-hors-ligne"
-          className="fixed bottom-0 left-0 right-0 z-50 flex items-center justify-center gap-2 bg-warn px-4 py-2.5 text-sm font-medium text-white shadow-lg"
+          className="fixed bottom-[var(--bas-occupe,0px)] left-0 right-0 z-50 flex items-center justify-center gap-2 bg-warn px-4 py-2.5 text-sm font-medium text-white shadow-lg"
         >
           <svg aria-hidden="true" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
             <line x1="1" y1="1" x2="23" y2="23" />

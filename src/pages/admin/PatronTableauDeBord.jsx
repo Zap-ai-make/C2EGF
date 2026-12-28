@@ -77,7 +77,7 @@ function PatronTableauDeBord() {
           placeholder="Chercher une boutique"
           value={filtre}
           onChange={(e) => setFiltre(e.target.value)}
-          className="min-h-11 rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-muted"
+          className="min-h-11 rounded-lg border border-line bg-surface px-3 text-base text-ink placeholder:text-ink-muted"
         />
         {liste}
       </div>

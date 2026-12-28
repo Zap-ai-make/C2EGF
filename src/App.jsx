@@ -25,6 +25,8 @@ import { COLLABORATIONS_ENABLED } from './constants/collaborationConstants'
 import { STORE_NAVIGATION_VISIBILITY } from './constants/storeWorkspace.js'
 
 import { useAuth } from './context/AuthContext.jsx'
+import { lireSession } from './services/reservePatron.js'
+import { preparerAnnuaire } from './services/annuairePatron.js'
 import AuthPage from './components/auth/AuthPage.jsx'
 import AuthAccessBlocked from './components/auth/AuthAccessBlocked.jsx'
 
@@ -41,7 +43,11 @@ const StoreAdminDealerRequestDetails = lazy(() => import('./pages/store/StoreAdm
 const StoreAdminClosures = lazy(() => import('./pages/store/StoreAdminClosures.jsx'))
 
 const PatronClients = lazy(() => import('./pages/admin/PatronClients.jsx'))
-const PatronBoutiques = lazy(() => import('./pages/admin/PatronBoutiques.jsx'))
+// Le patron est connu avant le premier rendu (`lireSession`) : son écran
+// d'ouverture se charge en même temps que la coquille, pas après elle.
+const importerBoutiques = () => import('./pages/admin/PatronBoutiques.jsx')
+if (lireSession()) importerBoutiques().catch(() => {})
+const PatronBoutiques = lazy(importerBoutiques)
 const PatronHistoriqueClient = lazy(() => import('./pages/admin/PatronHistoriqueClient.jsx'))
 const PatronTableauDeBord = lazy(() => import('./pages/admin/PatronTableauDeBord.jsx'))
 const PatronJourneeBoutique = lazy(() => import('./pages/admin/PatronJourneeBoutique.jsx'))
@@ -53,6 +59,13 @@ const NewDealerRequest = lazy(() => import('./pages/dealer/NewDealerRequest.jsx'
 const DealerTransfers = lazy(() => import('./pages/dealer/DealerTransfers.jsx'))
 const DealerHistory = lazy(() => import('./pages/dealer/DealerHistory.jsx'))
 const DealerProfile = lazy(() => import('./pages/dealer/DealerProfile.jsx'))
+
+/** Les trois onglets du patron, gardés en place par la coquille (`OngletsGardes`). */
+const ONGLETS_PATRON = [
+  { path: '/admin/boutiques', element: <PatronBoutiques /> },
+  { path: '/admin/tableau-de-bord', element: <PatronTableauDeBord /> },
+  { path: '/admin', element: <PatronClients />, preparer: preparerAnnuaire },
+]
 
 /**
  * Gère les routes inconnues (wildcard *) en appliquant les mêmes
@@ -144,13 +157,12 @@ export function AppContent() {
       <Route
         element={
           <RoleGuard allowedRoles={[AUTH_ROLES.SYSTEM_MANAGER]}>
-            <AdminLayout />
+            <AdminLayout onglets={ONGLETS_PATRON} />
           </RoleGuard>
         }
       >
-        <Route path="/admin" element={<PatronClients />} />
-        <Route path="/admin/boutiques" element={<PatronBoutiques />} />
-        <Route path="/admin/tableau-de-bord" element={<PatronTableauDeBord />} />
+        {/* Dessinés par la coquille, qui les garde d'un onglet à l'autre. */}
+        {ONGLETS_PATRON.map(({ path }) => <Route key={path} path={path} element={null} />)}
         <Route path="/admin/tableau-de-bord/:storeId" element={<PatronJourneeBoutique />} />
         {/* ⚠ DÉCLARÉE AVANT LA REDIRECTION `/admin/clients` CI-DESSOUS. Les deux
             chemins sont en fait sans ambiguïté pour react-router v6 (celui-ci
